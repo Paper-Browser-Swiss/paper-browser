@@ -189,11 +189,6 @@ function renderPasswords({ logins, error }) {
   }
 }
 
-function focusAddress() {
-  address.focus();
-  address.select();
-}
-
 function selectedCompletion(input) {
   return inlineEdit?.input === input && input.value === inlineEdit.value &&
     input.selectionStart === inlineEdit.term.length && input.selectionEnd === inlineEdit.value.length
@@ -234,6 +229,17 @@ function bindSearch(form, input, anchor = form) {
     const { x, top, bottom, width } = anchor.getBoundingClientRect();
     act('suggest', { ...query(), edit: ++lastSuggestionEdit, complete, anchor: { x, top, bottom, width } });
   }
+  const suggestRecent = () => {
+    if (input.value === '' && (suggestionState?.field !== field || suggestionState.term !== '')) suggest();
+  };
+  if (input === address) {
+    input.addEventListener('click', suggestRecent);
+    window.paper.onFocusAddress((showRecent) => {
+      input.focus();
+      input.select();
+      if (showRecent) suggestRecent();
+    });
+  }
   input.addEventListener('input', (event) => {
     if (inlineEdit?.input === input) inlineEdit = undefined;
     renderSuggestions(null);
@@ -266,6 +272,9 @@ function bindSearch(form, input, anchor = form) {
       suggestionState.selected = suggestionState.selected === -1 && direction < 0 ? suggestionState.count - 1 :
         (suggestionState.selected + direction + suggestionState.count) % suggestionState.count;
       act('suggest-step', { ...query(), direction });
+    } else if (input === address && input.value === '' && event.key === 'ArrowDown') {
+      event.preventDefault();
+      suggestRecent();
     } else if (event.key === 'Escape' && hasSuggestions) {
       event.preventDefault();
       event.stopPropagation();
@@ -285,12 +294,13 @@ function bindSearch(form, input, anchor = form) {
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     const value = input.value.trim();
-    if (!value) return;
-    addressEdited = false;
     const selected = selectedCompletion(input);
     const currentQuery = query();
-    if (suggestionState?.field === field && suggestionState.term === currentQuery.term &&
-        (suggestionState.selected >= 0 || selected)) {
+    const choosingSuggestion = suggestionState?.field === field && suggestionState.term === currentQuery.term &&
+      (suggestionState.selected >= 0 || selected);
+    if (!value && !choosingSuggestion) return;
+    addressEdited = false;
+    if (choosingSuggestion) {
       act('suggest-accept', { ...currentQuery, edit: suggestionState.edit, useCompletion: Boolean(selected), fallback: value });
     } else {
       act('navigate', value);
@@ -328,7 +338,6 @@ bindSearch(byId('search-form'), search);
 
 window.paper.onState(render);
 window.paper.onSavedPasswords(renderPasswords);
-window.paper.onFocusAddress(focusAddress);
 window.paper.onSuggestions(renderSuggestions);
 function showNotice(message) {
   const notice = byId('address-notice');

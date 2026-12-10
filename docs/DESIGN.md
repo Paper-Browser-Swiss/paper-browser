@@ -4,14 +4,21 @@ Paper's 34-pixel tab strip runs along the window's top edge and shares the row w
 
 The start-page wordmark and artwork resist selection or dragging. The search field keeps normal typing and text selection. Settings uses a local page with a search-provider picker and a clear-data control. The address-bar lock and About Paper open compact panels layered inside the main window. Tabs and visited favorites show site icons.
 
-Favorites appear as compact tiles below the search field. Each tile opens the saved site and has an edit control. The suggestions list opens at the active input and uses a star for a favorite, a globe for a visited site, and a clock for a past search. The input selects only the inline completion in blue so the next keystroke can replace it.
+Favorites appear as compact tiles below the search field. Each tile opens the saved site and has an edit control. The suggestions list opens at the active input and uses a star for a favorite, a globe for a visited site, and a clock for a past search. Clicking the empty address bar opens recent items with the field blank. While typing, the input selects the suggested suffix in blue so the next keystroke can replace it.
 
 The start page centers the Paper wordmark, search field, and favorites. Pink, Blue, Red, and Green use saturated accents and wallpaper gradients. Dark and Light use neutral surfaces and monochrome artwork. Paper saves the selected theme locally, and its toolbar, start page, settings, suggestions, and dialogs share the colors in `src/ui/themes.css`. Existing color selections migrate to their closest new theme. An explicit previous Dark mode migrates to Dark.
 
 Apple's Liquid Glass guidance inspired the translucent controls, bright edges, and press feedback. Zen Browser's compact mode informed the space given to browsing content. Paper uses its own layout, icon, palette, and start page. Reduced-motion and forced-color preferences are supported. [Apple Materials](https://developer.apple.com/design/human-interface-guidelines/materials) · [Apple WWDC design system](https://developer.apple.com/videos/play/wwdc2025/356/) · [Zen Compact Mode](https://docs.zen-browser.app/user-manual/compact-mode).
 
-- `assets/icon.ico` and `src/ui/logo.png` share the temporary folded-sheet mark. Run `python scripts/make-icon.py` with Pillow to regenerate both. The icon embeds common Windows resolutions.
-- `src/ui/folds.webp` is an original wallpaper from the built-in image generation tool, encoded locally as WebP and bundled with the installer. The dark appearance layers a gradient over the same artwork.
+## Mark and type
+
+The mark is drawn from one silhouette with a cutout. Three coral and red faces turn a strip of paper into a lowercase “p.” The Windows icon and start-page logo use the same colors in every theme. Paper studies from the Bauhaus informed the relationship between the outer edge and the fold. Apple and Microsoft informed the emphasis on a silhouette that still reads at taskbar size. [Getty paper studies](https://www.getty.edu/news/developing-an-inner-feeling-for-materials-with-paper-modeling-at-the-bauhaus/) · [Apple app icons](https://developer.apple.com/design/human-interface-guidelines/app-icons) · [Microsoft app icons](https://learn.microsoft.com/en-us/windows/apps/design/iconography/app-icon-design)
+
+Run `python scripts/make-icon.py` with Pillow to regenerate `src/ui/logo.png` and `assets/icon.ico` from the original curves and color planes. The PNG has a 512 × 512 transparent canvas. The ICO includes 16, 24, 32, 48, 64, 128, and 256 pixel images.
+
+Inter Variable 4.1 gives small controls a legible text cut and the start-page wordmark a display cut through automatic optical sizing, following the same approach as Apple's San Francisco. The browser interface loads the bundled WOFF2 locally. Windows provides the symbol glyphs and fallback text. [Inter](https://rsms.me/inter/) · [Apple typography](https://developer.apple.com/design/human-interface-guidelines/typography)
+
+`src/ui/folds.webp` is an original wallpaper from the built-in image generation tool, encoded locally as WebP and bundled with the installer. The dark appearance layers a gradient over the same artwork.
 
 ## Wallpaper prompt
 

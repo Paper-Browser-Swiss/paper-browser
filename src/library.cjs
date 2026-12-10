@@ -173,6 +173,20 @@ class Library {
     if (updated.some((entry, index) => entry !== this.favorites[index])) this.#write(updated, this.history);
   }
 
+  recentSuggestions() {
+    const searches = this.history.slice(0, 6).map(({ id, query }) => ({
+      id, kind: 'search', label: query, hint: 'Search history',
+    }));
+    const favoriteURLs = new Set(this.favorites.map(({ url }) => url));
+    const sites = this.visited.filter(({ origin }) => !favoriteURLs.has(origin + '/')).slice(0, 6)
+      .map(({ origin }) => ({ id: origin, kind: 'site', label: displaySite(origin, ''), hint: 'Recent site' }));
+    const favorites = this.favorites.slice(0, 6).map(({ id, title, url }) => ({
+      id, kind: 'favorite', label: title, hint: displaySite(url, ''),
+    }));
+    return [...searches.slice(0, 3), ...sites.slice(0, 2), ...favorites.slice(0, 1),
+      ...searches.slice(3), ...sites.slice(2), ...favorites.slice(1)].slice(0, 6);
+  }
+
   suggest(term) {
     const query = fold(term.trim());
     if (!query) return [];

@@ -1,5 +1,18 @@
 # Paper Windows build record
 
+## 0.2.4 address suggestions, icon, and type
+
+Built and installed as an update to the per-user Windows x64 installation.
+
+| Artifact | Value |
+| --- | --- |
+| Installer | `Paper-Setup-0.2.4-x64.exe` |
+| Bytes | 126,599,068 |
+| SHA-256 | `3902defb516b143896ba4c624dfcf27ad899bdb4e0ca6357d19ab50f8c86fc59` |
+| Update assets | `paper-update.json` and `paper-update.sig` |
+
+All 20 unit tests and the Chromium smoke suite passed. The browser checks opened and dismissed the empty address suggestions, selected a previous search with the keyboard, and checked isolation in a private window. Appearance checks loaded the bundled font in the browser interface, suggestions, and dialogs. The new artwork was reviewed on light and dark start pages and at Windows icon sizes from 16 through 48 pixels. The signed update manifest matched the installer. The installed executable and app archive matched the build, and Paper opened successfully.
+
 ## 0.2.3 automatic startup updates
 
 Built and installed on 10 December 2026 as an update to the per-user Windows x64 installation.

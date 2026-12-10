@@ -146,6 +146,29 @@ async function runLibraryChecks({ window, activeTab, site, until, click, inspect
     await inspect('document.querySelector("#menu").focus()');
     assert.equal((await selection(field))[0], 'y', 'keep the typed letter when focus leaves ' + field);
   }
+  await inspect(`(() => {
+    const address = document.querySelector('#address');
+    address.value = '';
+    address.focus();
+    address.click();
+  })()`);
+  const recentPopup = await popupContaining('blue folded paper');
+  await popupContaining('Paper second page');
+  assert.deepEqual(await selection('address'), ['', 0, 0]);
+  assert.equal(await recentPopup.webContents.executeJavaScript('!!document.querySelector("button.active")'), false);
+  const earlierSearches = submissions.length;
+  await submit('address');
+  assert.equal(submissions.length, earlierSearches);
+  await key('address', 'Escape');
+  await until(() => !suggestionsView(), 'closed empty address suggestions');
+  await click('#address');
+  await popupContaining('youtube');
+  await key('address', 'ArrowDown');
+  await until(() => recentPopup.webContents.executeJavaScript('document.querySelector("button.active .label")?.textContent === "youtube"'),
+    'selected the most recent search without entering an address');
+  await submit('address');
+  await until(() => submissions.length === earlierSearches + 1 && submissions.at(-1) === 'youtube',
+    'replayed the selected search from an empty address bar');
   await click('.tab.active .tab-close');
   await until(() => inspect('document.querySelectorAll(".tab").length === 4'), 'closed one-letter draft tab');
 
@@ -187,7 +210,7 @@ async function runLibraryChecks({ window, activeTab, site, until, click, inspect
   await until(() => inspect('document.querySelectorAll(".tab").length === 3'), 'closed library test tab');
   await click('.tab.active .tab-close');
   await until(() => inspect('document.querySelectorAll(".tab").length === 2'), 'restored initial tabs');
-  console.log('Library smoke checks passed: start-page favorites, search history, local suggestions, keyboard and mouse selection, and clearing history.');
+  console.log('Library smoke checks passed: local history and favorites, empty address suggestions, inline completion, keyboard and mouse selection, and clearing history.');
 }
 
 module.exports = { runLibraryChecks };

@@ -159,9 +159,9 @@ async function createBrowserWindow(services, options = {}) {
     }
   }
 
-  function focusAddress() {
+  function focusAddress(showRecent = false) {
     window.webContents.focus();
-    window.webContents.send('paper:focus-address');
+    window.webContents.send('paper:focus-address', showRecent);
   }
 
   function selectTab(id, focus = true) {
@@ -1076,7 +1076,7 @@ async function createBrowserWindow(services, options = {}) {
         break;
       case 'retry': load(tab, tab?.url); break;
       case 'navigate': submitAddress(value); break;
-      case 'focus': focusAddress(); break;
+      case 'focus': focusAddress(true); break;
       case 'settings': showPanel('settings'); break;
       case 'history': if (!privateMode) showPanel('history'); break;
       case 'close-settings': if (panel === 'settings') showPanel(''); break;
@@ -1097,12 +1097,14 @@ async function createBrowserWindow(services, options = {}) {
         if (typeof value?.term === 'string' && value.term.length <= 16_384 &&
             ['address', 'search'].includes(value.field) &&
             (value.field === 'address' || (!panel && !tab?.url))) {
-          suggestions.update(value, library.suggest(value.term));
+          const items = value.field === 'address' && value.term === ''
+            ? library.recentSuggestions() : library.suggest(value.term);
+          suggestions.update(value, items);
         }
         break;
       case 'suggest-step': if (value) suggestions.step(value); break;
       case 'suggest-accept':
-        if (value && !suggestions.accept(value)) submitAddress(value.fallback);
+        if (value && !suggestions.accept(value) && value.fallback) submitAddress(value.fallback);
         break;
       case 'suggest-close': suggestions.clear(value); break;
       case 'show-passwords': if (!privateMode) passwords.showSaved(); break;

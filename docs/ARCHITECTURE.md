@@ -2,7 +2,7 @@
 
 ## Browser shell
 
-Paper 0.2.3 uses Electron 45.7.0 and Chromium 156.0.8078.129. Electron supplies the renderer, compositor, JavaScript engine, network stack, storage, and operating-system integration. The browser interface uses local HTML, CSS, and JavaScript.
+Paper 0.2.4 uses Electron 45.7.0 and Chromium 156.0.8078.129. Electron supplies the renderer, compositor, JavaScript engine, network stack, storage, and operating-system integration. The browser interface uses local HTML, CSS, JavaScript, and a bundled font.
 
 - `src/main.cjs` owns application startup, sessions, and routing for trusted IPC. `src/browser-window.cjs` owns each window’s tabs, navigation, shortcuts, and menus. A tab allocates a `WebContentsView` when first navigated. Only the active page view is attached to each window.
 - `src/ui/` contains the toolbar, start page, and error screen. `src/preload.cjs` exposes a small IPC bridge. The main process verifies the sender, frame, and URL before accepting actions. A Content Security Policy and a dedicated session keep the interface local.
@@ -41,7 +41,9 @@ Paper stores submitted search terms, visited websites, and bookmark URLs and tit
 
 The main process ranks matches by title, URL, or query. Both inputs show up to six local matches and prefer a matching website for inline completion. A saved exact YouTube search can also suggest `youtube.com`. The renderer sets the input selection to the suffix so typing replaces it, following the Chromium omnibox interaction. A trusted view displays the dropdown over the page and keeps keyboard navigation in the input. [Chromium omnibox](https://chromium.googlesource.com/chromium/src/%2B/4e4cb2d/chrome/browser/ui/views/omnibox/omnibox_view_views.cc) · [Electron view stacking](https://www.electronjs.org/docs/latest/api/view#viewaddchildviewview-index).
 
-The text the user typed stays in the field when a suggestion closes or focus moves away. While the address is being edited, page-driven URL updates leave the draft in place. Tab or panel changes and explicit browser navigation reset the address draft. When Enter races with a closing suggestion list, Paper submits the displayed input.
+Clicking the empty address bar, pressing Ctrl+L into an empty bar, or pressing Down while it is empty requests up to six suggestions from the local library. These combine recent searches, recently visited site origins, and favorites. The address stays blank until the user types or accepts a row. An empty library keeps the popup closed, including in private windows, which use their own empty library.
+
+The text the user typed stays in the field when a suggestion closes or focus moves away. While the address is being edited, page-driven URL updates leave the draft in place. Tab or panel changes and explicit browser navigation reset the address draft. When Enter races with a closing suggestion list, Paper submits any text still displayed in the input.
 
 ## Password storage and autofill
 
@@ -59,6 +61,6 @@ The smoke test checks a same-origin fixture icon in the tab strip and on a saved
 
 Set `PAPER_SMOKE_PASSWORDS=1` to run the password checks with synthetic logins. This extension uses OpenSSL from Git for Windows or the executable on PATH to generate a loopback certificate. Its exact fingerprint is trusted only in the isolated test session. Tests cover confirmation, encryption, explicit fill, origin and port isolation, unsafe forms, and removal.
 
-Library smoke checks use an isolated profile and intercept synthetic searches before they leave the app. They exercise favorites, query history, inline selection, typing over the suffix, accepting a completion, keyboard and mouse selection, and clearing history. Set `PAPER_SMOKE_LIBRARY_PREVIEW=1` to briefly show the isolated start page and suggestion panel for visual inspection.
+Library smoke checks use an isolated profile and intercept synthetic searches before they leave the app. They exercise favorites, query history, empty address suggestions, inline selection, typing over the suffix, accepting a completion, keyboard and mouse selection, and clearing history. Appearance smoke checks verify that the bundled font loads in the browser interface, suggestions, and dialogs. Set `PAPER_SMOKE_LIBRARY_PREVIEW=1` to briefly show the isolated start page and suggestion panel for visual inspection.
 
 The smoke suite checks entering video fullscreen and restoring the toolbar with Esc. Set `PAPER_SMOKE_VIDEO_FIXTURE=1` to check the video preload and site exception with synthetic player data served over loopback HTTPS. Set `PAPER_SMOKE_YOUTUBE_URL` to a public YouTube watch URL to also try live playback and double-click fullscreen.

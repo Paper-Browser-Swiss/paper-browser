@@ -94,9 +94,15 @@ test('local site completions keep only the origin and support a previous YouTube
   assert.equal(reopened.resolveSite('https://www.example.org'), 'https://www.example.org/');
   assert.equal(reopened.suggest('y').find(({ kind }) => kind === 'site').inline, 'youtube.com');
   assert.equal(reopened.resolveSite('https://www.youtube.com'), 'https://www.youtube.com/');
+  assert.deepEqual(reopened.recentSuggestions().map(({ kind, label, inline }) => [kind, label, inline]), [
+    ['search', 'YouTube', undefined], ['site', 'example.org', undefined],
+  ]);
+  assert.equal(reopened.saveFavorite({ url: 'https://www.example.org/', title: 'Example' }), '');
+  assert.deepEqual(reopened.recentSuggestions().map(({ kind }) => kind), ['search', 'favorite']);
   reopened.clearHistory();
   assert.equal(reopened.resolveSite('https://www.youtube.com'), null);
-  assert.equal(reopened.suggest('e').length, 0);
+  assert.deepEqual(reopened.recentSuggestions().map(({ kind }) => kind), ['favorite']);
+  assert.deepEqual(new Library(null).recentSuggestions(), []);
 });
 
 test('legacy site exceptions survive adding or updating the search preference', (test) => {

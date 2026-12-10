@@ -4,6 +4,9 @@ const path = require('node:path');
 const { setTimeout: wait } = require('node:timers/promises');
 const { nativeTheme } = require('electron');
 
+const loadedFont = `document.fonts.ready.then(() =>
+  [...document.fonts].some((face) => face.family === 'Inter' && face.status === 'loaded'))`;
+
 async function runThemeChecks({ window, services, inspect, click, openSettings, menuItem, panels, until, tabCount, preference, artifacts }) {
   const capture = async (name) => {
     window.showInactive();
@@ -22,6 +25,7 @@ async function runThemeChecks({ window, services, inspect, click, openSettings, 
   const canvas = () => inspect('getComputedStyle(document.querySelector("#settings")).backgroundColor');
 
   await openSettings();
+  assert.equal(await inspect(loadedFont), true, 'local Inter in the browser interface');
   assert.deepEqual(await inspect('[...document.querySelectorAll(".theme-picker input")].map((input) => input.value)'),
     ['pink', 'blue', 'red', 'green', 'dark', 'light']);
   const colors = new Set();
@@ -37,19 +41,27 @@ async function runThemeChecks({ window, services, inspect, click, openSettings, 
 
   const privateWindow = await services.open({ privateMode: true, hidden: true });
   try {
-    await until(() => privateWindow.window.webContents.executeJavaScript('document.documentElement.dataset.theme === "dark"'),
+    const privatePage = privateWindow.window.webContents;
+    await until(() => privatePage.executeJavaScript('document.documentElement.dataset.theme === "dark"'),
       'theme applied in a new private window');
+    await privatePage.executeJavaScript(`document.querySelector('#address').focus(); document.querySelector('#address').click()`);
+    await wait(200);
+    assert.equal(await privatePage.executeJavaScript('document.querySelector("#address").getAttribute("aria-expanded")'), 'false');
+    assert.equal(privateWindow.window.contentView.children.some((view) =>
+      view.webContents?.getURL().endsWith('/suggestions.html')), false, 'private address bar has no profile suggestions');
   } finally { privateWindow.window.close(); }
 
   await click('#close-settings');
   await menuItem('About Paper');
   await panels.waitForDialog('About Paper');
   assert.equal(await panels.view().webContents.executeJavaScript('document.documentElement.dataset.theme'), 'dark');
+  assert.equal(await panels.view().webContents.executeJavaScript(loadedFont), true, 'local Inter in dialogs');
   await panels.respond('Done');
 
   await click('#new-tab');
   await until(() => tabCount(3) && inspect('!document.querySelector("#home").hidden'), 'themed start page');
   assert.equal(await inspect('document.querySelectorAll("#favorite-list .favorite-link").length'), 2);
+  assert.equal(await inspect('document.querySelector(".wordmark img").decode().then(() => document.querySelector(".wordmark img").naturalWidth)'), 512);
   await inspect('document.querySelector("#search").value = ""');
   await capture('paper-start-dark.png');
   await inspect(`(() => {
@@ -60,7 +72,7 @@ async function runThemeChecks({ window, services, inspect, click, openSettings, 
   })()`);
   await until(() => {
     const popup = window.contentView.children.find((view) => view.webContents?.getURL().endsWith('/suggestions.html'));
-    return popup?.webContents.executeJavaScript('document.documentElement.dataset.theme === "dark"');
+    return popup?.webContents.executeJavaScript('document.documentElement.dataset.theme === "dark" && (' + loadedFont + ')');
   }, 'suggestion list uses the selected theme');
 
   for (const theme of ['pink', 'blue', 'red', 'green', 'light']) {

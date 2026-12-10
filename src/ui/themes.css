@@ -1,3 +1,10 @@
+@font-face {
+  font-family: Inter;
+  src: url("fonts/InterVariable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
 :root, [data-swatch="blue"] {
   --canvas: #e2edff;
   --ink: #112349;
@@ -65,7 +72,8 @@
 
 :root {
   color-scheme: light;
-  font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  font-family: Inter, "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  font-optical-sizing: auto;
   --muted: color-mix(in srgb, var(--ink) 72%, var(--canvas));
   --panel: color-mix(in srgb, var(--canvas) 84%, white);
   --glass: color-mix(in srgb, var(--panel) 91%, transparent);
