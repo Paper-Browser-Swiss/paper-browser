@@ -1,5 +1,17 @@
 # Paper Windows build record
 
+## 0.1.2 edge-aligned tabs
+
+Built and installed on 10 December 2026. The per-user installer updated Paper in place.
+
+| Artifact | Value |
+| --- | --- |
+| Installer | `Paper-Setup-0.1.2-x64.exe` |
+| Bytes | 124,843,080 |
+| SHA-256 | `6d1d1b7ad1d18671bde03e952dbbcc4bc8c6a185ae98ef9084bbddc20f7059ba` |
+
+The unit and Chromium smoke suites passed. The smoke test verified the first tab touches the top and left edges, the toolbar has one bottom separator, and the new-tab button stays visible with six tabs at minimum window width. It also exercised switching, close buttons, and middle-click closing. Both themes were inspected. The installed executable matched the packaged executable, and the relaunched window exposed the tab strip, new-tab button, address field, and browser menu.
+
 ## 0.1.1 compact toolbar
 
 Built and installed on 10 December 2026 using the same Windows x64 toolchain as 0.1.0. The installer updated the existing per-user installation.

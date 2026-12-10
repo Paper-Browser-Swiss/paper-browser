@@ -3,7 +3,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const http = require('node:http');
 const { setTimeout: wait } = require('node:timers/promises');
-const { Menu, nativeTheme } = require('electron');
+const { nativeTheme } = require('electron');
 
 async function until(check, label) {
   for (let attempt = 0; attempt < 200; attempt++) {
@@ -49,35 +49,37 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite }) {
   const navigate = (url) => inspect('document.querySelector("#address").value = ' +
     JSON.stringify(url) + '; document.querySelector("#address-form").requestSubmit()');
   const click = (selector) => inspect('document.querySelector(' + JSON.stringify(selector) + ').click()');
-  const tabCount = (count) => inspect('document.querySelector("#tab-count").textContent === "' + count + '"');
-  async function chooseTabMenuItem(find) {
-    const originalPopup = Menu.prototype.popup;
-    let selected;
-    Menu.prototype.popup = function () {
-      selected = this.items.find(find);
-    };
-    try {
-      await click('#tabs');
-      await until(() => selected, 'tabs menu item');
-      selected.click({}, window, ui);
-    } finally {
-      Menu.prototype.popup = originalPopup;
-    }
-  }
+  const tabCount = (count) => inspect('document.querySelectorAll(".tab").length === ' + count);
   const artifacts = path.resolve(__dirname, '..', '..', 'paper-verification');
   await fs.mkdir(artifacts, { recursive: true });
 
   try {
     await until(() => tabCount(1), 'new tab');
-    assert.equal(await inspect('document.querySelector(".chrome").offsetHeight'), 54);
-    assert.equal(await inspect('document.querySelector("#tab-count").hidden'), true);
+    assert.equal(await inspect('document.querySelector(".chrome").offsetHeight'), 76);
+    assert.equal(await inspect('document.querySelector(".tab.active").getBoundingClientRect().x'), 0);
+    assert.equal(await inspect('document.querySelector(".tab.active").getBoundingClientRect().y'), 0);
+    assert.equal(await inspect('getComputedStyle(document.querySelector(".tab.active")).borderTopWidth'), '0px');
+    assert.equal(await inspect('getComputedStyle(document.querySelector(".toolbar")).borderBottomWidth'), '1px');
+    const initialTab = activeTab().id;
     const originalSize = window.getContentSize();
     window.setContentSize(640, 460);
     await until(() => inspect('innerWidth === 640'), 'minimum window width');
     assert.ok(await inspect('document.querySelector("#address").clientWidth > 200'));
-    assert.ok(await inspect('document.querySelector("#tabs").getBoundingClientRect().right < innerWidth - 140'));
+    for (let count = 2; count <= 6; count++) {
+      await click('#new-tab');
+      await until(() => tabCount(count), 'adding a visible tab');
+    }
+    assert.ok(await inspect('document.querySelector("#new-tab").getBoundingClientRect().right < innerWidth - 140'));
+    assert.ok(await inspect('document.querySelector(".tab.active").getBoundingClientRect().right <= ' +
+      'document.querySelector("#tabs").getBoundingClientRect().right + 1'));
+    for (let count = 5; count >= 3; count--) {
+      await click('.tab.active .tab-close');
+      await until(() => tabCount(count), 'closing the selected tab');
+    }
     window.setContentSize(...originalSize);
     await until(() => inspect('innerWidth > 1000'), 'restored window size for previews');
+    await click('.tab:first-child .tab-select');
+    await until(() => activeTab().id === initialTab, 'selecting the first tab');
     await inspect('document.fonts.ready.then(() => true)');
     const theme = nativeTheme.themeSource;
     for (const variant of ['light', 'dark']) {
@@ -89,15 +91,12 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite }) {
       await fs.writeFile(path.join(artifacts, 'paper-' + variant + '.png'), image.toPNG());
     }
     nativeTheme.themeSource = theme;
-    const initialTab = activeTab().id;
-    await chooseTabMenuItem((item) => item.label === 'New tab');
-    await until(() => tabCount(2), 'adding a tab');
-    assert.notEqual(activeTab().id, initialTab);
-    assert.equal(await inspect('document.querySelector("#tab-count").hidden'), false);
-    await chooseTabMenuItem((item) => item.type === 'radio' && !item.checked);
+    await inspect('document.querySelector(".tab:last-child").dispatchEvent(' +
+      'new MouseEvent("auxclick", { button: 1, bubbles: true }))');
+    await until(() => tabCount(2), 'middle-click closing an inactive tab');
+    await click('.tab:last-child .tab-close');
+    await until(() => tabCount(1), 'closing a tab by its button');
     assert.equal(activeTab().id, initialTab);
-    await chooseTabMenuItem((item) => item.label === 'Close current tab');
-    await until(() => tabCount(1), 'closing a tab');
 
     await navigate('file:///C:/Windows/win.ini');
     await until(() => inspect('!document.querySelector("#address-notice").hidden'), 'rejecting a local-file URL');
@@ -106,7 +105,7 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite }) {
     await navigate(site);
     await until(() => activeTab().title === 'Paper smoke page' && !activeTab().loading && activeTab().blocked >= 2,
       'real navigation and third-party blocking');
-    assert.equal(activeTab().view.getBounds().y, 54);
+    assert.equal(activeTab().view.getBounds().y, 76);
     assert.equal(received.filter(({ url }) => url.endsWith('.js')).length, 0);
     assert.ok(received.some(({ gpc }) => gpc === '1'));
     assert.equal(await page().executeJavaScript('[typeof window.paper, typeof require, typeof process].join(",")'),

@@ -11,6 +11,12 @@
 </head>
 <body>
   <header class="chrome">
+    <div class="tabbar">
+      <div class="tab-strip" id="tabs" role="group" aria-label="Open tabs"></div>
+      <button class="icon-button new-tab" id="new-tab" type="button" title="New tab (Ctrl+T)" aria-label="New tab">
+        <span class="glyph" aria-hidden="true">&#xE710;</span>
+      </button>
+    </div>
     <div class="toolbar">
       <nav class="nav-group" aria-label="Page navigation">
         <button class="icon-button" id="back" type="button" title="Back (Alt+Left)" aria-label="Go back" disabled>
@@ -32,8 +38,8 @@
           <span class="glyph" aria-hidden="true">&#xEA18;</span><span id="blocked-count" aria-hidden="true" hidden></span>
         </button>
       </div>
-      <button class="icon-button tabs-button" id="tabs" type="button" title="Tabs and menu" aria-label="Tabs and menu" aria-haspopup="menu">
-        <span class="tabs-symbol" aria-hidden="true"></span><span id="tab-count" aria-hidden="true" hidden></span>
+      <button class="icon-button" id="menu" type="button" title="Paper menu" aria-label="Paper menu" aria-haspopup="menu">
+        <span class="glyph" aria-hidden="true">&#xE712;</span>
       </button>
     </div>
     <div class="loading-bar" id="loading" hidden aria-hidden="true"></div>

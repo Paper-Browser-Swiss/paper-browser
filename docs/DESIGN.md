@@ -1,6 +1,6 @@
 # Design and assets
 
-Paper uses one 54-pixel toolbar that shares a row with the Windows caption buttons. Back and forward sit on the left. The address field contains the shield and shows reload while a page is open. The stacked-squares button opens a menu for tabs and browser commands. A count appears only when several tabs are open. Empty areas of the toolbar serve as a drag region. The start page keeps the wordmark and search field.
+Paper's 34-pixel tab strip runs along the window's top edge and shares the row with the Windows caption buttons. The active tab uses the same surface as the 42-pixel address row below. A single separator divides neighboring inactive tabs, and a hairline separates the address row from the page. The address field uses a tint with a focus outline, and the shield and reload controls sit inside it. The start page keeps the wordmark and search field.
 
 Apple's Liquid Glass guidance inspired the translucent controls, bright edges, and press feedback. Zen Browser's compact mode informed the space given to browsing content. Paper uses its own layout, icon, palette, and start page. Light and dark appearances follow Windows. Reduced-motion and forced-color preferences are supported. [Apple Materials](https://developer.apple.com/design/human-interface-guidelines/materials) · [Apple WWDC design system](https://developer.apple.com/videos/play/wwdc2025/356/) · [Zen Compact Mode](https://docs.zen-browser.app/user-manual/compact-mode).
 
