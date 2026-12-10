@@ -2,7 +2,7 @@
 
 ## Browser shell
 
-Paper 0.1.0 uses Electron 45.7.0 and Chromium 156.0.8078.129. Electron supplies the renderer, compositor, JavaScript engine, network stack, storage, and operating-system integration. The browser interface uses local HTML, CSS, and JavaScript.
+Paper 0.1.1 uses Electron 45.7.0 and Chromium 156.0.8078.129. Electron supplies the renderer, compositor, JavaScript engine, network stack, storage, and operating-system integration. The browser interface uses local HTML, CSS, and JavaScript.
 
 - `src/main.cjs` owns the window, tab lifecycle, navigation, shortcuts, and menus. A tab allocates a `WebContentsView` when first navigated. Only the active page view is attached to the window.
 - `src/ui/` contains the toolbar, start page, and error screen. `src/preload.cjs` exposes a small IPC bridge. The main process verifies the sender, frame, and URL before accepting actions. A Content Security Policy and a dedicated session keep the interface local.
@@ -26,7 +26,7 @@ Use `npm run filters:refresh` to fetch the upstream lists and regenerate their S
 
 Paper adds the `Sec-GPC: 1` privacy preference header to web requests. It has no app telemetry, account service, remote suggestions, or remote start page. Pages contact the site and any third parties allowed by the filter. Searches send the query to DuckDuckGo.
 
-Version 0.1.0 covers third-party network filtering. Cosmetic element hiding, scriptlet rules, blanket third-party cookie blocking, fingerprint randomization, a Safe Browsing feed, and automatic security and list updates are outside this version's scope. Websites can still observe the usual Chromium browser characteristics. Sites and resources allowed by the filter use Chromium's normal cookie rules. Updating Chromium or the shipped filter lists requires a new installer. The Windows installer is unsigned.
+Paper covers third-party network filtering. Cosmetic element hiding, scriptlet rules, blanket third-party cookie blocking, fingerprint randomization, a Safe Browsing feed, and automatic security and list updates are outside this version's scope. Websites can still observe the usual Chromium browser characteristics. Sites and resources allowed by the filter use Chromium's normal cookie rules. Updating Chromium or the shipped filter lists requires a new installer. The Windows installer is unsigned.
 
 ## Verification
 

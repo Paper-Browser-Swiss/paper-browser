@@ -2,69 +2,19 @@ const byId = (id) => document.getElementById(id);
 const address = byId('address');
 const search = byId('search');
 const tabs = byId('tabs');
-const tabElements = new Map();
+const tabCount = byId('tab-count');
 const act = (name, value) => window.paper.action(name, value);
 let currentState;
 let addressEdited = false;
 let addressErrorTimer;
 
-function glyph(code) {
-  const span = document.createElement('span');
-  span.className = 'glyph';
-  span.setAttribute('aria-hidden', 'true');
-  span.textContent = String.fromCodePoint(code);
-  return span;
-}
-
-function makeTab(id) {
-  const row = document.createElement('div');
-  const select = document.createElement('button');
-  const close = document.createElement('button');
-  const name = document.createElement('span');
-  const symbol = glyph(0xe8a5);
-  row.className = 'tab';
-  select.type = close.type = 'button';
-  select.className = 'tab-select';
-  close.className = 'tab-close';
-  name.className = 'tab-name';
-  select.append(symbol, name);
-  close.append(glyph(0xe8bb));
-  select.addEventListener('click', () => act('select', id));
-  close.addEventListener('click', () => act('close', id));
-  row.append(select, close);
-  tabs.append(row);
-  return { row, select, close, name, symbol };
-}
-
-function syncTabs(state) {
-  const liveIds = new Set(state.tabs.map(({ id }) => id));
-  for (const [id, view] of tabElements) {
-    if (!liveIds.has(id)) {
-      view.row.remove();
-      tabElements.delete(id);
-    }
-  }
-
-  for (const tab of state.tabs) {
-    if (!tabElements.has(tab.id)) tabElements.set(tab.id, makeTab(tab.id));
-    const view = tabElements.get(tab.id);
-    const selected = state.activeId === tab.id;
-    view.row.classList.toggle('active', selected);
-    view.select.setAttribute('aria-pressed', String(selected));
-    if (view.name.textContent !== tab.title) {
-      view.name.textContent = tab.title;
-      view.select.title = tab.title;
-      view.close.setAttribute('aria-label', 'Close ' + tab.title);
-    }
-    view.symbol.textContent = String.fromCodePoint(tab.url ? 0xe774 : 0xe8a5);
-    if (selected && state.activeId !== currentState?.activeId) {
-      view.row.scrollIntoView({ behavior: 'instant', block: 'nearest', inline: 'nearest' });
-    }
-  }
-}
-
 function render(state) {
-  syncTabs(state);
+  if (state.tabCount !== currentState?.tabCount) {
+    const count = state.tabCount;
+    tabCount.hidden = count < 2;
+    tabCount.textContent = count > 99 ? '99+' : count;
+    tabs.setAttribute('aria-label', 'Tabs and menu, ' + count + (count === 1 ? ' open tab' : ' open tabs'));
+  }
   if (state.activeId !== currentState?.activeId || state.active.url !== currentState?.active.url) {
     addressEdited = false;
   }
@@ -80,7 +30,7 @@ function render(state) {
 
   const reload = byId('reload');
   const label = active.loading ? 'Stop loading' : 'Reload';
-  reload.disabled = !active.url;
+  reload.hidden = !active.url;
   reload.title = active.loading ? label : label + ' (Ctrl+R)';
   reload.setAttribute('aria-label', label);
   reload.firstElementChild.textContent = String.fromCodePoint(active.loading ? 0xe71a : 0xe72c);
@@ -117,14 +67,16 @@ function bindSearch(form, input) {
 for (const id of ['back', 'forward', 'reload', 'retry']) {
   byId(id).addEventListener('click', () => act(id));
 }
-byId('new-tab').addEventListener('click', () => act('new'));
-for (const [id, action] of [['protection', 'protection'], ['more', 'menu']]) {
+for (const [id, action] of [['protection', 'protection'], ['tabs', 'menu']]) {
   byId(id).addEventListener('click', () => {
     act(action, byId(id).getBoundingClientRect().left);
   });
 }
 
-address.addEventListener('input', () => { addressEdited = true; });
+address.addEventListener('input', () => {
+  addressEdited = true;
+  byId('address-notice').hidden = true;
+});
 address.addEventListener('focus', () => address.select());
 address.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') {

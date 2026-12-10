@@ -11,34 +11,29 @@
 </head>
 <body>
   <header class="chrome">
-    <div class="titlebar">
-      <div class="app-mark" title="Paper"><img src="logo.png" alt="Paper"></div>
-      <div class="tab-strip" id="tabs" role="group" aria-label="Tabs"></div>
-      <button class="icon-button new-tab" id="new-tab" type="button" title="New tab (Ctrl+T)" aria-label="New tab">
-        <span class="glyph" aria-hidden="true">&#xE710;</span>
-      </button>
-    </div>
     <div class="toolbar">
-      <div class="nav-group">
+      <nav class="nav-group" aria-label="Page navigation">
         <button class="icon-button" id="back" type="button" title="Back (Alt+Left)" aria-label="Go back" disabled>
           <span class="glyph" aria-hidden="true">&#xE72B;</span>
         </button>
         <button class="icon-button" id="forward" type="button" title="Forward (Alt+Right)" aria-label="Go forward" disabled>
           <span class="glyph" aria-hidden="true">&#xE72A;</span>
         </button>
-        <button class="icon-button" id="reload" type="button" title="Reload (Ctrl+R)" aria-label="Reload" disabled>
+      </nav>
+      <div class="address">
+        <form id="address-form">
+          <span id="site-symbol" class="glyph site-symbol" title="Search or enter a website" aria-hidden="true">&#xE721;</span>
+          <input type="text" id="address" aria-label="Address and search bar" placeholder="Search or enter a website" spellcheck="false" autocomplete="off" maxlength="16384">
+        </form>
+        <button class="icon-button" id="reload" type="button" title="Reload (Ctrl+R)" aria-label="Reload" hidden>
           <span class="glyph" aria-hidden="true">&#xE72C;</span>
         </button>
+        <button class="icon-button protection" id="protection" type="button" title="Paper protection" aria-label="Paper protection" aria-haspopup="menu">
+          <span class="glyph" aria-hidden="true">&#xEA18;</span><span id="blocked-count" aria-hidden="true" hidden></span>
+        </button>
       </div>
-      <form id="address-form" class="address">
-        <span id="site-symbol" class="glyph site-symbol" title="Search or enter a website" aria-hidden="true">&#xE721;</span>
-        <input type="text" id="address" aria-label="Address and search bar" placeholder="Search or enter a website" spellcheck="false" autocomplete="off" maxlength="16384">
-      </form>
-      <button class="icon-button protection" id="protection" type="button" title="Paper protection" aria-label="Paper protection" aria-haspopup="menu">
-        <span class="glyph" aria-hidden="true">&#xEA18;</span><span id="blocked-count" hidden></span>
-      </button>
-      <button class="icon-button more" id="more" type="button" title="Paper menu" aria-label="Paper menu" aria-haspopup="menu">
-        <span class="glyph" aria-hidden="true">&#xE712;</span>
+      <button class="icon-button tabs-button" id="tabs" type="button" title="Tabs and menu" aria-label="Tabs and menu" aria-haspopup="menu">
+        <span class="tabs-symbol" aria-hidden="true"></span><span id="tab-count" aria-hidden="true" hidden></span>
       </button>
     </div>
     <div class="loading-bar" id="loading" hidden aria-hidden="true"></div>
@@ -46,7 +41,7 @@
   <main id="home" class="home">
     <div class="hero">
       <div class="wordmark">
-        <img src="logo.png" alt="" width="67" height="67">
+        <img src="logo.png" alt="" width="54" height="54">
         <h1>Paper</h1>
       </div>
       <form id="search-form" class="search">
@@ -54,7 +49,6 @@
         <input type="text" id="search" aria-label="Search DuckDuckGo or enter a website" placeholder="Search or enter a website" spellcheck="false" autocomplete="off" maxlength="16384">
         <button type="submit" class="search-go" aria-label="Go" title="Go"><span class="glyph" aria-hidden="true">&#xE72A;</span></button>
       </form>
-      <p class="privacy-status"><span class="glyph" aria-hidden="true">&#xEA18;</span> Ad and tracker blocking is on</p>
     </div>
   </main>
   <section id="error" class="home error" hidden>

@@ -9,7 +9,7 @@ const { FiltersEngine } = require('@ghostery/adblocker');
 const { configureSession, siteKey } = require('./privacy.cjs');
 const { addressTarget, webURL } = require('./urls.cjs');
 
-const TOOLBAR_HEIGHT = 101;
+const TOOLBAR_HEIGHT = 54;
 const uiPath = path.join(__dirname, 'ui', 'index.html');
 const uiURL = pathToFileURL(uiPath).href;
 const uiRoot = pathToFileURL(path.dirname(uiPath) + path.sep).href;
@@ -76,7 +76,7 @@ function publish() {
   const page = contents(tab);
   window.webContents.send('paper:state', {
     activeId,
-    tabs: [...tabs.values()].map(({ id, url, title, loading }) => ({ id, url, title, loading })),
+    tabCount: tabs.size,
     active: tab && {
       url: tab.url,
       error: tab.error,
@@ -306,6 +306,31 @@ function showMenu(items, position) {
   Menu.buildFromTemplate(items).popup({ window, x, y: TOOLBAR_HEIGHT - 4 });
 }
 
+function tabMenu(position) {
+  const tab = activeTab();
+  const openTabs = [...tabs.values()].map(({ id, title }) => ({
+    label: title.replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 72).replaceAll('&', '&&') || 'New tab',
+    type: 'radio',
+    checked: id === activeId,
+    click: () => selectTab(id),
+  }));
+  showMenu([
+    { label: 'New tab', accelerator: 'Ctrl+T', click: () => addTab() },
+    { type: 'separator' },
+    ...openTabs,
+    { label: 'Close current tab', accelerator: 'Ctrl+W', click: () => closeTab(activeId) },
+    { type: 'separator' },
+    { label: 'Copy page address', enabled: Boolean(tab?.url), click: () => clipboard.writeText(tab.url) },
+    { label: 'Clear browsing data…', click: clearBrowsingData },
+    { label: 'About Paper', click: () => dialog.showMessageBox(window, {
+      type: 'info',
+      title: 'About Paper',
+      message: 'Paper ' + app.getVersion(),
+      detail: 'Chromium ' + process.versions.chrome + '  •  Electron ' + process.versions.electron,
+    }) },
+  ], position);
+}
+
 async function clearBrowsingData() {
   const result = await dialog.showMessageBox(window, {
     type: 'warning',
@@ -335,8 +360,7 @@ function perform(action, value) {
   const page = contents(tab);
   switch (action) {
     case 'new': addTab(); break;
-    case 'close': closeTab(Number.isInteger(value) ? value : activeId); break;
-    case 'select': selectTab(value); break;
+    case 'close': closeTab(activeId); break;
     case 'back': if (page?.navigationHistory.canGoBack()) page.navigationHistory.goBack(); break;
     case 'forward': if (page?.navigationHistory.canGoForward()) page.navigationHistory.goForward(); break;
     case 'reload':
@@ -353,18 +377,7 @@ function perform(action, value) {
     }
     case 'focus': focusAddress(); break;
     case 'protection': blockerMenu(value); break;
-    case 'menu': showMenu([
-      { label: 'New tab', accelerator: 'Ctrl+T', click: () => addTab() },
-      { label: 'Copy page address', enabled: Boolean(tab?.url), click: () => clipboard.writeText(tab.url) },
-      { type: 'separator' },
-      { label: 'Clear browsing data…', click: clearBrowsingData },
-      { label: 'About Paper', click: () => dialog.showMessageBox(window, {
-        type: 'info',
-        title: 'About Paper',
-        message: `Paper ${app.getVersion()}`,
-        detail: `Chromium ${process.versions.chrome}  •  Electron ${process.versions.electron}`,
-      }) },
-    ], value); break;
+    case 'menu': tabMenu(value); break;
   }
 }
 
@@ -416,7 +429,7 @@ async function start() {
   const overlay = () => ({
     color: '#00000000',
     symbolColor: nativeTheme.shouldUseDarkColors ? '#dce1fa' : '#2c355c',
-    height: 45,
+    height: TOOLBAR_HEIGHT,
   });
   window = new BrowserWindow({
     width: 1260,

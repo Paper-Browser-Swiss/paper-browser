@@ -3,7 +3,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const http = require('node:http');
 const { setTimeout: wait } = require('node:timers/promises');
-const { nativeTheme } = require('electron');
+const { Menu, nativeTheme } = require('electron');
 
 async function until(check, label) {
   for (let attempt = 0; attempt < 200; attempt++) {
@@ -49,11 +49,35 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite }) {
   const navigate = (url) => inspect('document.querySelector("#address").value = ' +
     JSON.stringify(url) + '; document.querySelector("#address-form").requestSubmit()');
   const click = (selector) => inspect('document.querySelector(' + JSON.stringify(selector) + ').click()');
+  const tabCount = (count) => inspect('document.querySelector("#tab-count").textContent === "' + count + '"');
+  async function chooseTabMenuItem(find) {
+    const originalPopup = Menu.prototype.popup;
+    let selected;
+    Menu.prototype.popup = function () {
+      selected = this.items.find(find);
+    };
+    try {
+      await click('#tabs');
+      await until(() => selected, 'tabs menu item');
+      selected.click({}, window, ui);
+    } finally {
+      Menu.prototype.popup = originalPopup;
+    }
+  }
   const artifacts = path.resolve(__dirname, '..', '..', 'paper-verification');
   await fs.mkdir(artifacts, { recursive: true });
 
   try {
-    await until(() => inspect('document.querySelectorAll(".tab").length === 1'), 'new tab');
+    await until(() => tabCount(1), 'new tab');
+    assert.equal(await inspect('document.querySelector(".chrome").offsetHeight'), 54);
+    assert.equal(await inspect('document.querySelector("#tab-count").hidden'), true);
+    const originalSize = window.getContentSize();
+    window.setContentSize(640, 460);
+    await until(() => inspect('innerWidth === 640'), 'minimum window width');
+    assert.ok(await inspect('document.querySelector("#address").clientWidth > 200'));
+    assert.ok(await inspect('document.querySelector("#tabs").getBoundingClientRect().right < innerWidth - 140'));
+    window.setContentSize(...originalSize);
+    await until(() => inspect('innerWidth > 1000'), 'restored window size for previews');
     await inspect('document.fonts.ready.then(() => true)');
     const theme = nativeTheme.themeSource;
     for (const variant of ['light', 'dark']) {
@@ -65,10 +89,15 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite }) {
       await fs.writeFile(path.join(artifacts, 'paper-' + variant + '.png'), image.toPNG());
     }
     nativeTheme.themeSource = theme;
-    await click('#new-tab');
-    await until(() => inspect('document.querySelectorAll(".tab").length === 2'), 'adding a tab');
-    await click('.tab.active .tab-close');
-    await until(() => inspect('document.querySelectorAll(".tab").length === 1'), 'closing a tab');
+    const initialTab = activeTab().id;
+    await chooseTabMenuItem((item) => item.label === 'New tab');
+    await until(() => tabCount(2), 'adding a tab');
+    assert.notEqual(activeTab().id, initialTab);
+    assert.equal(await inspect('document.querySelector("#tab-count").hidden'), false);
+    await chooseTabMenuItem((item) => item.type === 'radio' && !item.checked);
+    assert.equal(activeTab().id, initialTab);
+    await chooseTabMenuItem((item) => item.label === 'Close current tab');
+    await until(() => tabCount(1), 'closing a tab');
 
     await navigate('file:///C:/Windows/win.ini');
     await until(() => inspect('!document.querySelector("#address-notice").hidden'), 'rejecting a local-file URL');
@@ -77,6 +106,7 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite }) {
     await navigate(site);
     await until(() => activeTab().title === 'Paper smoke page' && !activeTab().loading && activeTab().blocked >= 2,
       'real navigation and third-party blocking');
+    assert.equal(activeTab().view.getBounds().y, 54);
     assert.equal(received.filter(({ url }) => url.endsWith('.js')).length, 0);
     assert.ok(received.some(({ gpc }) => gpc === '1'));
     assert.equal(await page().executeJavaScript('[typeof window.paper, typeof require, typeof process].join(",")'),
@@ -116,7 +146,7 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite }) {
     assert.equal(await fs.readFile(downloadPath, 'utf8'), 'Paper download');
 
     await page().executeJavaScript('document.querySelector("#tab").click()', true);
-    await until(() => inspect('document.querySelectorAll(".tab").length === 2'), 'link opening in a new tab');
+    await until(() => tabCount(2), 'link opening in a new tab');
     await until(() => activeTab().url === site + '/next' && !activeTab().loading, 'new tab content');
 
     console.log('Paper smoke checks passed: tabs, both themes, HTTP navigation, redirects, back/forward, download, sandbox boundary, permissions, filter count, GPC and persistent site exception.');
