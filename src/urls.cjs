@@ -18,22 +18,31 @@ function webURL(input) {
   return url;
 }
 
-function addressTarget(input, searchEngine = DEFAULT_SEARCH_ENGINE) {
+function searchTarget(query, searchEngine = DEFAULT_SEARCH_ENGINE) {
+  const engine = isSearchEngine(searchEngine) ? searchEngine : DEFAULT_SEARCH_ENGINE;
+  const search = new URL(SEARCH_ENGINES[engine].url);
+  search.searchParams.set('q', query);
+  return search.href;
+}
+
+function resolveAddress(input, searchEngine = DEFAULT_SEARCH_ENGINE) {
   const value = input.trim();
   if (!value) return null;
-  if (/^https?:/i.test(value)) return webURL(value)?.href || null;
-  if (value.startsWith('//')) return webURL(`https:${value}`)?.href || null;
+  const website = (url) => url ? { url: url.href, query: null } : null;
+  if (/^https?:/i.test(value)) return website(webURL(value));
+  if (value.startsWith('//')) return website(webURL(`https:${value}`));
 
   const authority = value.split(/[/?#]/, 1)[0];
   const hostLike = /^(?:localhost|[^\s:@]+\.[^\s:@]+|\[[\da-f:.]+\])(?::\d{1,5})?$/i;
   if (!/\s/.test(authority) && hostLike.test(authority)) {
-    return webURL(`https://${value}`)?.href || null;
+    return website(webURL(`https://${value}`));
   }
   if (/^[a-z][a-z\d+.-]*:/i.test(value) && !value.includes(' ')) return null;
-  const engine = isSearchEngine(searchEngine) ? searchEngine : DEFAULT_SEARCH_ENGINE;
-  const search = new URL(SEARCH_ENGINES[engine].url);
-  search.searchParams.set('q', value);
-  return search.href;
+  return { url: searchTarget(value, searchEngine), query: value };
 }
 
-module.exports = { addressTarget, webURL, DEFAULT_SEARCH_ENGINE, SEARCH_ENGINES, isSearchEngine };
+function addressTarget(input, searchEngine) {
+  return resolveAddress(input, searchEngine)?.url || null;
+}
+
+module.exports = { addressTarget, resolveAddress, searchTarget, webURL, DEFAULT_SEARCH_ENGINE, SEARCH_ENGINES, isSearchEngine };

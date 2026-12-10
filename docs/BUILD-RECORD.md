@@ -1,5 +1,17 @@
 # Paper Windows build record
 
+## 0.1.5 search history, favorites, and suggestions
+
+Built and installed on 10 December 2026 as an update to the per-user Windows x64 installation.
+
+| Artifact | Value |
+| --- | --- |
+| Installer | `Paper-Setup-0.1.5-x64.exe` |
+| Bytes | 124,856,211 |
+| SHA-256 | `cb8e8502791d77b3d40a0e221bdfe478b3ca62be6b3add8455982e121364c070` |
+
+Ten unit tests and the Chromium smoke suite passed, including the password and HTTPS certificate checks. Library checks covered saving favorites from a site and the start page, search-history recording and clearing, and choosing local suggestions with the keyboard and mouse. The smoke test intercepted synthetic searches so they stayed off the network. A visible preview confirmed that the suggestions panel appears below the input. The installed executable and archive matched the build, and the installed window opened.
+
 ## 0.1.4 password autofill
 
 Built and installed on 10 December 2026 as an update to the per-user Windows x64 installation.

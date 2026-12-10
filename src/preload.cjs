@@ -9,6 +9,9 @@ contextBridge.exposeInMainWorld('paper', {
   action: (name, value) => ipcRenderer.send('paper:action', name, value),
   onState: (callback) => subscribe('paper:state', callback),
   onAddressError: (callback) => subscribe('paper:address-error', callback),
+  onNotice: (callback) => subscribe('paper:notice', callback),
+  onSuggestions: (callback) => subscribe('paper:suggestion-state', callback),
   onSavedPasswords: (callback) => subscribe('paper:saved-passwords', callback),
   onFocusAddress: (callback) => subscribe('paper:focus-address', callback),
+  editFavorite: (change) => ipcRenderer.invoke('paper:edit-favorite', change),
 });

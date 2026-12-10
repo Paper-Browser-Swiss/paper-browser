@@ -229,6 +229,9 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite }) {
       await until(() => tabCount(2), 'closing the HTTPS tab');
     }
 
+    const { runLibraryChecks } = require('./library-smoke.cjs');
+    await runLibraryChecks({ window, activeTab, site, until, click, inspect, artifacts });
+
     await click('.tab.active .tab-close');
     await until(() => tabCount(1), 'closing the second-to-last tab');
     const windowClosed = once(window, 'closed').then(() => true);

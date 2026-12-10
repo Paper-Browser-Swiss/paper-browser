@@ -4,6 +4,8 @@ Paper's 34-pixel tab strip runs along the window's top edge and shares the row w
 
 The start-page wordmark and artwork resist selection or dragging. The search field keeps normal typing and text selection. Settings uses a local page with a search-provider picker and a clear-data control. The address-bar lock opens a native connection dialog.
 
+Favorites appear as compact tiles below the search field. Each tile opens the saved site and has an edit control. The suggestions list opens at the active input and uses a star for a favorite or a clock for a past search.
+
 Apple's Liquid Glass guidance inspired the translucent controls, bright edges, and press feedback. Zen Browser's compact mode informed the space given to browsing content. Paper uses its own layout, icon, palette, and start page. Light and dark appearances follow Windows. Reduced-motion and forced-color preferences are supported. [Apple Materials](https://developer.apple.com/design/human-interface-guidelines/materials) · [Apple WWDC design system](https://developer.apple.com/videos/play/wwdc2025/356/) · [Zen Compact Mode](https://docs.zen-browser.app/user-manual/compact-mode).
 
 - `assets/icon.ico` and `src/ui/logo.png` share the temporary folded-sheet mark. Run `python scripts/make-icon.py` with Pillow to regenerate both. The icon embeds common Windows resolutions.

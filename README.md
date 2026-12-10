@@ -10,7 +10,9 @@ Paper is a small Windows browser built on Chromium via Electron. It has visible 
 - Closing the last tab closes Paper.
 - Select the lock in the address field to view the HTTPS certificate issuer, subject, validity, and connection details. For HTTP sites, the connection button identifies the page as unencrypted.
 - Select the shield to see how many requests Paper blocked on the current page. Its checkbox pauses or resumes blocking for that site.
-- Select **Clear browsing data** in Settings to close open tabs and erase cookies, site storage, and cached data.
+- Use **⋯ → Add to favorites** to save a page. Favorites appear on the start page, where you can add, edit, or remove them.
+- Open **⋯ → Search history** to repeat or remove a search, or clear the list. Both search fields suggest matches from saved searches and favorites as you type.
+- Select **Clear browsing data** in Settings to close open tabs and erase search history, cookies, site storage, and cached data.
 
 ### Saved passwords
 
@@ -23,6 +25,8 @@ Paper fills visible top-level sign-in forms whose controls submit by POST to the
 | Ctrl+L | Focus the address bar |
 | Ctrl+T | Open a tab |
 | Ctrl+W | Close the active tab |
+| Ctrl+D | Add the current page to favorites |
+| Ctrl+H | Open search history |
 | Ctrl+, | Open Settings |
 | Ctrl+Tab / Ctrl+Shift+Tab | Switch tabs |
 | Ctrl+R or F5 | Reload or stop loading |
@@ -45,6 +49,6 @@ npm run test:smoke
 npm run dist
 ```
 
-The installer is written to `dist/Paper-Setup-0.1.4-x64.exe`. It installs for the current Windows user. To remove it, open **Settings → Apps → Installed apps → Paper**. The development and build commands compile the checked-in filter lists before launching or packaging.
+The installer is written to `dist/Paper-Setup-0.1.5-x64.exe`. It installs for the current Windows user. To remove it, open **Settings → Apps → Installed apps → Paper**. The development and build commands compile the checked-in filter lists before launching or packaging.
 
 See [architecture and privacy](docs/ARCHITECTURE.md), [design and assets](docs/DESIGN.md), [third-party notices](docs/THIRD-PARTY.md), and the [Windows build and verification record](docs/BUILD-RECORD.md).

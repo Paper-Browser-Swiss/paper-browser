@@ -2,7 +2,7 @@
 
 ## Browser shell
 
-Paper 0.1.4 uses Electron 45.7.0 and Chromium 156.0.8078.129. Electron supplies the renderer, compositor, JavaScript engine, network stack, storage, and operating-system integration. The browser interface uses local HTML, CSS, and JavaScript.
+Paper 0.1.5 uses Electron 45.7.0 and Chromium 156.0.8078.129. Electron supplies the renderer, compositor, JavaScript engine, network stack, storage, and operating-system integration. The browser interface uses local HTML, CSS, and JavaScript.
 
 - `src/main.cjs` owns the window, tab lifecycle, navigation, shortcuts, and menus. A tab allocates a `WebContentsView` when first navigated. Only the active page view is attached to the window.
 - `src/ui/` contains the toolbar, start page, and error screen. `src/preload.cjs` exposes a small IPC bridge. The main process verifies the sender, frame, and URL before accepting actions. A Content Security Policy and a dedicated session keep the interface local.
@@ -25,9 +25,15 @@ Use `npm run filters:refresh` to fetch the upstream lists and regenerate their S
 
 ## Network and release behavior
 
-Paper adds the `Sec-GPC: 1` privacy preference header to web requests. It has no app telemetry, account service, remote suggestions, or remote start page. Pages contact the site and any third parties allowed by the filter. Searches send the query to the chosen engine. The default is Google.
+Paper adds the `Sec-GPC: 1` privacy preference header to web requests. It has no app telemetry, account service, remote suggestions, or remote start page. Pages contact the site and any third parties allowed by the filter. Paper sends a search to the selected engine after submission. The default is Google.
 
 Paper covers third-party network filtering. Cosmetic element hiding, scriptlet rules, blanket third-party cookie blocking, fingerprint randomization, a Safe Browsing feed, and automatic security and list updates are outside this version's scope. Websites can still observe the usual Chromium browser characteristics. Sites and resources allowed by the filter use Chromium's normal cookie rules. Updating Chromium or the shipped filter lists requires a new installer. The Windows installer is unsigned.
+
+## Search history and favorites
+
+Paper stores submitted search terms, their last-use times, and explicitly saved favorite URLs and titles in `library.json` in the local Windows profile. Search history remembers the most recent 300 distinct queries. Repeating a search moves it to the top. Clear individual searches or the full list from Search history. Clearing browsing data also clears search history and retains favorites.
+
+The main process ranks matches by title, URL, or query. Both inputs use the same local ranking and show up to six matching entries. A second trusted renderer displays the suggestions above the current webpage without shifting the page. The keyboard stays in the input while arrows move through the options. [Electron View stacking](https://www.electronjs.org/docs/latest/api/view#viewaddchildviewview-index).
 
 ## Password storage and autofill
 
@@ -42,3 +48,5 @@ The menu binds each action to the active top-level frame, full address, and navi
 The smoke test checks Settings, saving the search provider, the HTTP connection indicator, and closing the last tab. Set `PAPER_SMOKE_HTTPS_URL` to a reachable trusted HTTPS page, such as `https://example.com/`, to test certificate details as well.
 
 Set `PAPER_SMOKE_PASSWORDS=1` to run the password checks with synthetic logins. This extension uses OpenSSL from Git for Windows or the executable on PATH to generate a loopback certificate. Its exact fingerprint is trusted only in the isolated test session. Tests cover confirmation, encryption, explicit fill, origin and port isolation, unsafe forms, and removal.
+
+Library smoke checks use an isolated profile and intercept synthetic searches before they leave the app. They exercise favorites, query history, keyboard and mouse selection, and clearing history. Set `PAPER_SMOKE_LIBRARY_PREVIEW=1` to briefly show the isolated start page and suggestion panel for visual inspection.

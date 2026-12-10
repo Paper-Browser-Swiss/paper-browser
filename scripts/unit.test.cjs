@@ -5,9 +5,10 @@ const os = require('node:os');
 const { createHash } = require('node:crypto');
 const test = require('node:test');
 const { FiltersEngine } = require('@ghostery/adblocker');
-const { addressTarget, webURL } = require('../src/urls.cjs');
+const { addressTarget, resolveAddress, webURL } = require('../src/urls.cjs');
 const { readSettings, saveSettings } = require('../src/settings.cjs');
 const { passwordOrigin, validLogin } = require('../src/password-vault.cjs');
+const { Library } = require('../src/library.cjs');
 const { shouldBlock, siteKey, loadFilterSources } = require('../src/privacy.cjs');
 
 test('the address bar uses HTTPS by default and recognizes explicit HTTP', () => {
@@ -31,6 +32,40 @@ test('configured providers receive the same encoded query', () => {
   }
   assert.equal(addressTarget(query, '__proto__'), addressTarget(query));
   assert.equal(addressTarget('example.org', 'bing'), 'https://example.org/');
+});
+
+test('search history records query input separately from ordinary navigation', () => {
+  assert.deepEqual(resolveAddress('  paper art  '), {
+    url: 'https://www.google.com/search?q=paper+art', query: 'paper art',
+  });
+  assert.deepEqual(resolveAddress('https://www.google.com/search?q=paper+art'), {
+    url: 'https://www.google.com/search?q=paper+art', query: null,
+  });
+  assert.equal(resolveAddress('//example.org/paper').query, null);
+});
+
+test('library persists favorites and searches and offers local matches', (test) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'paper-library-test-'));
+  test.after(() => {
+    for (const name of fs.readdirSync(directory)) fs.unlinkSync(path.join(directory, name));
+    fs.rmdirSync(directory);
+  });
+  const file = path.join(directory, 'library.json');
+  const library = new Library(file);
+  assert.equal(library.saveFavorite({ url: 'example.org/paper', title: 'Paper archive' }), '');
+  assert.equal(library.saveFavorite({ url: 'javascript:alert(1)' }), 'Enter an HTTP or HTTPS website address.');
+  assert.ok(library.saveFavorite({ url: 'https://example.org/paper' }));
+  library.search('paper folds');
+  library.search('glass art');
+  library.search('Paper Folds');
+  const reopened = new Library(file);
+  assert.deepEqual(reopened.suggest('pap').map(({ label }) => label), ['Paper archive', 'Paper Folds']);
+  assert.equal(reopened.history.length, 2);
+  assert.deepEqual(reopened.suggest('unmatched'), []);
+  assert.equal(reopened.saveFavorite({ ...reopened.favorites[0], title: 'Archive' }), '');
+  reopened.removeSearch(reopened.history[0].id);
+  reopened.clearHistory();
+  assert.deepEqual(new Library(file).suggest('archive').map(({ kind }) => kind), ['favorite']);
 });
 
 test('legacy site exceptions survive adding or updating the search preference', (test) => {

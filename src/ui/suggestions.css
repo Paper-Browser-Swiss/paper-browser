@@ -1,0 +1,51 @@
+:root {
+  color-scheme: light dark;
+  font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  --panel: #f3f5fe;
+  --ink: #202746;
+  --muted: #505b7e;
+  --rim: #b3bfdc;
+  --highlight: #dde4f8;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --panel: #242842;
+    --ink: #eef0ff;
+    --muted: #b9c3e5;
+    --rim: #525b7e;
+    --highlight: #383f63;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; color: var(--ink); }
+ul {
+  height: 100vh;
+  overflow: auto;
+  scrollbar-width: thin;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--rim);
+  border-radius: 5px;
+  background: var(--panel);
+}
+li button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 38px;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  padding: 0 12px;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+li button:is(:hover, :focus-visible, .active) { background: var(--highlight); }
+.glyph { font-family: "Segoe Fluent Icons", "Segoe MDL2 Assets", sans-serif; color: var(--muted); }
+.label, .hint { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.label { flex: 1; }
+.hint { max-width: 35%; color: var(--muted); font-size: 11px; }

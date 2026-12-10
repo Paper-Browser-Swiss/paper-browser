@@ -1,0 +1,111 @@
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { WebContentsView } = require('electron');
+
+const popupPath = path.join(__dirname, 'ui', 'suggestions.html');
+const popupURL = pathToFileURL(popupPath).href;
+const ROW_HEIGHT = 38;
+
+class Suggestions {
+  constructor(window, webPreferences, onPick) {
+    this.window = window;
+    this.webPreferences = webPreferences;
+    this.onPick = onPick;
+    this.serial = 0;
+  }
+
+  update({ field, term, anchor }, items) {
+    if (!['address', 'search'].includes(field) || !anchor ||
+        !['x', 'top', 'bottom', 'width'].every((key) => Number.isFinite(anchor[key])) || !items.length) {
+      this.clear();
+      return;
+    }
+    this.state = { token: ++this.serial, field, term, anchor, items, selected: -1 };
+    this.render();
+    if (this.view) return;
+
+    const view = new WebContentsView({
+      webPreferences: { ...this.webPreferences, preload: path.join(__dirname, 'suggestions-preload.cjs') },
+    });
+    this.view = view;
+    view.setBackgroundColor('#00000000');
+    view.webContents.on('will-frame-navigate', (event) => event.preventDefault());
+    view.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    this.render();
+    view.webContents.loadFile(popupPath).then(() => {
+      if (this.view !== view) return;
+      this.ready = true;
+      this.render();
+    }).catch(() => this.dispose());
+  }
+
+  render() {
+    if (!this.state || this.window.isDestroyed()) return;
+    const { token, field, term, anchor, items, selected } = this.state;
+    if (this.view) {
+      const [width, height] = this.window.getContentSize();
+      const fullHeight = items.length * ROW_HEIGHT + 2;
+      const popupWidth = Math.max(1, Math.min(Math.round(anchor.width), width - 16, 640));
+      const x = Math.max(8, Math.min(width - popupWidth - 8, Math.round(anchor.x)));
+      const below = Math.max(0, height - Math.round(anchor.bottom) - 8);
+      const above = Math.max(0, Math.round(anchor.top) - 8);
+      const openBelow = below >= fullHeight || below >= above;
+      const popupHeight = Math.max(1, Math.min(fullHeight, openBelow ? below : above));
+      const y = openBelow ? Math.round(anchor.bottom) + 4 : Math.round(anchor.top) - popupHeight - 4;
+      if (!this.attached) {
+        this.window.contentView.addChildView(this.view);
+        this.attached = true;
+      }
+      this.view.setBounds({ x, y, width: popupWidth, height: popupHeight });
+      if (this.ready) this.view.webContents.send('paper:suggestion-items', { token, items, selected });
+    }
+    this.window.webContents.send('paper:suggestion-state', {
+      field, term, count: items.length, selected, label: items[selected]?.label || '',
+    });
+  }
+
+  step({ field, term, direction } = {}) {
+    if (!this.state || this.state.field !== field || this.state.term !== term || ![-1, 1].includes(direction)) return;
+    const { selected, items } = this.state;
+    this.state.selected = selected === -1 && direction === -1
+      ? items.length - 1 : (selected + direction + items.length) % items.length;
+    this.render();
+  }
+
+  accept({ field, term } = {}) {
+    if (this.state && this.state.field === field && this.state.term === term) {
+      this.pick(this.state.token, this.state.selected);
+    }
+  }
+
+  pick(token, index) {
+    if (this.state?.token !== token || !Number.isInteger(index)) return;
+    const item = this.state.items[index];
+    if (!item) return;
+    this.clear();
+    this.onPick(item);
+  }
+
+  isSender(event) {
+    const page = this.view?.webContents;
+    return page && !page.isDestroyed() && event.sender === page &&
+      event.senderFrame === page.mainFrame && event.senderFrame.url === popupURL;
+  }
+
+  clear(field) {
+    if (!this.state || (field && this.state.field !== field)) return;
+    this.state = undefined;
+    if (this.attached && !this.window.isDestroyed()) this.window.contentView.removeChildView(this.view);
+    this.attached = false;
+    if (!this.window.isDestroyed()) this.window.webContents.send('paper:suggestion-state', null);
+  }
+
+  dispose() {
+    this.clear();
+    if (this.view && !this.view.webContents.isDestroyed()) this.view.webContents.close();
+    this.view = undefined;
+    this.ready = false;
+  }
+}
+
+module.exports = { Suggestions };

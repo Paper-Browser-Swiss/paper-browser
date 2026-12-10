@@ -12,6 +12,7 @@ const act = (name, value) => window.paper.action(name, value);
 let currentState;
 let addressEdited = false;
 let addressErrorTimer;
+let suggestionState;
 
 function makeTab(id) {
   const row = document.createElement('div');
@@ -72,17 +73,19 @@ function syncTabs(state) {
 
 function render(state) {
   syncTabs(state);
-  const openingSettings = state.settingsOpen && !currentState?.settingsOpen;
+  const previous = currentState;
+  const openingSettings = state.panel === 'settings' && previous?.panel !== 'settings';
   if (state.activeId !== currentState?.activeId || state.active.url !== currentState?.active.url ||
-      state.settingsOpen !== currentState?.settingsOpen) {
+      state.panel !== currentState?.panel) {
     addressEdited = false;
+    byId('address-notice').hidden = true;
   }
   if (!currentState) {
     searchEngine.replaceChildren(...state.searchEngines.map(({ id, label }) => new Option(label, id)));
   }
   currentState = state;
   const { active } = state;
-  const shownURL = state.settingsOpen ? '' : active.url;
+  const shownURL = state.panel ? '' : active.url;
   if (!addressEdited && address.value !== shownURL) address.value = shownURL;
   const secure = shownURL.startsWith('https:') && active.committed && !active.error;
   const connection = byId('connection');
@@ -91,8 +94,8 @@ function render(state) {
   connection.title = connectionLabel;
   connection.setAttribute('aria-label', connectionLabel);
   connection.firstElementChild.textContent = String.fromCodePoint(secure ? 0xe72e : shownURL ? 0xe774 : 0xe721);
-  byId('back').disabled = !state.settingsOpen && !active.canGoBack;
-  byId('forward').disabled = state.settingsOpen || !active.canGoForward;
+  byId('back').disabled = !state.panel && !active.canGoBack;
+  byId('forward').disabled = Boolean(state.panel) || !active.canGoForward;
 
   const reload = byId('reload');
   const label = active.loading ? 'Stop loading' : 'Reload';
@@ -100,23 +103,24 @@ function render(state) {
   reload.title = active.loading ? label : label + ' (Ctrl+R)';
   reload.setAttribute('aria-label', label);
   reload.firstElementChild.textContent = String.fromCodePoint(active.loading ? 0xe71a : 0xe72c);
-  byId('loading').hidden = state.settingsOpen || !active.loading;
+  byId('loading').hidden = Boolean(state.panel) || !active.loading;
 
   const protection = byId('protection');
-  protection.hidden = state.settingsOpen;
+  protection.hidden = Boolean(state.panel);
   protection.classList.toggle('paused', !active.protected);
   protection.title = active.protected ? 'Paper protection' : 'Ad and tracker blocking paused for this site';
   protection.setAttribute('aria-label', protection.title);
   const badge = byId('blocked-count');
   badge.hidden = !active.blocked || !active.protected;
   badge.textContent = active.blocked > 999 ? '999+' : active.blocked;
-  byId('settings').hidden = !state.settingsOpen;
-  if (!state.settingsOpen && !passwordPanel.hidden) showPasswords(false);
+  byId('settings').hidden = state.panel !== 'settings';
+  if (state.panel !== 'settings' && !passwordPanel.hidden) showPasswords(false);
   searchEngine.value = state.searchEngine;
-  byId('home').hidden = state.settingsOpen || Boolean(active.url);
-  byId('error').hidden = state.settingsOpen || !active.error;
+  byId('home').hidden = Boolean(state.panel || active.url);
+  byId('error').hidden = Boolean(state.panel) || !active.error;
   byId('error-message').textContent = active.error;
   if (openingSettings) searchEngine.focus();
+  window.paperLibrary.render(state, previous);
 }
 
 function showPasswords(open) {
@@ -129,7 +133,7 @@ function showPasswords(open) {
 }
 
 function renderPasswords({ logins, error }) {
-  if (passwordPanel.hidden || !currentState?.settingsOpen) return;
+  if (passwordPanel.hidden || currentState?.panel !== 'settings') return;
   passwordStatus.textContent = error || (logins.length ? '' : 'No saved logins. Use the Passwords menu on a sign-in page to save one.');
   passwordStatus.hidden = !passwordStatus.textContent;
   passwordList.replaceChildren();
@@ -157,24 +161,80 @@ function focusAddress() {
   address.select();
 }
 
-function bindSearch(form, input) {
+function renderSuggestions(state) {
+  if (state && byId(state.field).value !== state.term) return;
+  suggestionState = state;
+  for (const input of [address, search]) {
+    input.setAttribute('aria-expanded', String(state?.field === input.id));
+  }
+  const announcement = byId('suggestion-announcement');
+  announcement.textContent = state ? (state.label || state.count + ' suggestions available') : '';
+}
+
+function bindSearch(form, input, anchor = form) {
+  const field = input.id;
+  const query = () => ({ field, term: input.value });
+  function suggest() {
+    const { x, top, bottom, width } = anchor.getBoundingClientRect();
+    act('suggest', { ...query(), anchor: { x, top, bottom, width } });
+  }
+  input.addEventListener('input', (event) => {
+    renderSuggestions(null);
+    if (!event.isComposing) suggest();
+  });
+  input.addEventListener('compositionend', suggest);
+  input.addEventListener('blur', () => {
+    setTimeout(() => {
+      if (document.activeElement !== input) act('suggest-close', field);
+    }, 180);
+  });
+  input.addEventListener('keydown', (event) => {
+    if (event.isComposing) return;
+    const hasSuggestions = suggestionState?.field === field && suggestionState.term === input.value;
+    if (hasSuggestions && ['ArrowDown', 'ArrowUp'].includes(event.key)) {
+      event.preventDefault();
+      const direction = event.key === 'ArrowDown' ? 1 : -1;
+      suggestionState.selected = suggestionState.selected === -1 && direction < 0 ? suggestionState.count - 1 :
+        (suggestionState.selected + direction + suggestionState.count) % suggestionState.count;
+      act('suggest-step', { ...query(), direction });
+    } else if (event.key === 'Escape' && hasSuggestions) {
+      event.preventDefault();
+      event.stopPropagation();
+      act('suggest-close', field);
+      renderSuggestions(null);
+    } else if (event.key === 'Escape' && input === address) {
+      addressEdited = false;
+      address.blur();
+    }
+  });
+  const followField = () => {
+    if (suggestionState?.field === field && document.activeElement === input) suggest();
+  };
+  window.addEventListener('resize', followField);
+  if (input === search) byId('home').addEventListener('scroll', followField);
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     const value = input.value.trim();
     if (!value) return;
     addressEdited = false;
-    act('navigate', value);
+    if (suggestionState?.field === field && suggestionState.term === input.value && suggestionState.selected >= 0) {
+      act('suggest-accept', query());
+    } else {
+      act('navigate', value);
+    }
     input.blur();
+    renderSuggestions(null);
   });
 }
 
-for (const id of ['back', 'forward', 'reload', 'retry', 'connection', 'close-settings', 'clear-data']) {
+for (const id of ['back', 'forward', 'reload', 'retry', 'connection', 'close-settings', 'clear-data',
+  'close-history', 'clear-history']) {
   byId(id).addEventListener('click', () => act(id));
 }
 searchEngine.addEventListener('change', () => act('search-engine', searchEngine.value));
 managePasswords.addEventListener('click', () => showPasswords(passwordPanel.hidden));
 document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape' && currentState?.settingsOpen && event.target !== address) act('close-settings');
+  if (event.key === 'Escape' && currentState?.panel && event.target !== address) act('close-' + currentState.panel);
 });
 byId('new-tab').addEventListener('click', () => act('new'));
 for (const id of ['protection', 'menu']) {
@@ -188,28 +248,25 @@ address.addEventListener('input', () => {
   byId('address-notice').hidden = true;
 });
 address.addEventListener('focus', () => address.select());
-address.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape') {
-    addressEdited = false;
-    address.value = currentState?.settingsOpen ? '' : currentState?.active?.url || '';
-    address.blur();
-  }
-});
 address.addEventListener('blur', () => {
   addressEdited = false;
-  address.value = currentState?.settingsOpen ? '' : currentState?.active?.url || '';
+  address.value = currentState?.panel ? '' : currentState?.active?.url || '';
   address.scrollLeft = 0;
 });
-bindSearch(byId('address-form'), address);
+bindSearch(byId('address-form'), address, address.closest('.address'));
 bindSearch(byId('search-form'), search);
 
 window.paper.onState(render);
 window.paper.onSavedPasswords(renderPasswords);
 window.paper.onFocusAddress(focusAddress);
-window.paper.onAddressError(() => {
+window.paper.onSuggestions(renderSuggestions);
+function showNotice(message) {
   const notice = byId('address-notice');
+  notice.textContent = message;
   notice.hidden = false;
   clearTimeout(addressErrorTimer);
   addressErrorTimer = setTimeout(() => { notice.hidden = true; }, 4500);
-});
+}
+window.paper.onAddressError(() => showNotice('Enter an HTTP or HTTPS web address, or a search query.'));
+window.paper.onNotice(showNotice);
 window.paper.ready();
