@@ -7,6 +7,7 @@ const test = require('node:test');
 const { FiltersEngine } = require('@ghostery/adblocker');
 const { addressTarget, webURL } = require('../src/urls.cjs');
 const { readSettings, saveSettings } = require('../src/settings.cjs');
+const { passwordOrigin, validLogin } = require('../src/password-vault.cjs');
 const { shouldBlock, siteKey, loadFilterSources } = require('../src/privacy.cjs');
 
 test('the address bar uses HTTPS by default and recognizes explicit HTTP', () => {
@@ -53,6 +54,16 @@ test('top-level URLs are confined to HTTP(S), without embedded credentials', () 
     assert.equal(addressTarget(value), null, value);
   }
   assert.equal(webURL('https://example.com').origin, 'https://example.com');
+});
+
+test('saved logins use exact HTTPS origins and reject malformed credential data', () => {
+  assert.equal(passwordOrigin('https://portal.example.org:9443/sign-in'), 'https://portal.example.org:9443');
+  assert.equal(passwordOrigin('http://portal.example.org/sign-in'), null);
+  assert.equal(passwordOrigin('https://account@portal.example.org'), null);
+  assert.equal(passwordOrigin('data:text/html,test'), null);
+  assert.equal(validLogin({ username: '', password: 'synthetic' }), true);
+  assert.equal(validLogin({ username: '', password: '' }), false);
+  assert.equal(validLogin({ username: '', password: 'x'.repeat(4097) }), false);
 });
 
 test('private registries, ordinary registries and local addresses have distinct site keys', () => {

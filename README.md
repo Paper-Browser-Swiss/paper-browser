@@ -12,6 +12,12 @@ Paper is a small Windows browser built on Chromium via Electron. It has visible 
 - Select the shield to see how many requests Paper blocked on the current page. Its checkbox pauses or resumes blocking for that site.
 - Select **Clear browsing data** in Settings to close open tabs and erase cookies, site storage, and cached data.
 
+### Saved passwords
+
+Enter your login on a supported HTTPS sign-in page, then choose **⋯ → Passwords → Save login from this page** and confirm. To fill it later, open the same site and choose the account under **⋯ → Passwords**. Use **Settings → Manage passwords** to remove a saved login.
+
+Paper fills visible top-level sign-in forms whose controls submit by POST to the same HTTPS origin. You can review the form before submitting it.
+
 | Shortcut | Action |
 | --- | --- |
 | Ctrl+L | Focus the address bar |
@@ -39,6 +45,6 @@ npm run test:smoke
 npm run dist
 ```
 
-The installer is written to `dist/Paper-Setup-0.1.3-x64.exe`. It installs for the current Windows user. To remove it, open **Settings → Apps → Installed apps → Paper**. The development and build commands compile the checked-in filter lists before launching or packaging.
+The installer is written to `dist/Paper-Setup-0.1.4-x64.exe`. It installs for the current Windows user. To remove it, open **Settings → Apps → Installed apps → Paper**. The development and build commands compile the checked-in filter lists before launching or packaging.
 
 See [architecture and privacy](docs/ARCHITECTURE.md), [design and assets](docs/DESIGN.md), [third-party notices](docs/THIRD-PARTY.md), and the [Windows build and verification record](docs/BUILD-RECORD.md).

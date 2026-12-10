@@ -3,13 +3,15 @@ const os = require('node:os');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const {
-  app, BrowserWindow, Menu, WebContentsView, clipboard, dialog, ipcMain, nativeTheme, session,
+  app, BrowserWindow, Menu, WebContentsView, clipboard, dialog, ipcMain, nativeTheme, safeStorage, session,
 } = require('electron');
 const { FiltersEngine } = require('@ghostery/adblocker');
 const { configureSession, siteKey } = require('./privacy.cjs');
 const { addressTarget, webURL, SEARCH_ENGINES, isSearchEngine } = require('./urls.cjs');
 const { readSettings, saveSettings } = require('./settings.cjs');
 const { observePageCertificate, readPageCertificate, certificateDetail } = require('./certificate.cjs');
+const { PasswordVault, passwordOrigin } = require('./password-vault.cjs');
+const { Passwords } = require('./passwords.cjs');
 
 const TAB_ROW_HEIGHT = 34;
 const CHROME_HEIGHT = 76;
@@ -40,6 +42,7 @@ if (smokeTest) {
 let window;
 let browsing;
 let settings;
+let passwords;
 let settingsOpen = false;
 let connectionDialogOpen = false;
 let activeId;
@@ -58,6 +61,18 @@ function activeTab() {
 
 function contents(tab) {
   return tab?.view?.webContents;
+}
+
+function passwordPage() {
+  if (!window || window.isDestroyed() || settingsOpen) return null;
+  const tab = activeTab();
+  if (!tab?.committed || tab.error) return null;
+  const origin = passwordOrigin(tab.url);
+  const page = contents(tab);
+  if (!origin || !page || page.isDestroyed() || page.getURL() !== tab.url) return null;
+  const frame = page.mainFrame;
+  if (!frame || frame.detached || frame.url !== tab.url) return null;
+  return { frame, origin, url: tab.url, navigation: tab.navigation };
 }
 
 function publish() {
@@ -188,7 +203,9 @@ function setNavigation(tab, url, reset = true) {
 }
 
 function createView(tab) {
-  const view = new WebContentsView({ webPreferences: { ...tabSettings, session: browsing } });
+  const view = new WebContentsView({
+    webPreferences: { ...tabSettings, session: browsing, preload: path.join(__dirname, 'password-forms.cjs') },
+  });
   const page = view.webContents;
   guests.set(page.id, tab);
   page.setWindowOpenHandler(({ url, disposition }) => {
@@ -311,10 +328,13 @@ function showMenu(items, position) {
   Menu.buildFromTemplate(items).popup({ window, x, y: CHROME_HEIGHT - 2 });
 }
 
-function paperMenu(position) {
+async function paperMenu(position) {
+  const passwordMenu = await passwords.menu(passwordPage());
+  if (!window || window.isDestroyed()) return;
   const tab = activeTab();
   showMenu([
     { label: 'Settings', accelerator: 'Ctrl+,', click: () => toggleSettings(true) },
+    passwordMenu,
     { type: 'separator' },
     { label: 'Copy page address', enabled: Boolean(tab?.url), click: () => clipboard.writeText(tab.url) },
     { label: 'About Paper', click: () => dialog.showMessageBox(window, {
@@ -438,6 +458,8 @@ function perform(action, value) {
     case 'close-settings': toggleSettings(false); break;
     case 'search-engine': if (settingsOpen) changeSearchEngine(value); break;
     case 'clear-data': if (settingsOpen) clearBrowsingData(); break;
+    case 'show-passwords': passwords.showSaved(); break;
+    case 'remove-password': passwords.remove(value); break;
     case 'connection': if (!settingsOpen) showConnectionInfo(tab); break;
     case 'protection': blockerMenu(value); break;
     case 'menu': paperMenu(value); break;
@@ -475,6 +497,11 @@ function trusted(event) {
 async function start() {
   const engine = FiltersEngine.deserialize(fs.readFileSync(path.join(__dirname, 'filter-cache.bin')));
   settings = readSettings(settingsPath);
+  passwords = new Passwords(new PasswordVault(path.join(app.getPath('userData'), 'passwords.bin'), safeStorage), {
+    getWindow: () => window,
+    currentPage: passwordPage,
+    settingsVisible: () => settingsOpen && Boolean(window && !window.isDestroyed()),
+  });
   browsing = session.fromPartition('persist:paper-web');
   configureSession(browsing, engine, guests, settings.siteExceptions, (tab) => {
     tab.blocked++;

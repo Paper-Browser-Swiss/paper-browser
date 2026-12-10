@@ -81,6 +81,17 @@
         </div>
         <button id="clear-data" class="settings-button" type="button">Clear browsing data</button>
       </div>
+      <div class="settings-row">
+        <div>
+          <span>Passwords</span>
+          <p>Windows encrypts saved logins on this PC.</p>
+        </div>
+        <button id="manage-passwords" class="settings-button" type="button" aria-controls="saved-passwords" aria-expanded="false">Manage passwords</button>
+      </div>
+      <section id="saved-passwords" class="saved-passwords" aria-label="Saved logins" hidden>
+        <p id="passwords-status" role="status"></p>
+        <ul id="password-list"></ul>
+      </section>
     </div>
   </main>
   <section id="error" class="home error" hidden>

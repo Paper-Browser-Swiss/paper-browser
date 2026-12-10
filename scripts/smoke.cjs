@@ -206,6 +206,11 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite }) {
     await until(() => tabCount(2), 'link opening in a new tab');
     await until(() => activeTab().url === site + '/next' && !activeTab().loading, 'new tab content');
 
+    if (process.env.PAPER_SMOKE_PASSWORDS === '1') {
+      const { runPasswordChecks } = require('./password-smoke.cjs');
+      await runPasswordChecks({ window, activeTab, until, click, navigate, inspect, openSettings });
+    }
+
     if (process.env.PAPER_SMOKE_HTTPS_URL) {
       const url = new URL(process.env.PAPER_SMOKE_HTTPS_URL);
       assert.equal(url.protocol, 'https:');

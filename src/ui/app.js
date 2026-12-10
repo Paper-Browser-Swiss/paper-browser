@@ -4,6 +4,10 @@ const search = byId('search');
 const tabs = byId('tabs');
 const tabElements = new Map();
 const searchEngine = byId('search-engine');
+const passwordPanel = byId('saved-passwords');
+const passwordList = byId('password-list');
+const passwordStatus = byId('passwords-status');
+const managePasswords = byId('manage-passwords');
 const act = (name, value) => window.paper.action(name, value);
 let currentState;
 let addressEdited = false;
@@ -107,11 +111,45 @@ function render(state) {
   badge.hidden = !active.blocked || !active.protected;
   badge.textContent = active.blocked > 999 ? '999+' : active.blocked;
   byId('settings').hidden = !state.settingsOpen;
+  if (!state.settingsOpen && !passwordPanel.hidden) showPasswords(false);
   searchEngine.value = state.searchEngine;
   byId('home').hidden = state.settingsOpen || Boolean(active.url);
   byId('error').hidden = state.settingsOpen || !active.error;
   byId('error-message').textContent = active.error;
   if (openingSettings) searchEngine.focus();
+}
+
+function showPasswords(open) {
+  managePasswords.setAttribute('aria-expanded', String(open));
+  passwordPanel.hidden = !open;
+  passwordList.replaceChildren();
+  passwordStatus.hidden = false;
+  passwordStatus.textContent = open ? 'Loading saved logins…' : '';
+  if (open) act('show-passwords');
+}
+
+function renderPasswords({ logins, error }) {
+  if (passwordPanel.hidden || !currentState?.settingsOpen) return;
+  passwordStatus.textContent = error || (logins.length ? '' : 'No saved logins. Use the Passwords menu on a sign-in page to save one.');
+  passwordStatus.hidden = !passwordStatus.textContent;
+  passwordList.replaceChildren();
+  for (const { id, origin, username } of logins) {
+    const row = document.createElement('li');
+    const identity = document.createElement('div');
+    const site = document.createElement('strong');
+    const account = document.createElement('bdi');
+    const remove = document.createElement('button');
+    site.textContent = origin;
+    account.textContent = username || 'Password only';
+    identity.append(site, account);
+    remove.type = 'button';
+    remove.className = 'settings-button';
+    remove.textContent = 'Remove';
+    remove.setAttribute('aria-label', 'Remove saved login for ' + origin);
+    remove.addEventListener('click', () => act('remove-password', id));
+    row.append(identity, remove);
+    passwordList.append(row);
+  }
 }
 
 function focusAddress() {
@@ -134,6 +172,7 @@ for (const id of ['back', 'forward', 'reload', 'retry', 'connection', 'close-set
   byId(id).addEventListener('click', () => act(id));
 }
 searchEngine.addEventListener('change', () => act('search-engine', searchEngine.value));
+managePasswords.addEventListener('click', () => showPasswords(passwordPanel.hidden));
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && currentState?.settingsOpen && event.target !== address) act('close-settings');
 });
@@ -165,6 +204,7 @@ bindSearch(byId('address-form'), address);
 bindSearch(byId('search-form'), search);
 
 window.paper.onState(render);
+window.paper.onSavedPasswords(renderPasswords);
 window.paper.onFocusAddress(focusAddress);
 window.paper.onAddressError(() => {
   const notice = byId('address-notice');

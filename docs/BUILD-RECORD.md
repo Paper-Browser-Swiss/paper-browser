@@ -1,5 +1,17 @@
 # Paper Windows build record
 
+## 0.1.4 password autofill
+
+Built and installed on 10 December 2026 as an update to the per-user Windows x64 installation.
+
+| Artifact | Value |
+| --- | --- |
+| Installer | `Paper-Setup-0.1.4-x64.exe` |
+| Bytes | 124,850,033 |
+| SHA-256 | `d8059613bf027c726f3cb5607b49acbc7490b906717dd0b06e291b18a990c510` |
+
+Eight unit tests and the Chromium smoke suite passed. The password suite used synthetic credentials and checked save confirmation, encrypted file contents, deliberate fill without a form submission, hostname and port matching, refusal of HTTP and unsafe forms, iframe isolation, and removal. A fresh Electron process reopened the Windows-encrypted test vault and read the exact-origin record. Both the installed executable and app archive matched the final package, and the installed window opened.
+
 ## 0.1.3 settings and connection information
 
 Built and installed on 10 December 2026 as an update to the per-user Windows x64 installation.

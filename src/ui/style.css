@@ -295,6 +295,27 @@ h1 { font-weight: 640; font-size: clamp(51px, 6vw, 70px); letter-spacing: -.071e
 .settings-row select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .settings-button:hover { background: var(--hover); }
 
+.saved-passwords {
+  padding: 0 12px;
+  border: 1px solid var(--rim);
+  border-radius: 5px;
+  background: var(--field);
+}
+.saved-passwords p { color: var(--muted); font-size: 13px; }
+.saved-passwords ul { list-style: none; margin: 0; padding: 0; }
+.saved-passwords li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 11px 0;
+}
+.saved-passwords li + li { border-top: 1px solid var(--rim); }
+.saved-passwords strong, .saved-passwords bdi { display: block; overflow-wrap: anywhere; }
+.saved-passwords strong { font-size: 13px; font-weight: 600; }
+.saved-passwords bdi { margin-top: 3px; color: var(--muted); font-size: 12px; }
+.saved-passwords .settings-button { min-width: 0; }
+
 .address-notice {
   position: absolute;
   top: calc(var(--tab-height) + 5px);

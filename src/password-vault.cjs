@@ -1,0 +1,101 @@
+const fs = require('node:fs/promises');
+const { randomUUID } = require('node:crypto');
+const { webURL } = require('./urls.cjs');
+
+const MAX_USERNAME = 1024;
+const MAX_PASSWORD = 4096;
+const MAX_LOGINS = 1000;
+
+function passwordOrigin(value) {
+  if (typeof value !== 'string') return null;
+  const url = webURL(value);
+  return url?.protocol === 'https:' ? url.origin : null;
+}
+
+function validLogin(value) {
+  return value && typeof value.username === 'string' && value.username.length <= MAX_USERNAME &&
+    typeof value.password === 'string' && value.password.length > 0 && value.password.length <= MAX_PASSWORD;
+}
+
+class PasswordVault {
+  #pending = Promise.resolve();
+
+  constructor(file, encryption) {
+    this.file = file;
+    this.encryption = encryption;
+  }
+
+  #serialize(operation) {
+    const result = this.#pending.then(operation);
+    this.#pending = result.catch(() => {});
+    return result;
+  }
+
+  async #read() {
+    if (process.platform !== 'win32' || !(await this.encryption.isAsyncEncryptionAvailable())) {
+      throw new Error('Windows password encryption is unavailable');
+    }
+    const data = await fs.readFile(this.file).catch((error) => {
+      if (error.code === 'ENOENT') return null;
+      throw error;
+    });
+    if (!data) return [];
+
+    const { result, shouldReEncrypt } = await this.encryption.decryptStringAsync(data);
+    const contents = JSON.parse(result);
+    if (contents?.version !== 1 || !Array.isArray(contents.logins) || contents.logins.length > MAX_LOGINS ||
+        !contents.logins.every((entry) => validLogin(entry) && typeof entry.id === 'string' &&
+          entry.origin && passwordOrigin(entry.origin) === entry.origin)) {
+      throw new Error('The password vault is unreadable');
+    }
+    if (shouldReEncrypt) await this.#write(contents.logins);
+    return contents.logins;
+  }
+
+  async #write(logins) {
+    const encrypted = await this.encryption.encryptStringAsync(JSON.stringify({ version: 1, logins }));
+    const temporary = this.file + '.' + randomUUID() + '.tmp';
+    await fs.writeFile(temporary, encrypted, { flag: 'wx', mode: 0o600 });
+    try {
+      await fs.rename(temporary, this.file);
+    } finally {
+      await fs.rm(temporary, { force: true });
+    }
+  }
+
+  list(origin) {
+    return this.#serialize(async () => (await this.#read())
+      .filter((entry) => origin === undefined || origin === entry.origin)
+      .map(({ id, origin, username }) => ({ id, origin, username })));
+  }
+
+  get(origin, id) {
+    return this.#serialize(async () => (await this.#read())
+      .find((entry) => entry.origin === origin && entry.id === id));
+  }
+
+  save(origin, login) {
+    return this.#serialize(async () => {
+      if (!origin || passwordOrigin(origin) !== origin || !validLogin(login)) throw new Error('Invalid login');
+      const { username, password } = login;
+      const logins = await this.#read();
+      const existing = logins.find((entry) => entry.origin === origin && entry.username === username);
+      if (existing) existing.password = password;
+      else {
+        if (logins.length >= MAX_LOGINS) throw new Error('The password vault is full');
+        logins.push({ id: randomUUID(), origin, username, password });
+      }
+      await this.#write(logins);
+    });
+  }
+
+  remove(id) {
+    return this.#serialize(async () => {
+      const logins = await this.#read();
+      const remaining = logins.filter((entry) => entry.id !== id);
+      if (remaining.length !== logins.length) await this.#write(remaining);
+    });
+  }
+}
+
+module.exports = { PasswordVault, passwordOrigin, validLogin, MAX_USERNAME, MAX_PASSWORD };
