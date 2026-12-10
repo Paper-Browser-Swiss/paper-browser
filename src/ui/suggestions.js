@@ -14,7 +14,7 @@ window.suggestions.onItems(({ token, items, selected }) => {
       button.type = 'button';
       icon.className = 'glyph';
       icon.setAttribute('aria-hidden', 'true');
-      icon.textContent = String.fromCodePoint(kind === 'favorite' ? 0xe734 : 0xe823);
+      icon.textContent = String.fromCodePoint({ favorite: 0xe734, search: 0xe823, site: 0xe774 }[kind] || 0xe721);
       name.textContent = label;
       name.className = 'label';
       source.textContent = hint;

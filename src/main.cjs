@@ -6,7 +6,7 @@ const {
   app, BrowserWindow, Menu, WebContentsView, clipboard, dialog, ipcMain, nativeTheme, safeStorage, session,
 } = require('electron');
 const { FiltersEngine } = require('@ghostery/adblocker');
-const { configureSession, siteKey } = require('./privacy.cjs');
+const { configureSession, getPageFilters, siteKey, videoSites } = require('./privacy.cjs');
 const { resolveAddress, searchTarget, webURL, SEARCH_ENGINES, isSearchEngine } = require('./urls.cjs');
 const { readSettings, saveSettings } = require('./settings.cjs');
 const { observePageCertificate, readPageCertificate, certificateRows } = require('./certificate.cjs');
@@ -39,12 +39,14 @@ app.commandLine.appendSwitch('site-per-process');
 if (smokeTest) {
   app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'paper-smoke-')));
   app.commandLine.appendSwitch('no-proxy-server');
-  app.commandLine.appendSwitch('host-resolver-rules',
-    'MAP *.paper.test 127.0.0.1, MAP 360tag.net 127.0.0.1, MAP ad.doubleclick.net 127.0.0.1');
+  const mappings = ['MAP *.paper.test 127.0.0.1', 'MAP 360tag.net 127.0.0.1', 'MAP ad.doubleclick.net 127.0.0.1'];
+  if (process.env.PAPER_SMOKE_VIDEO_FIXTURE === '1') mappings.push('MAP m.youtube.com 127.0.0.1');
+  app.commandLine.appendSwitch('host-resolver-rules', mappings.join(', '));
 }
 
 let window;
 let browsing;
+let filterEngine;
 let settings;
 let passwords;
 let library;
@@ -140,6 +142,13 @@ function focusAddress() {
 
 function selectTab(id, focus = true) {
   if (!tabs.has(id)) return;
+  const previous = activeTab();
+  if (previous?.id !== id && previous?.fullscreen) {
+    const page = contents(previous);
+    if (page && !page.isDestroyed()) {
+      page.executeJavaScript('if (document.fullscreenElement) document.exitFullscreen()').catch(() => {});
+    }
+  }
   activeId = id;
   panel = '';
   suggestions.clear();
@@ -262,9 +271,24 @@ function createView(tab) {
   page.on('did-redirect-navigation', (event) => {
     if (event.isMainFrame) setNavigation(tab, event.url);
   });
-  page.on('did-navigate', (_event, url) => setNavigation(tab, url, false));
+  page.on('did-navigate', (_event, url, status) => {
+    setNavigation(tab, url, false);
+    if (status >= 200 && status < 400) {
+      try {
+        library.visit(url);
+      } catch {
+        // Search and navigation continue when the local history is unavailable.
+      }
+    }
+  });
   page.on('did-navigate-in-page', (_event, url, isMainFrame) => {
     if (isMainFrame) setNavigation(tab, url, false);
+  });
+  page.on('dom-ready', () => {
+    const url = page.getURL();
+    if (url !== tab.url || settings.siteExceptions.has(siteKey(url))) return;
+    const { styles } = getPageFilters(filterEngine, url);
+    if (styles) page.insertCSS(styles, { cssOrigin: 'user' }).catch(() => {});
   });
   page.on('did-start-loading', () => {
     tab.loading = true;
@@ -452,6 +476,9 @@ function openLibraryItem({ kind, id }) {
   } else if (kind === 'search') {
     const item = library.history.find((entry) => entry.id === id);
     if (item) visit({ url: searchTarget(item.query, settings.searchEngine), query: item.query });
+  } else if (kind === 'site') {
+    const url = library.resolveSite(id);
+    if (url) visit({ url });
   }
 }
 
@@ -459,7 +486,7 @@ async function clearSearchHistory() {
   try {
     const { response } = await dialogs.show({
       title: 'Clear search history',
-      message: 'Clear all saved searches?',
+      message: 'Clear saved searches and visited-site suggestions?',
       buttons: ['Cancel', 'Clear history'],
       defaultId: 0,
       cancelId: 0,
@@ -514,7 +541,7 @@ async function clearBrowsingData() {
   const result = await dialogs.show({
     title: 'Clear browsing data',
     message: 'Clear Paper’s browsing data?',
-    detail: 'Open tabs will close. Search history, cookies, cache, and site storage will be cleared.',
+    detail: 'Open tabs will close. Search history, visited-site suggestions, cookies, cache, and site storage will be cleared.',
     buttons: ['Cancel', 'Clear data'],
     defaultId: 0,
     cancelId: 0,
@@ -638,7 +665,7 @@ function trusted(event) {
 }
 
 async function start() {
-  const engine = FiltersEngine.deserialize(fs.readFileSync(path.join(__dirname, 'filter-cache.bin')));
+  filterEngine = FiltersEngine.deserialize(fs.readFileSync(path.join(__dirname, 'filter-cache.bin')));
   settings = readSettings(settingsPath);
   library = new Library(path.join(app.getPath('userData'), 'library.json'));
   passwords = new Passwords(new PasswordVault(path.join(app.getPath('userData'), 'passwords.bin'), safeStorage), {
@@ -648,14 +675,16 @@ async function start() {
     showDialog: (options) => dialogs.show(options),
   });
   browsing = session.fromPartition('persist:paper-web');
-  configureSession(browsing, engine, guests, settings.siteExceptions, (tab) => {
+  browsing.registerPreloadScript({ type: 'frame', filePath: path.join(__dirname, 'video-filter-preload.cjs') });
+  configureSession(browsing, filterEngine, guests, settings.siteExceptions, (tab) => {
     tab.blocked++;
     if (tab.id !== activeId || blockUpdate) return;
     blockUpdate = setTimeout(() => {
       blockUpdate = undefined;
       publish();
     }, 80);
-  });
+  }, (tab) => Boolean(window && !window.isDestroyed() && tab?.id === activeId &&
+    tab.committed && !tab.error && !panel && !dialogs.isOpen));
   const chromeSession = session.fromPartition('paper-chrome');
   chromeSession.webRequest.onBeforeRequest({ urls: ['<all_urls>'] }, ({ url }, respond) =>
     respond({ cancel: !url.startsWith(uiRoot) }),
@@ -698,6 +727,8 @@ async function start() {
   window.webContents.on('will-frame-navigate', (event) => event.preventDefault());
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.on('resize', layout);
+  window.on('enter-full-screen', layout);
+  window.on('leave-full-screen', layout);
   window.on('blur', () => suggestions.clear());
   window.on('close', () => {
     dialogs.dispose();
@@ -715,6 +746,14 @@ async function start() {
   });
   ipcMain.on('paper:action', (event, name, value) => {
     if (trusted(event)) perform(name, value);
+  });
+  ipcMain.on('paper:video-scriptlets', (event, url) => {
+    const tab = guests.get(event.sender.id);
+    const target = typeof url === 'string' && url.length <= 16_384 && webURL(url);
+    const site = target && siteKey(target.href);
+    event.returnValue = Boolean(tab && event.senderFrame && event.senderFrame === event.sender.mainFrame &&
+      target?.protocol === 'https:' && webURL(tab.url)?.origin === target.origin &&
+      videoSites.has(site) && !settings.siteExceptions.has(site));
   });
   ipcMain.on('paper:suggestion-pick', (event, token, index) => {
     if (suggestions.isSender(event)) suggestions.pick(token, index);

@@ -11,8 +11,10 @@ Paper is a small Windows browser built on Chromium via Electron. It has visible 
 - Select the lock in the address field to view the HTTPS certificate issuer, subject, validity, and connection details. For HTTP sites, the connection panel identifies the page as unencrypted. Connection details and **⋯ → About Paper** display inside the browser window.
 - Select the shield to see how many requests Paper blocked on the current page. Its checkbox pauses or resumes blocking for that site.
 - Use **⋯ → Add to favorites** to save a page. Favorites appear on the start page, where you can add, edit, or remove them.
-- Open **⋯ → Search history** to repeat or remove a search, or clear the list. Both search fields suggest matches from saved searches and favorites as you type.
-- Select **Clear browsing data** in Settings to close open tabs and erase search history, cookies, site storage, and cached data.
+- As you type in either search field, Paper can complete a visited website, favorite, or previous search. The suggested text is selected in blue so you can type over it. Press Enter to accept, or use the arrow keys to choose another match.
+- Open **⋯ → Search history** to repeat or remove a search. **Clear search history** also clears the visited sites used for suggestions.
+- Double-click a video player that supports fullscreen. Press Esc to return to the browser.
+- Select **Clear browsing data** in Settings to close open tabs and erase search history, visited-site suggestions, cookies, site storage, and cached data.
 
 ### Saved passwords
 
@@ -49,6 +51,6 @@ npm run test:smoke
 npm run dist
 ```
 
-The installer is written to `dist/Paper-Setup-0.1.6-x64.exe`. It installs for the current Windows user. To remove it, open **Settings → Apps → Installed apps → Paper**. The development and build commands compile the checked-in filter lists before launching or packaging.
+The installer is written to `dist/Paper-Setup-0.1.7-x64.exe`. It installs for the current Windows user. To remove it, open **Settings → Apps → Installed apps → Paper**. The development and build commands compile the checked-in filter lists before launching or packaging.
 
 See [architecture and privacy](docs/ARCHITECTURE.md), [design and assets](docs/DESIGN.md), [third-party notices](docs/THIRD-PARTY.md), and the [Windows build and verification record](docs/BUILD-RECORD.md).

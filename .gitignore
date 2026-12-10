@@ -1,4 +1,5 @@
 node_modules/
 dist/
 src/filter-cache.bin
+src/video-filter-preload.cjs
 *.log

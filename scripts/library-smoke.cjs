@@ -11,11 +11,15 @@ async function runLibraryChecks({ window, activeTab, site, until, click, inspect
   const readLibrary = () => fs.readFile(file, 'utf8').then(JSON.parse);
   const suggestionsView = () => window.contentView.children.find((view) =>
     view.webContents?.getURL().endsWith('/suggestions.html'));
-  const type = (field, value) => inspect(
+  const type = (field, value, inline = false) => inspect(
     '(() => { const input = document.getElementById(' + JSON.stringify(field) + '); input.focus();' +
     ' input.value = ' + JSON.stringify(value) +
-    '; input.dispatchEvent(new Event("input", { bubbles: true })); })()',
+    '; input.setSelectionRange(input.value.length, input.value.length);' +
+    ' input.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: ' +
+    JSON.stringify(inline ? 'insertText' : '') + ' })); })()',
   );
+  const selection = (field) => inspect('(() => { const input = document.getElementById(' + JSON.stringify(field) +
+    '); return [input.value, input.selectionStart, input.selectionEnd]; })()');
   const key = (field, value) => inspect('document.getElementById(' + JSON.stringify(field) + ')' +
     '.dispatchEvent(new KeyboardEvent("keydown", { key: ' + JSON.stringify(value) + ', bubbles: true }))');
   const submit = (field) => inspect('document.getElementById(' + JSON.stringify(field) + ').form.requestSubmit()');
@@ -45,9 +49,12 @@ async function runLibraryChecks({ window, activeTab, site, until, click, inspect
 
   const pageSession = activeTab().view.webContents.session;
   const submissions = [];
+  const videoNavigations = [];
   // This is the final feature check. Keep synthetic searches in the test process.
-  pageSession.webRequest.onBeforeRequest({ urls: ['https://duckduckgo.com/*'] }, ({ url }, respond) => {
-    submissions.push(new URL(url).searchParams.get('q'));
+  pageSession.webRequest.onBeforeRequest({ urls: ['https://duckduckgo.com/*', 'https://www.youtube.com/*'] }, ({ url }, respond) => {
+    const target = new URL(url);
+    if (target.hostname === 'duckduckgo.com') submissions.push(target.searchParams.get('q'));
+    else videoNavigations.push(target.href);
     respond({ cancel: true });
   });
 
@@ -120,16 +127,36 @@ async function runLibraryChecks({ window, activeTab, site, until, click, inspect
   await until(() => submissions.length === 2, 'repeated search from recommendation');
   assert.deepEqual((await readLibrary()).history.map(({ query }) => query), ['blue folded paper']);
 
+  await type('address', 'youtube');
+  await submit('address');
+  await until(() => submissions.includes('youtube'), 'saved YouTube search');
+  await type('address', 'y', true);
+  await popupContaining('youtube.com');
+  assert.deepEqual(await selection('address'), ['youtube.com', 1, 11]);
+  assert.equal(await inspect('getComputedStyle(document.querySelector("#address"), "::selection").backgroundColor'),
+    'rgb(7, 90, 200)');
+  await inspect(`(() => {
+    const input = document.querySelector('#address');
+    input.setRangeText('e', input.selectionStart, input.selectionEnd, 'end');
+    input.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: 'e' }));
+  })()`);
+  assert.deepEqual(await selection('address'), ['ye', 2, 2]);
+  await type('address', 'y', true);
+  await popupContaining('youtube.com');
+  await submit('address');
+  await until(() => videoNavigations.includes('https://www.youtube.com/'), 'accepted inline site address');
+
   await menuItem('Search history');
   await until(() => inspect('!document.querySelector("#history").hidden'), 'reopened search history');
   await click('#clear-history');
   await panels.waitForDialog('Clear search history');
   await panels.respond('Cancel');
-  assert.equal((await readLibrary()).history.length, 1);
+  assert.equal((await readLibrary()).history.length, 2);
   await click('#clear-history');
   await panels.waitForDialog('Clear search history');
   await panels.respond('Clear history');
   await until(async () => (await readLibrary()).history.length === 0, 'history cleared');
+  assert.deepEqual((await readLibrary()).visited, []);
   assert.equal((await readLibrary()).favorites.length, 2);
 
   await click('.tab.active .tab-close');

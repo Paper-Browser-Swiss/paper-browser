@@ -9,7 +9,7 @@ const { dialogChecks } = require('./dialog-smoke.cjs');
 
 const hosts = ['login.paper.test', 'other.paper.test'];
 
-async function testCertificate() {
+async function testCertificate(names = hosts) {
   const directory = await fs.mkdtemp(path.join(app.getPath('userData'), 'tls-test-'));
   const key = path.join(directory, 'key.pem');
   const cert = path.join(directory, 'cert.pem');
@@ -17,7 +17,7 @@ async function testCertificate() {
     ? path.join(process.env.ProgramFiles, 'Git', 'usr', 'bin', 'openssl.exe') : 'openssl';
   try {
     const args = ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2',
-      '-subj', '/CN=login.paper.test', '-addext', 'subjectAltName=DNS:login.paper.test,DNS:other.paper.test',
+      '-subj', '/CN=' + names[0], '-addext', 'subjectAltName=' + names.map((name) => 'DNS:' + name).join(','),
       '-keyout', key, '-out', cert];
     try {
       execFileSync(openssl, args, { stdio: 'ignore', windowsHide: true, timeout: 8000 });
@@ -180,4 +180,4 @@ async function runPasswordChecks({ window, activeTab, until, click, navigate, in
   }
 }
 
-module.exports = { runPasswordChecks };
+module.exports = { runPasswordChecks, testCertificate };

@@ -1,5 +1,19 @@
 # Paper Windows build record
 
+## 0.1.7 video fullscreen, inline autocomplete, and ad blocking
+
+Built and installed on 10 December 2026 as an update to the per-user Windows x64 installation.
+
+| Artifact | Value |
+| --- | --- |
+| Installer | `Paper-Setup-0.1.7-x64.exe` |
+| Bytes | 125,861,188 |
+| SHA-256 | `388b9f7424a887549a2c0d0d42561ba61edf1e53f84de803a1d7837d55f40c41` |
+
+All 12 unit tests passed. Chromium smoke checks verified video fullscreen and Esc, blue inline selection, typing over the suggested suffix, accepting a site, and clearing local history. Blocking checks covered cosmetic hiding, YouTube same-site request rules, document-start player filtering, and the site exception. The password and live GitHub certificate and favicon checks also passed.
+
+A public YouTube video played in the test profile, entered fullscreen on a double-click inside the picture, and returned to the toolbar with Esc. The ad checks used known rules and a local player fixture. Live ad coverage varies with the site's delivery. The installed executable and app archive matched the build, and the installed Paper window opened.
+
 ## 0.1.6 site icons and in-window dialogs
 
 Built and installed on 10 December 2026 as an update to the per-user Windows x64 installation.

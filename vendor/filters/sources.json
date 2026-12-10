@@ -2,11 +2,51 @@
   {
     "file": "easylist.txt",
     "url": "https://easylist.to/easylist/easylist.txt",
-    "sha256": "7bc9d39d387a6b5244e060c71637b34ce886648c57d9c187c2800a238a9d6211"
+    "sha256": "fea564b926643fcb1b891a80cb98a0dc557bbf81ca428fdd2ec44d18f05d2447"
   },
   {
     "file": "easyprivacy.txt",
     "url": "https://easylist.to/easylist/easyprivacy.txt",
-    "sha256": "ade830b08f626f70f73cf3956fdbe348ba7eaae06a7629744273dbd01588ebcd"
+    "sha256": "724d0a8aad9a06bcfc70840d817e63f80f8e4eb10f7cb9e0fbf073227d4f5ca1"
+  },
+  {
+    "file": "ublock-filters.txt",
+    "url": "https://raw.githubusercontent.com/ghostery/adblocker/6f0610bf5eec1f31c4975ce0e707cdf47023e5b5/packages/adblocker/assets/ublock-origin/filters.txt",
+    "sha256": "f64eb22a4421a0813adcb04afd8739cdc0ad9de9842dc0178feb05d917becf14"
+  },
+  {
+    "file": "ublock-filters-2025.txt",
+    "url": "https://raw.githubusercontent.com/ghostery/adblocker/6f0610bf5eec1f31c4975ce0e707cdf47023e5b5/packages/adblocker/assets/ublock-origin/filters-2025.txt",
+    "sha256": "3f46fa2ce32ab2b49e0aa3aafcf44aeb2f4cd1243b9bb64210d819776f893604"
+  },
+  {
+    "file": "ublock-filters-2026.txt",
+    "url": "https://raw.githubusercontent.com/ghostery/adblocker/6f0610bf5eec1f31c4975ce0e707cdf47023e5b5/packages/adblocker/assets/ublock-origin/filters-2026.txt",
+    "sha256": "df88d16a5480c54ee5cb54a406ee1cb8a66e5a6cb526e7e44250e3c037aeb671"
+  },
+  {
+    "file": "ublock-quick-fixes.txt",
+    "url": "https://raw.githubusercontent.com/ghostery/adblocker/6f0610bf5eec1f31c4975ce0e707cdf47023e5b5/packages/adblocker/assets/ublock-origin/quick-fixes.txt",
+    "sha256": "61d766e66cf971d417e105f0b0ad869f80ef28ed407028f9555332bdd3fc0822"
+  },
+  {
+    "file": "ublock-privacy.txt",
+    "url": "https://raw.githubusercontent.com/ghostery/adblocker/6f0610bf5eec1f31c4975ce0e707cdf47023e5b5/packages/adblocker/assets/ublock-origin/privacy.txt",
+    "sha256": "62d173cbfa87251b305e4a695d0d5b8afefb96a2e32d3f70f21e2b422fae6dbe"
+  },
+  {
+    "file": "ublock-unbreak.txt",
+    "url": "https://raw.githubusercontent.com/ghostery/adblocker/6f0610bf5eec1f31c4975ce0e707cdf47023e5b5/packages/adblocker/assets/ublock-origin/unbreak.txt",
+    "sha256": "d06b9a46309f8d2555b69f9c2e789e61299ecec0f947c5cf13ce5e5febb5a22e"
+  },
+  {
+    "file": "ublock-resources.json",
+    "url": "https://raw.githubusercontent.com/ghostery/adblocker/6f0610bf5eec1f31c4975ce0e707cdf47023e5b5/packages/adblocker/assets/ublock-origin/resources.json",
+    "sha256": "5ce0ce483f0e5514308ccb0240960a9dd7bfeab417debeef96960dce2c95f690"
+  },
+  {
+    "file": "LICENSE-uAssets",
+    "url": "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/LICENSE",
+    "sha256": "589ed823e9a84c56feb95ac58e7cf384626b9cbf4fda2a907bc36e103de1bad2"
   }
 ]

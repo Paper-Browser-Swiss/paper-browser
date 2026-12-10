@@ -13,6 +13,8 @@ let currentState;
 let addressEdited = false;
 let addressErrorTimer;
 let suggestionState;
+let inlineEdit;
+let lastSuggestionEdit = 0;
 
 function makeTab(id) {
   const row = document.createElement('div');
@@ -170,8 +172,24 @@ function focusAddress() {
   address.select();
 }
 
+function selectedCompletion(input) {
+  return inlineEdit?.input === input && input.value === inlineEdit.value &&
+    input.selectionStart === inlineEdit.term.length && input.selectionEnd === inlineEdit.value.length
+    ? inlineEdit : null;
+}
+
 function renderSuggestions(state) {
-  if (state && byId(state.field).value !== state.term) return;
+  if (state) {
+    const input = byId(state.field);
+    const selected = selectedCompletion(input);
+    if (state.edit !== lastSuggestionEdit || (selected?.term || input.value) !== state.term) return;
+    if (!selected && state.selected < 0 && state.completion && document.activeElement === input &&
+        input.selectionStart === input.value.length && input.selectionEnd === input.value.length) {
+      input.value = state.completion;
+      input.setSelectionRange(state.term.length, input.value.length, 'backward');
+      inlineEdit = { input, term: state.term, value: input.value };
+    }
+  }
   suggestionState = state;
   for (const input of [address, search]) {
     input.setAttribute('aria-expanded', String(state?.field === input.id));
@@ -182,25 +200,39 @@ function renderSuggestions(state) {
 
 function bindSearch(form, input, anchor = form) {
   const field = input.id;
-  const query = () => ({ field, term: input.value });
-  function suggest() {
+  const query = () => ({ field, term: selectedCompletion(input)?.term || input.value });
+  function suggest(complete = false) {
     const { x, top, bottom, width } = anchor.getBoundingClientRect();
-    act('suggest', { ...query(), anchor: { x, top, bottom, width } });
+    act('suggest', { ...query(), edit: ++lastSuggestionEdit, complete, anchor: { x, top, bottom, width } });
   }
   input.addEventListener('input', (event) => {
+    if (inlineEdit?.input === input) inlineEdit = undefined;
     renderSuggestions(null);
-    if (!event.isComposing) suggest();
+    if (!event.isComposing) {
+      const atEnd = input.selectionStart === input.value.length && input.selectionEnd === input.value.length;
+      suggest(event.inputType === 'insertText' && atEnd);
+    }
   });
-  input.addEventListener('compositionend', suggest);
+  input.addEventListener('compositionend', () => suggest());
   input.addEventListener('blur', () => {
+    const selected = selectedCompletion(input);
+    if (selected) input.value = selected.term;
+    if (inlineEdit?.input === input) inlineEdit = undefined;
     setTimeout(() => {
       if (document.activeElement !== input) act('suggest-close', field);
     }, 180);
   });
   input.addEventListener('keydown', (event) => {
     if (event.isComposing) return;
-    const hasSuggestions = suggestionState?.field === field && suggestionState.term === input.value;
-    if (hasSuggestions && ['ArrowDown', 'ArrowUp'].includes(event.key)) {
+    const selected = selectedCompletion(input);
+    const hasSuggestions = suggestionState?.field === field && suggestionState.term === query().term;
+    if (selected && !event.shiftKey && !event.ctrlKey && !event.altKey && ['Tab', 'ArrowRight', 'End'].includes(event.key)) {
+      event.preventDefault();
+      input.setSelectionRange(input.value.length, input.value.length);
+      inlineEdit = undefined;
+      act('suggest-close', field);
+      renderSuggestions(null);
+    } else if (hasSuggestions && ['ArrowDown', 'ArrowUp'].includes(event.key)) {
       event.preventDefault();
       const direction = event.key === 'ArrowDown' ? 1 : -1;
       suggestionState.selected = suggestionState.selected === -1 && direction < 0 ? suggestionState.count - 1 :
@@ -209,6 +241,8 @@ function bindSearch(form, input, anchor = form) {
     } else if (event.key === 'Escape' && hasSuggestions) {
       event.preventDefault();
       event.stopPropagation();
+      if (selected) input.value = selected.term;
+      inlineEdit = undefined;
       act('suggest-close', field);
       renderSuggestions(null);
     } else if (event.key === 'Escape' && input === address) {
@@ -217,7 +251,7 @@ function bindSearch(form, input, anchor = form) {
     }
   });
   const followField = () => {
-    if (suggestionState?.field === field && document.activeElement === input) suggest();
+    if (suggestionState?.field === field && document.activeElement === input) suggest(Boolean(selectedCompletion(input)));
   };
   window.addEventListener('resize', followField);
   if (input === search) byId('home').addEventListener('scroll', followField);
@@ -226,11 +260,15 @@ function bindSearch(form, input, anchor = form) {
     const value = input.value.trim();
     if (!value) return;
     addressEdited = false;
-    if (suggestionState?.field === field && suggestionState.term === input.value && suggestionState.selected >= 0) {
-      act('suggest-accept', query());
+    const selected = selectedCompletion(input);
+    const currentQuery = query();
+    if (suggestionState?.field === field && suggestionState.term === currentQuery.term &&
+        (suggestionState.selected >= 0 || selected)) {
+      act('suggest-accept', { ...currentQuery, useCompletion: Boolean(selected) });
     } else {
       act('navigate', value);
     }
+    inlineEdit = undefined;
     input.blur();
     renderSuggestions(null);
   });

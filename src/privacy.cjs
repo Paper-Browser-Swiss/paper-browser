@@ -1,8 +1,12 @@
 const fs = require('node:fs');
 const path = require('node:path');
+const { createHash } = require('node:crypto');
 const { FiltersEngine, Request } = require('@ghostery/adblocker');
 const { getDomain } = require('tldts');
 const { webURL } = require('./urls.cjs');
+const { filterLists, filterResources } = require('./filter-sources.cjs');
+
+const videoSites = new Set(['youtube.com', 'youtube-nocookie.com']);
 
 const requestTypes = {
   mainFrame: 'main_frame',
@@ -24,24 +28,26 @@ function siteKey(url) {
   return getDomain(host, { allowPrivateDomains: true }) || host;
 }
 
-function loadFilterSources(directory) {
-  const lists = ['easylist.txt', 'easyprivacy.txt'].map((name) =>
-    fs.readFileSync(path.join(directory, name), 'utf8'),
+function loadFilterSources(directory, selectRules = (rules) => rules) {
+  const lists = filterLists.map(([name]) =>
+    selectRules(fs.readFileSync(path.join(directory, name), 'utf8')),
   );
-  return FiltersEngine.parse(lists.join('\n'), {
-    loadCosmeticFilters: false,
+  const engine = FiltersEngine.parse(lists.join('\n'), {
+    loadCosmeticFilters: true,
     loadExtendedSelectors: false,
-    loadGenericCosmeticsFilters: false,
     loadCSPFilters: false,
     loadExceptionFilters: true,
   });
+  const resources = fs.readFileSync(path.join(directory, filterResources[0]), 'utf8');
+  engine.updateResources(resources, createHash('sha256').update(resources).digest('hex'));
+  return engine;
 }
 
-function shouldBlock(engine, { url, resourceType, sourceUrl }) {
-  if (resourceType === 'mainFrame') return false;
+function blockingDecision(engine, { url, resourceType, sourceUrl }) {
+  if (resourceType === 'mainFrame') return;
   const sourceDomain = siteKey(sourceUrl);
   const domain = siteKey(url);
-  if (!sourceDomain || !domain || sourceDomain === domain) return false;
+  if (!sourceDomain || !domain || (sourceDomain === domain && !videoSites.has(sourceDomain))) return;
   const request = Request.fromRawDetails({
     url,
     domain,
@@ -49,12 +55,33 @@ function shouldBlock(engine, { url, resourceType, sourceUrl }) {
     sourceDomain,
     type: requestTypes[resourceType] || resourceType,
   });
-  return engine.match(request).match;
+  return engine.match(request);
 }
 
-function configureSession(browsing, engine, tabs, siteExceptions, onBlock) {
-  browsing.setPermissionCheckHandler(() => false);
-  browsing.setPermissionRequestHandler((_contents, _permission, decide) => decide(false));
+function shouldBlock(engine, request) {
+  return Boolean(blockingDecision(engine, request)?.match);
+}
+
+function getPageFilters(engine, url, scriptlets = false) {
+  const target = webURL(url);
+  if (!target) return { styles: '', scripts: [] };
+  return engine.getCosmeticsFilters({
+    url: target.href,
+    hostname: target.hostname,
+    domain: siteKey(target.href),
+    getBaseRules: !scriptlets,
+    getRulesFromDOM: false,
+    getRulesFromHostname: true,
+    getInjectionRules: scriptlets,
+    getExtendedRules: false,
+  });
+}
+
+function configureSession(browsing, engine, tabs, siteExceptions, onBlock, canFullscreen = () => false) {
+  const permissionAllowed = (contents, permission) =>
+    permission === 'fullscreen' && canFullscreen(tabs.get(contents?.id));
+  browsing.setPermissionCheckHandler(permissionAllowed);
+  browsing.setPermissionRequestHandler((contents, permission, decide) => decide(permissionAllowed(contents, permission)));
   browsing.setDevicePermissionHandler(() => false);
   browsing.setDisplayMediaRequestHandler((_request, decide) => decide({}));
   browsing.setSpellCheckerEnabled(false);
@@ -71,10 +98,12 @@ function configureSession(browsing, engine, tabs, siteExceptions, onBlock) {
       return respond({ cancel: true });
     }
 
-    const cancel = !siteExceptions.has(siteKey(sourceUrl)) &&
-      shouldBlock(engine, { url, resourceType, sourceUrl });
-    respond({ cancel });
-    if (cancel && tab) onBlock(tab);
+    const decision = siteExceptions.has(siteKey(sourceUrl)) ? undefined :
+      blockingDecision(engine, { url, resourceType, sourceUrl });
+    const redirectURL = decision?.redirect?.dataUrl;
+    if (redirectURL?.startsWith('data:')) respond({ redirectURL });
+    else respond({ cancel: Boolean(decision?.match) });
+    if (tab && (decision?.match || redirectURL)) onBlock(tab);
   });
 
   browsing.webRequest.onBeforeSendHeaders(urls, ({ url, requestHeaders }, respond) => {
@@ -87,4 +116,4 @@ function configureSession(browsing, engine, tabs, siteExceptions, onBlock) {
   });
 }
 
-module.exports = { configureSession, loadFilterSources, shouldBlock, siteKey };
+module.exports = { configureSession, getPageFilters, loadFilterSources, shouldBlock, siteKey, videoSites };

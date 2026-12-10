@@ -183,6 +183,7 @@ input {
 }
 .address input { font-size: 13px; }
 input::placeholder { color: var(--muted); opacity: 1; }
+#address::selection, #search::selection { background: #075ac8; color: #fff; }
 
 .address .protection {
   display: flex;

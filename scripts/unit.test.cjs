@@ -69,6 +69,29 @@ test('library persists favorites and searches and offers local matches', (test) 
   assert.deepEqual(new Library(file).suggest('archive').map(({ kind }) => kind), ['favorite']);
 });
 
+test('local site completions keep only the origin and support a previous YouTube search', (test) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'paper-visited-test-'));
+  test.after(() => {
+    fs.unlinkSync(path.join(directory, 'library.json'));
+    fs.rmdirSync(directory);
+  });
+  const file = path.join(directory, 'library.json');
+  fs.writeFileSync(file, JSON.stringify({ version: 1, favorites: [], history: [] }));
+  const library = new Library(file);
+  library.visit('https://www.example.org/private?ignored=value#fragment');
+  library.visit('https://www.example.org/second-path');
+  library.search('YouTube');
+  const reopened = new Library(file);
+  assert.deepEqual(reopened.visited.map(({ origin }) => origin), ['https://www.example.org']);
+  assert.equal(reopened.suggest('E')[0].inline, 'Example.org');
+  assert.equal(reopened.resolveSite('https://www.example.org'), 'https://www.example.org/');
+  assert.equal(reopened.suggest('y').find(({ kind }) => kind === 'site').inline, 'youtube.com');
+  assert.equal(reopened.resolveSite('https://www.youtube.com'), 'https://www.youtube.com/');
+  reopened.clearHistory();
+  assert.equal(reopened.resolveSite('https://www.youtube.com'), null);
+  assert.equal(reopened.suggest('e').length, 0);
+});
+
 test('legacy site exceptions survive adding or updating the search preference', (test) => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'paper-settings-test-'));
   test.after(() => {
@@ -146,4 +169,9 @@ test('bundled lists match their snapshot manifest and block known third-party re
   for (const url of ['https://www.google-analytics.com/analytics.js', 'https://ad.doubleclick.net/tag.js']) {
     assert.equal(shouldBlock(engine, { ...request, url }), true, url);
   }
+  request.sourceUrl = 'https://www.youtube.com/watch?v=fixture';
+  assert.equal(shouldBlock(engine, { ...request, url: 'https://www.youtube.com/pagead/fixture.js' }), true);
+  assert.equal(shouldBlock(engine, { ...request, url: 'https://www.youtube.com/youtubei/v1/player', resourceType: 'xhr' }), false);
+  assert.equal(shouldBlock(engine, { ...request, url: 'https://rr1.example.googlevideo.com/videoplayback?id=fixture',
+    resourceType: 'media' }), false);
 });

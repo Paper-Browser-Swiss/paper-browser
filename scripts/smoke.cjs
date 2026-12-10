@@ -43,7 +43,11 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite }) {
       response.end('<!doctype html><title>' + (nested ? 'Paper second page' : 'Paper smoke page') +
         '</title><link rel="icon" type="image/svg+xml" href="/site-icon.svg"><body><a id="next" href="/redirect">Next</a>' +
         '<a id="tab" target="_blank" href="/next">New tab</a>' +
-        '<a id="download" href="/download">Download</a>' +
+        '<a id="download" href="/download">Download</a><div id="ad-slot" data-ad-manager-id="fixture">Ad</div>' +
+        '<video id="video" width="320" height="180" style="display:block;background:black"></video>' +
+        '<script>const video = document.querySelector("#video");' +
+        'video.addEventListener("dblclick", () => { window.fullscreenAttempt = video.requestFullscreen()' +
+        '.then(() => "entered", (error) => error.message); });</script>' +
         (nested ? '' : '<script src="http://360tag.net:' + port + '/analytics.js"></script>' +
           '<script src="http://ad.doubleclick.net:' + port + '/tag.js"></script>'));
     }
@@ -165,6 +169,17 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite }) {
     assert.ok(received.some(({ url }) => url === '/site-icon.svg'));
     assert.ok(received.filter(({ url }) => url === '/site-icon.svg').every(({ cookie }) => cookie === undefined));
     assert.equal(activeTab().view.getBounds().y, 76);
+    await until(() => page().executeJavaScript('getComputedStyle(document.querySelector("#ad-slot")).display === "none"'),
+      'cosmetic blocking of an ad slot');
+    window.show();
+    page().focus();
+    await page().executeJavaScript('document.querySelector("#video").dispatchEvent(new MouseEvent("dblclick"))', true);
+    await until(async () => window.isFullScreen() && activeTab().view.getBounds().y === 0 &&
+      await page().executeJavaScript('document.fullscreenElement?.id === "video"'), 'video double-click fullscreen');
+    page().sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
+    page().sendInputEvent({ type: 'keyUp', keyCode: 'Escape' });
+    await until(() => !window.isFullScreen() && activeTab().view.getBounds().y === 76, 'restored browser toolbar');
+    window.hide();
     const preview = process.env.PAPER_SMOKE_DIALOG_PREVIEW === '1';
     if (preview) {
       window.setTitle('Paper in-window dialog preview');
@@ -195,6 +210,7 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite }) {
       'site exception allowing both requests');
     assert.ok(siteExceptions.has('paper.test'));
     assert.equal(activeTab().blocked, 0);
+    assert.notEqual(await page().executeJavaScript('getComputedStyle(document.querySelector("#ad-slot")).display'), 'none');
     assert.deepEqual(JSON.parse(await fs.readFile(preference, 'utf8')), {
       searchEngine: 'duckduckgo', siteExceptions: ['paper.test'],
     });
@@ -225,6 +241,16 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite }) {
     await page().executeJavaScript('document.querySelector("#tab").click()', true);
     await until(() => tabCount(2), 'link opening in a new tab');
     await until(() => activeTab().url === site + '/next' && !activeTab().loading, 'new tab content');
+
+    if (process.env.PAPER_SMOKE_VIDEO_FIXTURE === '1') {
+      const { runVideoFilterChecks } = require('./video-smoke.cjs');
+      await runVideoFilterChecks({ activeTab, until, navigate, click, tabCount, toggleSite });
+    }
+
+    if (process.env.PAPER_SMOKE_YOUTUBE_URL) {
+      const { runLiveYouTubeCheck } = require('./video-smoke.cjs');
+      await runLiveYouTubeCheck({ window, activeTab, until, navigate, click, tabCount });
+    }
 
     if (process.env.PAPER_SMOKE_PASSWORDS === '1') {
       const { runPasswordChecks } = require('./password-smoke.cjs');

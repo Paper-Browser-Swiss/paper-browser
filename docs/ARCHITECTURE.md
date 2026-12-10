@@ -2,7 +2,7 @@
 
 ## Browser shell
 
-Paper 0.1.6 uses Electron 45.7.0 and Chromium 156.0.8078.129. Electron supplies the renderer, compositor, JavaScript engine, network stack, storage, and operating-system integration. The browser interface uses local HTML, CSS, and JavaScript.
+Paper 0.1.7 uses Electron 45.7.0 and Chromium 156.0.8078.129. Electron supplies the renderer, compositor, JavaScript engine, network stack, storage, and operating-system integration. The browser interface uses local HTML, CSS, and JavaScript.
 
 - `src/main.cjs` owns the window, tab lifecycle, navigation, shortcuts, and menus. A tab allocates a `WebContentsView` when first navigated. Only the active page view is attached to the window.
 - `src/ui/` contains the toolbar, start page, and error screen. `src/preload.cjs` exposes a small IPC bridge. The main process verifies the sender, frame, and URL before accepting actions. A Content Security Policy and a dedicated session keep the interface local.
@@ -10,6 +10,7 @@ Paper 0.1.6 uses Electron 45.7.0 and Chromium 156.0.8078.129. Electron supplies 
 - The browsing session saves cookies, site storage, and caches in the local Paper profile. `settings.json` stores the search provider and site exceptions. Tabs and per-tab back/forward history start fresh on each launch. **Clear browsing data** in Settings clears browser storage while retaining preferences.
 - `src/certificate.cjs` reads Chromium's document security details through Electron's in-process debugging transport. It checks the active top-level frame, document loader, and origin before rendering certificate and protocol information. Chromium handles certificate validation. [Electron Debugger](https://www.electronjs.org/docs/latest/api/debugger) · [Chromium Network SecurityDetails](https://chromedevtools.github.io/devtools-protocol/tot/Network/#type-SecurityDetails).
 - Paper-owned details and confirmations use a trusted local view layered inside the browser window. This applies to connection information, About Paper, password confirmations, and clearing data. The main process validates the dialog's frame and response before performing an action. Chromium's download flow uses the Windows save dialog.
+- The active webpage can enter fullscreen after a user gesture. Paper grants Electron's HTML fullscreen request for that tab and expands the page over the toolbar. Chromium checks user activation and iframe permissions. Paper keeps automatic fullscreen denied. Esc exits fullscreen and restores the toolbar. [Electron session permissions](https://www.electronjs.org/docs/latest/api/session) · [Electron fullscreen handling](https://github.com/electron/electron/blob/v45.7.0/shell/browser/web_contents_permission_helper.cc#L240-L246).
 
 ## Site icons
 
@@ -19,26 +20,26 @@ Paper reads icon candidates from Chromium, accepts inline images and same-origin
 
 ## Ad and tracker blocking
 
-Brave Shields integrates a native Rust filter engine and uses community lists alongside its own rules. Its standard setting focuses on third-party requests to reduce site breakage. Paper follows that default policy at the Electron session layer. [Brave blocking policy](https://brave.com/privacy-updates/9-web-compat-blocking/) · [Brave native engine](https://brave.com/privacy-updates/36-adblock-memory-reduction/).
+Brave Shields combines network filtering, cosmetic rules and site-specific scripts. Its standard mode focuses its network blocking on third-party requests to reduce site breakage. Paper uses the same broad approach with Ghostery's engine and bundled community filters. [Brave blocking policy](https://brave.com/privacy-updates/9-web-compat-blocking/) · [Brave scriptlets](https://brave.com/privacy-updates/32-custom-scriptlets/).
 
-1. `npm run filters:compile` serializes the network rules from the EasyList and EasyPrivacy snapshots. The installer includes the compiled file and original snapshots.
-2. Before Chromium sends a request, Paper finds its top-level site and compares registrable domains using the Public Suffix List, including private suffixes. It applies Ghostery network matching to cross-site subrequests, with filter exceptions, domain and resource-type constraints, and rule precedence.
-3. Paper cancels matching requests locally. The shield counts cancellations on the current page and resets on a full navigation. Requests attributed only to a background origin can be filtered without adding to a tab's count.
-4. The shield can pause filtering for a top-level site's registrable domain. Paper writes the exception to the local profile and reloads the page.
+1. `npm run filters:compile` serializes EasyList, EasyPrivacy, and selected uBlock Origin rules and resources using Ghostery's engine. The installer includes the compiled engine data, the original snapshots, and the generated video preload.
+2. Before Chromium sends a subrequest, Paper compares registrable domains using the Public Suffix List. It evaluates cross-site requests and also same-site requests on `youtube.com` and `youtube-nocookie.com`. Filter exceptions, resource types, and rule precedence apply. The shield counts cancellations and substitutions on the current page and resets on full navigation.
+3. After the document is ready, Paper applies static ad-hiding styles matched to the page. At document start, a sandboxed preload applies selected upstream rules for ad fields on supported top-level HTTPS YouTube hosts. The preload asks the main process whether filtering is enabled for that navigation. It exposes no API to page scripts.
+4. The shield can pause network, cosmetic, and player filtering for a site's registrable domain. Paper stores the exception locally and reloads the page.
 
-Use `npm run filters:refresh` to fetch the upstream lists and regenerate their SHA-256 manifest. Check in the updated snapshots, run the tests, and rebuild. Installed copies use the bundled snapshots.
+Use `npm run filters:refresh` to fetch the upstream lists and regenerate their SHA-256 manifest. The Ghostery mirror revision is pinned in `src/filter-sources.cjs`. When updating it, review the changes to lists and player resources, run the tests, and rebuild. Installed copies use the bundled snapshots.
 
 ## Network and release behavior
 
 Paper adds the `Sec-GPC: 1` privacy preference header to web requests. It has no app telemetry, account service, remote suggestions, or remote start page. Pages contact the site and any third parties allowed by the filter. Paper sends a search to the selected engine after submission. The default is Google.
 
-Paper covers third-party network filtering. Cosmetic element hiding, scriptlet rules, blanket third-party cookie blocking, fingerprint randomization, a Safe Browsing feed, and automatic security and list updates are outside this version's scope. Websites can still observe the usual Chromium browser characteristics. Sites and resources allowed by the filter use Chromium's normal cookie rules. Updating Chromium or the shipped filter lists requires a new installer. The Windows installer is unsigned.
+Sites and resources allowed by the filter use Chromium's normal cookie rules and browser characteristics. YouTube ad delivery changes independently of Paper releases, so video ad coverage can vary. Updating Chromium or the shipped filter lists requires a new installer. The Windows installer is unsigned.
 
 ## Search history and favorites
 
-Paper stores submitted search terms, their last-use times, and explicitly saved favorite URLs and titles in `library.json` in the local Windows profile. Search history remembers the most recent 300 distinct queries. Repeating a search moves it to the top. Clear individual searches or the full list from Search history. Clearing browsing data also clears search history and retains favorites.
+Paper stores submitted search terms, their last-use times, and explicitly saved favorite URLs and titles in `library.json` in the local Windows profile. It remembers up to 300 distinct queries and 300 recently visited origins. The origin records contain the scheme, hostname, port if present, and last-use time. Individual searches can be removed from Search history. Clearing the history or browsing data clears the queries and origin records while preserving favorites.
 
-The main process ranks matches by title, URL, or query. Both inputs use the same local ranking and show up to six matching entries. A second trusted renderer displays the suggestions above the current webpage without shifting the page. The keyboard stays in the input while arrows move through the options. [Electron View stacking](https://www.electronjs.org/docs/latest/api/view#viewaddchildviewview-index).
+The main process ranks matches by title, URL, or query. Both inputs show up to six local matches and prefer a matching website for inline completion. A saved exact YouTube search can also suggest `youtube.com`. The renderer sets the input selection to the suffix so typing replaces it, following the Chromium omnibox interaction. A trusted view displays the dropdown over the page and keeps keyboard navigation in the input. [Chromium omnibox](https://chromium.googlesource.com/chromium/src/%2B/4e4cb2d/chrome/browser/ui/views/omnibox/omnibox_view_views.cc) · [Electron view stacking](https://www.electronjs.org/docs/latest/api/view#viewaddchildviewview-index).
 
 ## Password storage and autofill
 
@@ -56,4 +57,6 @@ The smoke test checks a same-origin fixture icon in the tab strip and on a saved
 
 Set `PAPER_SMOKE_PASSWORDS=1` to run the password checks with synthetic logins. This extension uses OpenSSL from Git for Windows or the executable on PATH to generate a loopback certificate. Its exact fingerprint is trusted only in the isolated test session. Tests cover confirmation, encryption, explicit fill, origin and port isolation, unsafe forms, and removal.
 
-Library smoke checks use an isolated profile and intercept synthetic searches before they leave the app. They exercise favorites, query history, keyboard and mouse selection, and clearing history. Set `PAPER_SMOKE_LIBRARY_PREVIEW=1` to briefly show the isolated start page and suggestion panel for visual inspection.
+Library smoke checks use an isolated profile and intercept synthetic searches before they leave the app. They exercise favorites, query history, inline selection, typing over the suffix, accepting a completion, keyboard and mouse selection, and clearing history. Set `PAPER_SMOKE_LIBRARY_PREVIEW=1` to briefly show the isolated start page and suggestion panel for visual inspection.
+
+The smoke suite checks entering video fullscreen and restoring the toolbar with Esc. Set `PAPER_SMOKE_VIDEO_FIXTURE=1` to check the video preload and site exception with synthetic player data served over loopback HTTPS. Set `PAPER_SMOKE_YOUTUBE_URL` to a public YouTube watch URL to also try live playback and double-click fullscreen.

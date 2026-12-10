@@ -14,13 +14,15 @@ class Suggestions {
     this.serial = 0;
   }
 
-  update({ field, term, anchor }, items) {
+  update({ field, term, anchor, edit, complete }, items) {
     if (!['address', 'search'].includes(field) || !anchor ||
         !['x', 'top', 'bottom', 'width'].every((key) => Number.isFinite(anchor[key])) || !items.length) {
       this.clear();
       return;
     }
-    this.state = { token: ++this.serial, field, term, anchor, items, selected: -1 };
+    const site = complete ? items.findIndex((item) => item.kind !== 'search' && item.inline) : -1;
+    const inline = site >= 0 || !complete ? site : items.findIndex((item) => item.inline);
+    this.state = { token: ++this.serial, field, term, anchor, edit, items, inline, selected: -1 };
     this.render();
     if (this.view) return;
 
@@ -41,7 +43,7 @@ class Suggestions {
 
   render() {
     if (!this.state || this.window.isDestroyed()) return;
-    const { token, field, term, anchor, items, selected } = this.state;
+    const { token, field, term, anchor, edit, items, selected, inline } = this.state;
     if (this.view) {
       const [width, height] = this.window.getContentSize();
       const fullHeight = items.length * ROW_HEIGHT + 2;
@@ -60,7 +62,8 @@ class Suggestions {
       if (this.ready) this.view.webContents.send('paper:suggestion-items', { token, items, selected });
     }
     this.window.webContents.send('paper:suggestion-state', {
-      field, term, count: items.length, selected, label: items[selected]?.label || '',
+      field, term, edit, count: items.length, selected, label: items[selected]?.label || '',
+      completion: items[inline]?.inline || '',
     });
   }
 
@@ -72,9 +75,10 @@ class Suggestions {
     this.render();
   }
 
-  accept({ field, term } = {}) {
+  accept({ field, term, useCompletion } = {}) {
     if (this.state && this.state.field === field && this.state.term === term) {
-      this.pick(this.state.token, this.state.selected);
+      const { selected, inline } = this.state;
+      this.pick(this.state.token, selected >= 0 ? selected : useCompletion ? inline : -1);
     }
   }
 

@@ -5,6 +5,7 @@ const { isFavicon } = require('./favicon-data.cjs');
 
 const LIBRARY_LIMIT = 300;
 const ADDRESS_LIMIT = 16_384;
+const YOUTUBE = 'https://www.youtube.com';
 
 const fold = (text) => text.normalize('NFKC').toLowerCase();
 
@@ -19,11 +20,23 @@ function validSearch(entry) {
     Number.isFinite(entry.used) && Math.abs(entry.used) <= 8.64e15;
 }
 
+function displaySite(address, typed) {
+  const url = new URL(address);
+  if (/^https?:/i.test(typed)) return url.origin;
+  return /^www\./i.test(typed) ? url.host : url.host.replace(/^www\./i, '');
+}
+
+function completion(text, typed) {
+  return text.length > typed.length && text.toLowerCase().startsWith(typed.toLowerCase())
+    ? typed + text.slice(typed.length) : '';
+}
+
 class Library {
   constructor(file) {
     this.file = file;
     this.favorites = [];
     this.history = [];
+    this.visited = [];
     this.revision = 0;
     try {
       const contents = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -34,18 +47,23 @@ class Library {
       this.favorites = contents.favorites.map(({ icon, ...entry }) =>
         isFavicon(icon) ? { ...entry, icon } : entry);
       this.history = contents.history.slice(0, LIBRARY_LIMIT);
+      if (Array.isArray(contents.visited)) {
+        this.visited = contents.visited.filter((item) => typeof item?.origin === 'string' &&
+          webURL(item.origin)?.origin === item.origin && Number.isFinite(item.used)).slice(0, LIBRARY_LIMIT);
+      }
     } catch (error) {
       if (error.code !== 'ENOENT') this.readError = true;
     }
   }
 
-  #write(favorites, history) {
+  #write(favorites, history, visited = this.visited) {
     if (this.readError) throw new Error('Paper could not read its search history and favorites.');
     const temporary = this.file + '.tmp';
-    fs.writeFileSync(temporary, JSON.stringify({ version: 1, favorites, history }, null, 2), { mode: 0o600 });
+    fs.writeFileSync(temporary, JSON.stringify({ version: 1, favorites, history, visited }, null, 2), { mode: 0o600 });
     fs.renameSync(temporary, this.file);
     this.favorites = favorites;
     this.history = history;
+    this.visited = visited;
     this.revision++;
   }
 
@@ -64,7 +82,28 @@ class Library {
   }
 
   clearHistory() {
-    if (this.history.length) this.#write(this.favorites, []);
+    if (this.history.length || this.visited.length) this.#write(this.favorites, [], []);
+  }
+
+  visit(address) {
+    const url = webURL(address);
+    if (!url) return;
+    const { origin } = url;
+    const used = Date.now();
+    const latest = this.visited[0];
+    if (latest?.origin === origin && used - latest.used < 60_000) return;
+    const others = this.visited.filter((entry) => entry.origin !== origin);
+    this.#write(this.favorites, this.history, [{ origin, used }, ...others].slice(0, LIBRARY_LIMIT));
+  }
+
+  #hasYouTubeSearch() {
+    return this.history.some(({ query }) => /^youtube$/i.test(query.trim()));
+  }
+
+  resolveSite(origin) {
+    if (this.visited.some((item) => item.origin === origin) ||
+        (origin === YOUTUBE && this.#hasYouTubeSearch())) return new URL('/', origin).href;
+    return null;
   }
 
   saveFavorite(input, icon) {
@@ -115,15 +154,33 @@ class Library {
       if (value.split(/[^\p{L}\p{N}]+/u).some((word) => word.startsWith(query))) return 2;
       return value.includes(query) ? 3 : Infinity;
     };
-    const favorites = this.favorites.map(({ id, title, url }) => ({
-      id, kind: 'favorite', label: title, hint: new URL(url).host, score: Math.min(score(title), score(url)),
-    }));
+    const withoutPadding = term === term.trim();
+    const favorites = this.favorites.map(({ id, title, url }) => {
+      const site = displaySite(url, term);
+      return {
+        id, kind: 'favorite', label: title, hint: site, score: Math.min(score(title), score(url), score(site)),
+        inline: withoutPadding ? completion(site, term) : '',
+      };
+    });
+    const origins = this.visited.map(({ origin }) => origin);
+    if (this.#hasYouTubeSearch() && !origins.some((origin) => displaySite(origin, '') === 'youtube.com')) {
+      origins.push(YOUTUBE);
+    }
+    const favoriteOrigins = new Set(this.favorites.map(({ url }) => new URL(url).origin));
+    const sites = origins.filter((origin) => !favoriteOrigins.has(origin)).map((origin) => {
+      const site = displaySite(origin, term);
+      return {
+        id: origin, kind: 'site', label: site, hint: 'Website', score: score(site),
+        inline: withoutPadding ? completion(site, term) : '',
+      };
+    });
     const history = this.history.map(({ id, query }) => ({
       id, kind: 'search', label: query, hint: 'Search history', score: score(query),
+      inline: withoutPadding ? completion(query, term) : '',
     }));
-    return [...favorites, ...history].filter((entry) => Number.isFinite(entry.score))
+    return [...favorites, ...sites, ...history].filter((entry) => Number.isFinite(entry.score))
       .sort((left, right) => left.score - right.score).slice(0, 6)
-      .map(({ id, kind, label, hint }) => ({ id, kind, label, hint }));
+      .map(({ id, kind, label, hint, inline }) => ({ id, kind, label, hint, inline }));
   }
 }
 
