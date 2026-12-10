@@ -93,6 +93,7 @@ async function createBrowserWindow(services, options = {}) {
       activeId,
       panel,
       privateMode,
+      theme: services.settings.theme || 'paper',
       libraryRevision: library.revision,
       libraryError: library.readError,
       favorites: library.favorites,
@@ -106,6 +107,7 @@ async function createBrowserWindow(services, options = {}) {
       visitHistory: panel === 'history' ? library.pages : [],
       find: Boolean(find),
       options: panel === 'settings' ? {
+        appearance: services.settings.appearance || 'system', theme: services.settings.theme || 'paper',
         startupPage: settings.startupPage || '', homePage: settings.homePage || '', restoreSession: settings.restoreSession !== false,
         httpsOnly: Boolean(settings.httpsOnly), blockThirdPartyCookies: Boolean(settings.blockThirdPartyCookies),
         fingerprintProtection: Boolean(settings.fingerprintProtection), clearOnExit: Boolean(settings.clearOnExit),
@@ -769,7 +771,7 @@ async function createBrowserWindow(services, options = {}) {
     try {
       saveSettings(settingsPath, next);
       Object.assign(settings, next);
-      services.configureOptions?.();
+      services.configureOptions?.(name);
       services.publishAll();
       layout();
     } catch { notice('Paper couldn’t save this setting.'); }
@@ -1177,11 +1179,12 @@ async function createBrowserWindow(services, options = {}) {
     webPreferences: { ...tabSettings, session: chromeSession, preload: path.join(__dirname, 'preload.cjs') },
   });
   window.setMenu(null);
+  const theme = () => services.settings.theme || 'paper';
   suggestions = new Suggestions(window, { ...tabSettings, session: chromeSession }, (item) => {
     if (item.kind === 'password' && passwordSuggestion) passwords.fillSuggestion(passwordSuggestion, item.id);
     else openLibraryItem(item);
-  });
-  dialogs = new Dialogs(window, { ...tabSettings, session: chromeSession }, TAB_ROW_HEIGHT, () => suggestions.clear());
+  }, theme);
+  dialogs = new Dialogs(window, { ...tabSettings, session: chromeSession }, TAB_ROW_HEIGHT, () => suggestions.clear(), theme);
   const updateTheme = () => {
     if (window && !window.isDestroyed()) window.setTitleBarOverlay(overlay());
   };

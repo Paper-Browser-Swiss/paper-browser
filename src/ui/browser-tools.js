@@ -94,6 +94,7 @@
     else act(control.dataset.action);
   });
   for (const control of fields) control.addEventListener('change', () => {
+    if (control.type === 'radio' && !control.checked) return;
     act('setting', { name: control.dataset.setting, value: control.type === 'checkbox' ? control.checked : control.value.trim() });
   });
   window.paper.onState((next) => {
@@ -104,11 +105,13 @@
     byId('menu').title = state.privateMode ? 'Paper menu · Private browsing' : 'Paper menu';
     byId('add-favorite').hidden = state.privateMode;
     byId('browser-options').hidden = state.privateMode;
+    byId('appearance-options').hidden = state.privateMode;
     byId('manage-passwords').disabled = state.privateMode;
     byId('find-bar').hidden = !state.find;
     if (!state.find) count.textContent = '';
     if (state.options) for (const control of fields) {
       if (control.type === 'checkbox') control.checked = Boolean(state.options[control.dataset.setting]);
+      else if (control.type === 'radio') control.checked = control.value === state.options[control.dataset.setting];
       else if (document.activeElement !== control) control.value = state.options[control.dataset.setting] || '';
     }
     const bar = byId('bookmark-bar');

@@ -2,7 +2,8 @@ const list = document.getElementById('suggestions');
 let currentToken;
 let currentButtons = [];
 
-window.suggestions.onItems(({ token, items, selected }) => {
+window.suggestions.onItems(({ token, items, selected, theme }) => {
+  document.documentElement.dataset.theme = theme;
   if (token !== currentToken) {
     currentToken = token;
     currentButtons = items.map(({ kind, label, hint }, index) => {

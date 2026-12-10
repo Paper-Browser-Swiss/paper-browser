@@ -2,7 +2,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const {
-  app, BrowserWindow, dialog, ipcMain, protocol, safeStorage, session,
+  app, BrowserWindow, dialog, ipcMain, nativeTheme, protocol, safeStorage, session,
 } = require('electron');
 const { configureSession, siteKey, videoSites } = require('./privacy.cjs');
 const { webURL } = require('./urls.cjs');
@@ -47,6 +47,7 @@ async function start() {
   const directory = app.getPath('userData');
   const settingsPath = path.join(directory, 'settings.json');
   const settings = readSettings(settingsPath);
+  nativeTheme.themeSource = settings.appearance || 'system';
   const windows = new Map();
   const guests = new Map();
   const state = new SessionState(path.join(directory, 'session.json'));
@@ -75,11 +76,14 @@ async function start() {
     configureSession(browsing, () => protection.engine, guests, settings, { permissions, threat: (url) => protection.dangerous(url) });
   }
 
-  function configureOptions() {
-    const dns = settings.secureDns;
-    const templates = { cloudflare: 'https://cloudflare-dns.com/dns-query', quad9: 'https://dns.quad9.net/dns-query' };
-    app.configureHostResolver({ secureDnsMode: templates[dns] ? 'secure' : dns === 'off' ? 'off' : 'automatic',
-      ...(templates[dns] && { enableBuiltInResolver: true, secureDnsServers: [templates[dns]] }) });
+  function configureOptions(name) {
+    if (name === 'appearance') nativeTheme.themeSource = settings.appearance || 'system';
+    if (name === 'secureDns') {
+      const dns = settings.secureDns;
+      const templates = { cloudflare: 'https://cloudflare-dns.com/dns-query', quad9: 'https://dns.quad9.net/dns-query' };
+      app.configureHostResolver({ secureDnsMode: templates[dns] ? 'secure' : dns === 'off' ? 'off' : 'automatic',
+        ...(templates[dns] && { enableBuiltInResolver: true, secureDnsServers: [templates[dns]] }) });
+    }
   }
 
   services = {
@@ -112,7 +116,7 @@ async function start() {
     closed(entry) { for (const [id, candidate] of windows) if (candidate === entry) windows.delete(id); },
   };
   configure(regular, false);
-  if (settings.secureDns) configureOptions();
+  if (settings.secureDns) configureOptions('secureDns');
   for (const directory of settings.extensions || []) {
     try { await regular.extensions.loadExtension(directory, { allowFileAccess: false }); }
     catch (error) { console.warn('Paper could not load an extension:', error.message); }

@@ -7,10 +7,11 @@ const popupURL = pathToFileURL(popupPath).href;
 const ROW_HEIGHT = 38;
 
 class Suggestions {
-  constructor(window, webPreferences, onPick) {
+  constructor(window, webPreferences, onPick, theme) {
     this.window = window;
     this.webPreferences = webPreferences;
     this.onPick = onPick;
+    this.theme = theme;
     this.serial = 0;
   }
 
@@ -59,7 +60,7 @@ class Suggestions {
         this.attached = true;
       }
       this.view.setBounds({ x, y, width: popupWidth, height: popupHeight });
-      if (this.ready) this.view.webContents.send('paper:suggestion-items', { token, items, selected });
+      if (this.ready) this.view.webContents.send('paper:suggestion-items', { token, items, selected, theme: this.theme() });
     }
     if (field === 'password') return;
     this.window.webContents.send('paper:suggestion-state', {

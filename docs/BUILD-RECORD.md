@@ -1,5 +1,18 @@
 # Paper Windows build record
 
+## 0.2.1 themes and start page
+
+Built and installed on 10 December 2026 as an update to the per-user Windows x64 installation.
+
+| Artifact | Value |
+| --- | --- |
+| Installer | `Paper-Setup-0.2.1-x64.exe` |
+| Bytes | 126,263,101 |
+| SHA-256 | `9115fb399acc4381cf3fae938565cb873e531587059614a9940d824361f1466a` |
+| Update assets | `paper-update.json` and `paper-update.sig` |
+
+All 17 unit tests and the Chromium smoke suite passed. Appearance checks verified four distinct palettes, light and dark rendering, saved settings, the theme in new private windows, and colors in suggestions and dialogs. The start page was checked at normal and minimum window sizes. The installed executable and app archive matched the build, and Paper opened successfully.
+
 ## 0.2.0 desktop browser features
 
 Built and installed on 10 December 2026 as an update to the per-user Windows x64 installation.

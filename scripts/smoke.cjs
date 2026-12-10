@@ -285,6 +285,8 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
     const { expandedChecks } = require('./expanded-smoke.cjs');
     await expandedChecks({ services, window, activeTab, inspect, site, until, click, tabCount });
     await runLibraryChecks({ window, activeTab, site, until, click, inspect, artifacts });
+    const { runThemeChecks } = require('./theme-smoke.cjs');
+    await runThemeChecks({ window, services, inspect, click, openSettings, menuItem, panels, until, tabCount, preference, artifacts });
 
     await click('.tab.active .tab-close');
     await until(() => tabCount(1), 'closing the second-to-last tab');

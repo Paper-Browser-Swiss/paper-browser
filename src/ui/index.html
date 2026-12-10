@@ -6,6 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="color-scheme" content="light dark">
   <title>Paper</title>
+  <link rel="stylesheet" href="themes.css">
   <link rel="stylesheet" href="style.css">
   <script src="library.js" defer></script>
   <script src="app.js" defer></script>
@@ -69,10 +70,13 @@
         <button type="submit" class="search-go" aria-label="Go" title="Go"><span class="glyph" aria-hidden="true">&#xE72A;</span></button>
       </form>
       <section class="favorites" aria-label="Favorites">
+        <div class="favorites-header">
+          <h2>Favorites</h2>
+          <button id="add-favorite" class="favorite-add" type="button">
+            <span class="glyph" aria-hidden="true">&#xE710;</span> Add favorite
+          </button>
+        </div>
         <ul id="favorite-list" hidden></ul>
-        <button id="add-favorite" class="favorite-add" type="button">
-          <span class="glyph" aria-hidden="true">&#xE710;</span> Add favorite
-        </button>
       </section>
     </div>
   </main>
@@ -144,6 +148,26 @@
         </button>
         <h1 id="settings-title">Settings</h1>
       </div>
+      <section id="appearance-options" aria-labelledby="appearance-title">
+        <div class="appearance-heading">
+          <h2 id="appearance-title">Appearance</h2>
+          <select id="appearance" data-setting="appearance" aria-label="Color mode">
+            <option value="system">System</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </select>
+        </div>
+        <fieldset class="theme-picker" aria-label="Themes">
+          <label><input type="radio" name="theme" data-setting="theme" value="paper" checked>
+            <span class="theme-swatch" data-swatch="paper" aria-hidden="true"></span><span>Paper</span></label>
+          <label><input type="radio" name="theme" data-setting="theme" value="linen">
+            <span class="theme-swatch" data-swatch="linen" aria-hidden="true"></span><span>Linen</span></label>
+          <label><input type="radio" name="theme" data-setting="theme" value="forest">
+            <span class="theme-swatch" data-swatch="forest" aria-hidden="true"></span><span>Forest</span></label>
+          <label><input type="radio" name="theme" data-setting="theme" value="dusk">
+            <span class="theme-swatch" data-swatch="dusk" aria-hidden="true"></span><span>Dusk</span></label>
+        </fieldset>
+      </section>
       <div class="settings-row">
         <div>
           <label for="search-engine">Search engine</label>

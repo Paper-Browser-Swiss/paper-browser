@@ -1,21 +1,3 @@
-:root {
-  color-scheme: light dark;
-  font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
-  --panel: #f3f5fe;
-  --ink: #202746;
-  --muted: #505b7e;
-  --rim: #b3bfdc;
-  --highlight: #dde4f8;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --panel: #242842;
-    --ink: #eef0ff;
-    --muted: #b9c3e5;
-    --rim: #525b7e;
-    --highlight: #383f63;
-  }
-}
 * { box-sizing: border-box; }
 body { margin: 0; color: var(--ink); }
 ul {

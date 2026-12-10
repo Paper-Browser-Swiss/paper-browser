@@ -5,9 +5,13 @@ const { writeJSON } = require('./session-state.cjs');
 const switches = new Set(['restoreSession', 'httpsOnly', 'blockThirdPartyCookies', 'fingerprintProtection',
   'clearOnExit', 'clearExitHistory', 'clearExitCookies', 'clearExitCache', 'autoFilterUpdates', 'autoUpdates',
   'offerPasswords', 'toolbarBookmarks']);
+const appearances = new Set(['system', 'light', 'dark']);
+const themes = new Set(['paper', 'linen', 'forest', 'dusk']);
 
 function validateSetting(name, value) {
   if (switches.has(name)) return typeof value === 'boolean' ? value : undefined;
+  if (name === 'appearance') return appearances.has(value) ? value : undefined;
+  if (name === 'theme') return themes.has(value) ? value : undefined;
   if (name === 'startupPage' || name === 'homePage') return value === '' ? '' :
     typeof value === 'string' && value.length <= 16_384 ? webURL(value)?.href : undefined;
   if (name === 'customSearch') return value === '' ? '' : customSearchURL(value) || undefined;
@@ -29,7 +33,7 @@ function readSettings(file) {
       ? saved.siteExceptions.filter((key) => typeof key === 'string')
       : []),
   };
-  for (const key of [...switches, 'startupPage', 'homePage', 'customSearch', 'searchKeyword', 'secureDns']) {
+  for (const key of [...switches, 'appearance', 'theme', 'startupPage', 'homePage', 'customSearch', 'searchKeyword', 'secureDns']) {
     const value = validateSetting(key, saved?.[key]);
     if (value !== undefined) result[key] = value;
   }

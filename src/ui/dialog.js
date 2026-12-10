@@ -15,6 +15,7 @@ sheet.addEventListener('cancel', (event) => {
 
 window.paperDialog.onContent((content) => {
   current = content;
+  document.documentElement.dataset.theme = content.theme;
   byId('sheet-title').textContent = content.title;
   byId('sheet-message').textContent = content.message || '';
   byId('sheet-message').hidden = !content.message;

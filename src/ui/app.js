@@ -102,6 +102,7 @@ function syncTabs(state) {
 }
 
 function render(state) {
+  if (document.documentElement.dataset.theme !== state.theme) document.documentElement.dataset.theme = state.theme;
   syncTabs(state);
   const previous = currentState;
   const openingSettings = state.panel === 'settings' && previous?.panel !== 'settings';

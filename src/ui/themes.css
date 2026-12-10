@@ -1,0 +1,78 @@
+:root, [data-swatch="paper"] {
+  color-scheme: light dark;
+  font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  --theme-light: #eef2fc;
+  --theme-dark: #151d33;
+  --ink-light: #1d2945;
+  --ink-dark: #eff3ff;
+  --accent-light: #3854a2;
+  --accent-dark: #c2ceff;
+  --tint: #879fe7;
+  --art-hue: 0deg;
+}
+
+:root[data-theme="linen"], [data-swatch="linen"] {
+  --theme-light: #f6efe6;
+  --theme-dark: #28201c;
+  --ink-light: #33271f;
+  --ink-dark: #fff2e7;
+  --accent-light: #8b472b;
+  --accent-dark: #ffc29e;
+  --tint: #d0a27e;
+  --art-hue: 145deg;
+}
+
+:root[data-theme="forest"], [data-swatch="forest"] {
+  --theme-light: #eaf3ee;
+  --theme-dark: #162922;
+  --ink-light: #20342a;
+  --ink-dark: #ecf8f0;
+  --accent-light: #27614b;
+  --accent-dark: #aee5c5;
+  --tint: #82b9a2;
+  --art-hue: -66deg;
+}
+
+:root[data-theme="dusk"], [data-swatch="dusk"] {
+  --theme-light: #f4edf8;
+  --theme-dark: #251b32;
+  --ink-light: #372841;
+  --ink-dark: #f9efff;
+  --accent-light: #744b98;
+  --accent-dark: #e6c0fb;
+  --tint: #b891d4;
+  --art-hue: 60deg;
+}
+
+:root {
+  --canvas: light-dark(var(--theme-light), var(--theme-dark));
+  --ink: light-dark(var(--ink-light), var(--ink-dark));
+  --accent: light-dark(var(--accent-light), var(--accent-dark));
+  --accent-ink: light-dark(white, var(--theme-dark));
+  --muted: color-mix(in srgb, var(--ink) 74%, var(--canvas));
+  --panel: color-mix(in srgb, var(--canvas) 91%, white);
+  --glass: color-mix(in srgb, var(--panel) 88%, transparent);
+  --tab-surface: color-mix(in srgb, var(--tint) 16%, var(--canvas));
+  --field: color-mix(in srgb, var(--ink) 8%, transparent);
+  --rim: color-mix(in srgb, var(--ink) 17%, transparent);
+  --hover: color-mix(in srgb, var(--accent) 13%, transparent);
+  --highlight: color-mix(in srgb, var(--accent) 15%, var(--panel));
+  --shadow: light-dark(#08132e1f, #0004);
+  --art-opacity: .76;
+  --art-brightness: 1;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --art-opacity: .51;
+    --art-brightness: .63;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  :root {
+    --glass: var(--panel);
+    --rim: color-mix(in srgb, var(--ink) 44%, transparent);
+    --art-opacity: .3;
+  }
+}
