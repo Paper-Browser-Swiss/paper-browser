@@ -5,12 +5,12 @@ const { writeJSON } = require('./session-state.cjs');
 const switches = new Set(['restoreSession', 'httpsOnly', 'blockThirdPartyCookies', 'fingerprintProtection',
   'clearOnExit', 'clearExitHistory', 'clearExitCookies', 'clearExitCache', 'autoFilterUpdates', 'autoUpdates',
   'offerPasswords', 'toolbarBookmarks']);
-const appearances = new Set(['system', 'light', 'dark']);
-const themes = new Set(['paper', 'linen', 'forest', 'dusk']);
+const DEFAULT_THEME = 'blue';
+const themes = new Set(['pink', 'blue', 'red', 'green', 'dark', 'light']);
+const previousThemes = new Map([['paper', 'blue'], ['linen', 'red'], ['forest', 'green'], ['dusk', 'pink']]);
 
 function validateSetting(name, value) {
   if (switches.has(name)) return typeof value === 'boolean' ? value : undefined;
-  if (name === 'appearance') return appearances.has(value) ? value : undefined;
   if (name === 'theme') return themes.has(value) ? value : undefined;
   if (name === 'startupPage' || name === 'homePage') return value === '' ? '' :
     typeof value === 'string' && value.length <= 16_384 ? webURL(value)?.href : undefined;
@@ -33,9 +33,15 @@ function readSettings(file) {
       ? saved.siteExceptions.filter((key) => typeof key === 'string')
       : []),
   };
-  for (const key of [...switches, 'appearance', 'theme', 'startupPage', 'homePage', 'customSearch', 'searchKeyword', 'secureDns']) {
+  for (const key of [...switches, 'theme', 'startupPage', 'homePage', 'customSearch', 'searchKeyword', 'secureDns']) {
     const value = validateSetting(key, saved?.[key]);
     if (value !== undefined) result[key] = value;
+  }
+  if (!result.theme) {
+    const previous = previousThemes.get(saved?.theme);
+    if (saved?.appearance === 'dark') result.theme = 'dark';
+    else if (previous) result.theme = previous;
+    else if (saved?.appearance === 'light') result.theme = 'light';
   }
   if (saved?.zoomLevels) result.zoomLevels = Object.fromEntries(Object.entries(saved.zoomLevels)
     .filter(([origin, scale]) => webURL(origin)?.origin === origin && typeof scale === 'number' && scale >= 0.5 && scale <= 3).slice(-300));
@@ -52,4 +58,4 @@ function saveSettings(file, { siteExceptions, ...value }) {
   writeJSON(file, { ...value, siteExceptions: [...siteExceptions].sort() });
 }
 
-module.exports = { readSettings, saveSettings, validateSetting };
+module.exports = { DEFAULT_THEME, readSettings, saveSettings, validateSetting };

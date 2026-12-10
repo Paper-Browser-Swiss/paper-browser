@@ -4,7 +4,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const http = require('node:http');
 const { setTimeout: wait } = require('node:timers/promises');
-const { app, BrowserWindow, Menu, nativeTheme } = require('electron');
+const { app, BrowserWindow, Menu } = require('electron');
 const { dialogChecks } = require('./dialog-smoke.cjs');
 
 async function until(check, label) {
@@ -122,16 +122,6 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
     await click('.tab:first-child .tab-select');
     await until(() => activeTab().id === initialTab, 'selecting the first tab');
     await inspect('document.fonts.ready.then(() => true)');
-    const theme = nativeTheme.themeSource;
-    for (const variant of ['light', 'dark']) {
-      nativeTheme.themeSource = variant;
-      await until(() => inspect('matchMedia("(prefers-color-scheme: dark)").matches === ' + (variant === 'dark')),
-        variant + ' theme');
-      await wait(180);
-      const image = await ui.capturePage(undefined, { stayHidden: true });
-      await fs.writeFile(path.join(artifacts, 'paper-' + variant + '.png'), image.toPNG());
-    }
-    nativeTheme.themeSource = theme;
     await inspect('document.querySelector(".tab:last-child").dispatchEvent(' +
       'new MouseEvent("auxclick", { button: 1, bubbles: true }))');
     await until(() => tabCount(2), 'middle-click closing an inactive tab');

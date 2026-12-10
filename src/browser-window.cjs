@@ -6,7 +6,7 @@ const {
 } = require('electron');
 const { getPageFilters, siteKey } = require('./privacy.cjs');
 const { resolveAddress, searchTarget, webURL, SEARCH_ENGINES, isSearchEngine } = require('./urls.cjs');
-const { validateSetting } = require('./settings.cjs');
+const { DEFAULT_THEME, validateSetting } = require('./settings.cjs');
 const { observePageCertificate, readPageCertificate, certificateRows } = require('./certificate.cjs');
 const { passwordOrigin } = require('./password-vault.cjs');
 const { Passwords } = require('./passwords.cjs');
@@ -93,7 +93,7 @@ async function createBrowserWindow(services, options = {}) {
       activeId,
       panel,
       privateMode,
-      theme: services.settings.theme || 'paper',
+      theme: services.settings.theme || DEFAULT_THEME,
       libraryRevision: library.revision,
       libraryError: library.readError,
       favorites: library.favorites,
@@ -107,7 +107,7 @@ async function createBrowserWindow(services, options = {}) {
       visitHistory: panel === 'history' ? library.pages : [],
       find: Boolean(find),
       options: panel === 'settings' ? {
-        appearance: services.settings.appearance || 'system', theme: services.settings.theme || 'paper',
+        theme: services.settings.theme || DEFAULT_THEME,
         startupPage: settings.startupPage || '', homePage: settings.homePage || '', restoreSession: settings.restoreSession !== false,
         httpsOnly: Boolean(settings.httpsOnly), blockThirdPartyCookies: Boolean(settings.blockThirdPartyCookies),
         fingerprintProtection: Boolean(settings.fingerprintProtection), clearOnExit: Boolean(settings.clearOnExit),
@@ -1179,7 +1179,7 @@ async function createBrowserWindow(services, options = {}) {
     webPreferences: { ...tabSettings, session: chromeSession, preload: path.join(__dirname, 'preload.cjs') },
   });
   window.setMenu(null);
-  const theme = () => services.settings.theme || 'paper';
+  const theme = () => services.settings.theme || DEFAULT_THEME;
   suggestions = new Suggestions(window, { ...tabSettings, session: chromeSession }, (item) => {
     if (item.kind === 'password' && passwordSuggestion) passwords.fillSuggestion(passwordSuggestion, item.id);
     else openLibraryItem(item);

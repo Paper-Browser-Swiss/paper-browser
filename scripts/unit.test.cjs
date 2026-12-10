@@ -112,6 +112,23 @@ test('legacy site exceptions survive adding or updating the search preference', 
   assert.deepEqual(readSettings(file), { searchEngine: 'brave', siteExceptions: new Set(['example.org']) });
 });
 
+test('former palette settings migrate to the new themes without an obsolete mode', (test) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'paper-themes-test-'));
+  const file = path.join(directory, 'settings.json');
+  test.after(() => { fs.unlinkSync(file); fs.rmdirSync(directory); });
+  for (const [original, migrated] of [
+    [{ theme: 'forest', appearance: 'system' }, 'green'],
+    [{ theme: 'linen', appearance: 'dark' }, 'dark'],
+    [{ appearance: 'light' }, 'light'],
+    [{ theme: 'pink' }, 'pink'],
+  ]) {
+    fs.writeFileSync(file, JSON.stringify(original));
+    const settings = readSettings(file);
+    assert.equal(settings.theme, migrated);
+    assert.equal(settings.appearance, undefined);
+  }
+});
+
 test('top-level URLs are confined to HTTP(S), without embedded credentials', () => {
   for (const value of ['file:///C:/test.txt', 'javascript:alert(1)', 'chrome://settings', 'data:text/html,x',
     'https://example.com@elsewhere.test/', '//user:pass@example.com']) {

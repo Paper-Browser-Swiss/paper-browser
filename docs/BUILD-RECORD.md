@@ -1,5 +1,18 @@
 # Paper Windows build record
 
+## 0.2.2 saturated themes
+
+Built and installed on 10 December 2026 as an update to the per-user Windows x64 installation.
+
+| Artifact | Value |
+| --- | --- |
+| Installer | `Paper-Setup-0.2.2-x64.exe` |
+| Bytes | 126,262,755 |
+| SHA-256 | `042524513b905d21beb2cfc8acfc58af2e1316ef44476f11615dd42a8fd7f15c` |
+| Update assets | `paper-update.json` and `paper-update.sig` |
+
+All 18 unit tests and the Chromium smoke suite passed. Appearance checks verified all six themes, migration of prior preferences, saved selections, and consistent colors in new private windows, suggestions, and dialogs. Reviewed start-page previews for all six themes. The installed executable and app archive matched the build, and Paper reopened with one saved browsing tab.
+
 ## 0.2.1 themes and start page
 
 Built and installed on 10 December 2026 as an update to the per-user Windows x64 installation.

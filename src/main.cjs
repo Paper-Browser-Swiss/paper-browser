@@ -47,7 +47,6 @@ async function start() {
   const directory = app.getPath('userData');
   const settingsPath = path.join(directory, 'settings.json');
   const settings = readSettings(settingsPath);
-  nativeTheme.themeSource = settings.appearance || 'system';
   const windows = new Map();
   const guests = new Map();
   const state = new SessionState(path.join(directory, 'session.json'));
@@ -77,7 +76,7 @@ async function start() {
   }
 
   function configureOptions(name) {
-    if (name === 'appearance') nativeTheme.themeSource = settings.appearance || 'system';
+    if (name === 'theme') nativeTheme.themeSource = settings.theme === 'dark' ? 'dark' : 'light';
     if (name === 'secureDns') {
       const dns = settings.secureDns;
       const templates = { cloudflare: 'https://cloudflare-dns.com/dns-query', quad9: 'https://dns.quad9.net/dns-query' };
@@ -116,6 +115,7 @@ async function start() {
     closed(entry) { for (const [id, candidate] of windows) if (candidate === entry) windows.delete(id); },
   };
   configure(regular, false);
+  configureOptions('theme');
   if (settings.secureDns) configureOptions('secureDns');
   for (const directory of settings.extensions || []) {
     try { await regular.extensions.loadExtension(directory, { allowFileAccess: false }); }
