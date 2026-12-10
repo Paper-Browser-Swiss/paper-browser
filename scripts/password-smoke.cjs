@@ -33,7 +33,7 @@ async function testCertificate(names = hosts) {
   }
 }
 
-async function runPasswordChecks({ window, activeTab, until, click, navigate, inspect, openSettings }) {
+async function runPasswordChecks({ window, activeTab, until, click, navigate, inspect, openSettings, services }) {
   const browsing = activeTab().view.webContents.session;
   const vaultPath = path.join(app.getPath('userData'), 'passwords.bin');
   const fixture = await testCertificate();
@@ -58,6 +58,7 @@ async function runPasswordChecks({ window, activeTab, until, click, navigate, in
         (page.pathname === '/frame' ? '<iframe src="/login"></iframe>' :
           '<form method="' + method + '" action="' + action + '">' +
           '<input id="user" name="user" autocomplete="username">' +
+          (page.pathname === '/profile' ? '<input id="fixture-address" name="address" autocomplete="street-address">' : '') +
           '<input id="pass" type="password" name="pass" autocomplete="' + autocomplete + '"' + hidden + '>' +
           '<button' + override + '>Sign in</button></form>'));
     });
@@ -170,7 +171,31 @@ async function runPasswordChecks({ window, activeTab, until, click, navigate, in
     await navigateTo(origin + '/login');
     assert.equal(accountItems(await getMenu()).length, 0);
 
-    console.log('Password smoke checks passed: Windows encryption, save confirmation, explicit fill, isolation, form checks and removal.');
+    await pageJS('document.querySelector("#user").value = "prompt.fixture";' +
+      'document.querySelector("#pass").value = "synthetic prompt password";' +
+      'document.querySelector("form").addEventListener("submit", (event) => event.preventDefault());');
+    await activeTab().view.webContents.executeJavaScript('document.querySelector("form").requestSubmit()', true);
+    await panels.waitForDialog('Save login');
+    await panels.respond('Cancel');
+
+    await activeTab().view.webContents.executeJavaScript('window.permissionFixture = Notification.requestPermission(); null', true);
+    await panels.waitForDialog('Website permission');
+    await panels.respond('Block');
+    assert.equal(await pageJS('window.permissionFixture'), 'denied');
+
+    await navigateTo(origin + '/profile');
+    const profile = { 'street-address': '12 Paper Fixture Lane' };
+    await services.autofill.save(profile);
+    const profileFile = await fs.readFile(path.join(app.getPath('userData'), 'autofill.bin'));
+    assert.ok(!profileFile.includes(Buffer.from(profile['street-address'])));
+    await pageJS('document.querySelector("#fixture-address").focus()');
+    services.allWindows().find((entry) => entry.window === window).perform('fill-profile');
+    await panels.waitForDialog('Fill saved details');
+    await panels.respond('Fill this form');
+    await until(async () => await pageJS('document.querySelector("#fixture-address").value') === profile['street-address'], 'explicit address autofill');
+    await services.autofill.clear();
+
+    console.log('Verified login encryption, manual and prompted save, explicit fill, permission denial, and encrypted address autofill.');
   } finally {
     browsing.setCertificateVerifyProc(null);
     for (const server of servers) {

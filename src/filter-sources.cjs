@@ -10,4 +10,9 @@ const filterLists = [
 ];
 
 const filterResources = ['ublock-resources.json', uAssets + 'resources.json'];
-module.exports = { filterLists, filterResources, ghosterySnapshot };
+const threatLists = [
+  ['ublock-badware.txt', 'https://raw.githubusercontent.com/uBlockOrigin/uAssets/bf0af3451e8221fb9717383d7bc2374a65d50554/filters/badware.txt'],
+  ['phishing-domains.txt', 'https://malware-filter.gitlab.io/malware-filter/phishing-filter-domains.txt'],
+  ['LICENSE-phishing-filter', 'https://gitlab.com/malware-filter/phishing-filter/-/raw/main/LICENSE'],
+];
+module.exports = { filterLists, filterResources, ghosterySnapshot, threatLists };

@@ -96,6 +96,26 @@ class PasswordVault {
       if (remaining.length !== logins.length) await this.#write(remaining);
     });
   }
+
+  import(entries) {
+    return this.#serialize(async () => {
+      const logins = await this.#read();
+      let added = 0;
+      for (const entry of entries) {
+        if (logins.length >= MAX_LOGINS) break;
+        const origin = passwordOrigin(entry?.origin);
+        if (!origin || !validLogin(entry) || logins.some((login) => login.origin === origin && login.username === entry.username)) continue;
+        logins.push({ id: randomUUID(), origin, username: entry.username, password: entry.password });
+        added++;
+      }
+      if (added) await this.#write(logins);
+      return added;
+    });
+  }
+
+  export() {
+    return this.#serialize(async () => (await this.#read()).map(({ origin, username, password }) => ({ origin, username, password })));
+  }
 }
 
 module.exports = { PasswordVault, passwordOrigin, validLogin, MAX_USERNAME, MAX_PASSWORD };

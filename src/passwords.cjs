@@ -1,4 +1,4 @@
-const { randomUUID } = require('node:crypto');
+const { randomUUID, randomBytes } = require('node:crypto');
 const { ipcMain } = require('electron');
 const { validLogin, MAX_USERNAME, MAX_PASSWORD } = require('./password-vault.cjs');
 
@@ -16,12 +16,18 @@ class Passwords {
     this.settingsVisible = settingsVisible;
     this.showDialog = showDialog;
 
-    ipcMain.on('paper:password-result', (event, id, result) => {
+    this.receive = (event, id, result) => {
       if (typeof id !== 'string') return;
       const request = this.#requests.get(id);
       if (!request || event.senderFrame !== request.context.frame) return;
       request.finish(this.#isCurrent(request.context) ? result : null);
-    });
+    };
+    ipcMain.on('paper:password-result', this.receive);
+  }
+
+  dispose() {
+    ipcMain.off('paper:password-result', this.receive);
+    for (const { finish } of this.#requests.values()) finish(null);
   }
 
   #isCurrent(context) {
@@ -134,6 +140,37 @@ class Passwords {
           'Open a visible sign-in form on this site and choose the account again.');
       }
     });
+  }
+
+  async suggestions(context) {
+    const logins = await this.vault.list(context.origin);
+    return this.#isCurrent(context) ? logins.slice(0, 6).map(({ id, username }) =>
+      ({ id, kind: 'password', label: displayName(username), hint: 'Saved login' })) : [];
+  }
+
+  fillSuggestion(context, id) { return this.#fill(context, id); }
+
+  offer(context, login) {
+    if (!this.#isCurrent(context) || !validLogin(login)) return;
+    return this.#run(async () => {
+      const known = (await this.vault.list(context.origin)).find(({ username }) => username === login.username);
+      if (known && (await this.vault.get(context.origin, known.id))?.password === login.password) return;
+      const { response } = await this.showDialog({ title: known ? 'Update saved login' : 'Save login',
+        message: known ? 'Update this password?' : 'Save this login?', detail: context.origin + '\n' + displayName(login.username),
+        buttons: ['Cancel', known ? 'Update' : 'Save'], cancelId: 0 });
+      if (response === 1) await this.vault.save(context.origin, login);
+    });
+  }
+
+  generate(context) {
+    return this.#run(async () => {
+      const accepted = await this.#requestPage(context, 'generate', { password: 'P8!' + randomBytes(25).toString('base64url') });
+      if (accepted !== true && this.#isCurrent(context)) await this.#message('Focus a supported new-password field first.');
+    });
+  }
+
+  async fillProfile(context, profile) {
+    return this.#requestPage(context, 'profile', profile);
   }
 
   async showSaved() {

@@ -11,6 +11,11 @@ const { passwordOrigin, validLogin } = require('../src/password-vault.cjs');
 const { Library } = require('../src/library.cjs');
 const { faviconCandidates } = require('../src/favicons.cjs');
 const { shouldBlock, siteKey, loadFilterSources } = require('../src/privacy.cjs');
+const { SessionState } = require('../src/session-state.cjs');
+const { normalizeProfile } = require('../src/autofill.cjs');
+const { compileThreatFilter, phishingDomains } = require('../src/protection.cjs');
+const { verifyManifest } = require('../src/updates.cjs');
+const { readBookmarks, writeBookmarks, readLogins } = require('../src/transfer.cjs');
 
 test('the address bar uses HTTPS by default and recognizes explicit HTTP', () => {
   assert.equal(addressTarget('example.org/docs'), 'https://example.org/docs');
@@ -174,4 +179,42 @@ test('bundled lists match their snapshot manifest and block known third-party re
   assert.equal(shouldBlock(engine, { ...request, url: 'https://www.youtube.com/youtubei/v1/player', resourceType: 'xhr' }), false);
   assert.equal(shouldBlock(engine, { ...request, url: 'https://rr1.example.googlevideo.com/videoplayback?id=fixture',
     resourceType: 'media' }), false);
+});
+
+test('session restore retains safe URLs and empty tabs and rejects local file addresses', (test) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'paper-session-test-'));
+  const file = path.join(directory, 'session.json');
+  test.after(() => { fs.unlinkSync(file); fs.rmdirSync(directory); });
+  const state = new SessionState(file);
+  state.write([{ tabs: ['https://example.org/paper', '', 'file:///private'], activeIndex: 1 }]);
+  assert.deepEqual(state.read(), [{ tabs: ['https://example.org/paper', '', ''], activeIndex: 1 }]);
+});
+
+test('bookmark transfer preserves folders and escapes HTML while logins accept browser CSV', () => {
+  const records = [{ title: 'A & B < news', url: 'https://example.org/', folder: 'Work' }];
+  assert.deepEqual(readBookmarks(writeBookmarks(records)), records);
+  assert.deepEqual(readLogins('url,username,password\nhttps://example.org/,"name, with comma",fixture\n', 'browser.csv'),
+    [{ origin: 'https://example.org/', username: 'name, with comma', password: 'fixture' }]);
+});
+
+test('local payment profile normalizes a test card and never stores a security code', () => {
+  assert.deepEqual(normalizeProfile({ 'cc-number': '4111 1111 1111 1111', 'cc-exp-month': '10', 'cc-exp-year': '2030', 'cc-csc': '123' }),
+    { 'cc-number': '4111111111111111', 'cc-exp-month': '10', 'cc-exp-year': '2030' });
+  assert.throws(() => normalizeProfile({ 'cc-number': '1234' }), /card number/);
+});
+
+test('navigation defenses load only valid phishing hosts and document threat rules', () => {
+  assert.deepEqual([...phishingDomains('# Example\nPHISH.example.org\nhttps://example.org/\ncom\n')], ['phish.example.org']);
+  assert.equal(compileThreatFilter('||threat.example^$document\n||ad.example^$image').getFilters().networkFilters.length, 1);
+});
+
+test('update installer metadata is accepted only if signed and newer', () => {
+  const { generateKeyPairSync, sign } = require('node:crypto');
+  const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+  const release = { version: '0.2.0', size: 2_000_000, sha256: '1'.repeat(64) };
+  const bytes = Buffer.from(JSON.stringify(release));
+  const signature = sign(null, bytes, privateKey);
+  assert.deepEqual(verifyManifest(bytes, signature, publicKey, '0.1.8'), release);
+  assert.equal(verifyManifest(bytes, signature, publicKey, '0.2.0'), null);
+  assert.throws(() => verifyManifest(Buffer.from('{}'), signature, publicKey, '0.1.8'), /signature/);
 });

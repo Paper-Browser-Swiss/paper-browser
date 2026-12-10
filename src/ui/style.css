@@ -36,10 +36,41 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .chrome {
   position: relative;
   z-index: 2;
-  height: var(--chrome-height);
+  min-height: var(--chrome-height);
   background: var(--tab-surface);
   backdrop-filter: blur(25px) saturate(150%);
 }
+
+.bookmark-bar, .find-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  background: var(--glass);
+  border-bottom: 1px solid var(--rim);
+}
+.bookmark-bar { height: 34px; overflow-x: auto; scrollbar-width: none; }
+.bookmark-bar button { flex: none; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.find-bar { height: 42px; justify-content: end; }
+.find-bar input { flex: 0 1 260px; }
+.find-bar .settings-button, .bookmark-bar .settings-button, .tool-actions .settings-button, .tool-row .settings-button { min-width: 0; }
+.find-bar input, .tool-input, .tool-options input:not([type=checkbox]) {
+  color: var(--ink);
+  background: var(--field);
+  border: 1px solid var(--rim);
+  border-radius: 5px;
+  padding: 5px 8px;
+}
+.tool-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.tool-options { display: grid; gap: 9px; margin-top: 12px; }
+.tool-options label { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.tool-options input:not([type=checkbox]) { width: min(100%, 390px); }
+.tool-options input[type=checkbox] { flex: none; width: auto; margin: 0; accent-color: var(--accent); }
+.tool-options > button { justify-self: start; }
+.tool-options h2 { margin: 14px 0 2px; font-size: 19px; }
+.tool-row { display: flex; align-items: center; gap: 8px; padding: 9px; }
+.tool-row > div { flex: 1; min-width: 0; }
+.tool-row strong, .tool-row small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .tabbar {
   display: flex;
@@ -99,7 +130,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .tab-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tab-select .glyph { font-size: 12px; }
 .tab-favicon { width: 14px; height: 14px; flex: 0 0 14px; object-fit: contain; }
-.tab-close {
+.tab-close, .tab-audio {
   display: grid;
   flex: 0 0 24px;
   place-items: center;
@@ -110,8 +141,8 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   padding: 0;
   font-size: 9px;
 }
-.tab-close:hover { background: var(--hover); }
-.tab-select:focus-visible, .tab-close:focus-visible { outline-offset: -2px; }
+.tab-close:hover, .tab-audio:hover { background: var(--hover); }
+.tab-select:focus-visible, .tab-close:focus-visible, .tab-audio:focus-visible { outline-offset: -2px; }
 
 .toolbar {
   display: flex;

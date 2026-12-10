@@ -60,6 +60,30 @@ function loginFields(origin) {
 function processRequest({ action, origin, url, login, limits }) {
   if (window !== window.top || !window.isSecureContext || location.protocol !== 'https:' || location.origin !== origin ||
       location.href !== url) return null;
+  if (action === 'generate') {
+    const input = document.activeElement;
+    if (!(input instanceof HTMLInputElement) || input.type !== 'password' || !autocomplete(input, 'new-password') ||
+        !visibleInput(input) || !supportedForm(input.form, origin)) return false;
+    const fields = [...formProperty(input.form, 'elements')].filter((field) => field instanceof HTMLInputElement &&
+      field.type === 'password' && autocomplete(field, 'new-password') && visibleInput(field));
+    const size = Math.min(login.password.length, ...fields.map((field) => field.maxLength > 0 ? field.maxLength : 4096));
+    if (size < 16) return false;
+    for (const field of fields) writeInput(field, login.password.slice(0, size));
+    return true;
+  }
+  if (action === 'profile') {
+    const form = document.activeElement?.form;
+    if (!supportedForm(form, origin)) return false;
+    let filled = false;
+    for (const field of formProperty(form, 'elements')) {
+      if (!(field instanceof HTMLInputElement) || !['text', 'tel', 'email', 'number'].includes(field.type) || !visibleInput(field)) continue;
+      const fieldName = field.autocomplete.toLowerCase().split(/\s+/).at(-1);
+      if (!Object.hasOwn(login, fieldName)) continue;
+      writeInput(field, login[fieldName]);
+      filled = true;
+    }
+    return filled;
+  }
   const fields = loginFields(origin);
   if (!fields) return null;
 
@@ -71,13 +95,15 @@ function processRequest({ action, origin, url, login, limits }) {
   }
 
   if (action !== 'fill' || (fields.username && !login.username)) return null;
-  if (fields.username) setInputValue.call(fields.username, login.username);
-  setInputValue.call(fields.password, login.password);
-  for (const field of [fields.username, fields.password].filter(Boolean)) {
-    field.dispatchEvent(new Event('input', { bubbles: true }));
-    field.dispatchEvent(new Event('change', { bubbles: true }));
-  }
+  if (fields.username) writeInput(fields.username, login.username);
+  writeInput(fields.password, login.password);
   return true;
+}
+
+function writeInput(field, value) {
+  setInputValue.call(field, value);
+  field.dispatchEvent(new Event('input', { bubbles: true }));
+  field.dispatchEvent(new Event('change', { bubbles: true }));
 }
 
 if (process.isMainFrame) {
@@ -90,4 +116,27 @@ if (process.isMainFrame) {
     }
     ipcRenderer.send('paper:password-result', request.id, result);
   });
+  if (location.protocol === 'https:') {
+    window.addEventListener('submit', (event) => {
+      if (!event.isTrusted || !navigator.userActivation.isActive) return;
+      const fields = loginFields(location.origin);
+      if (!fields || fields.password.form !== event.target) return;
+      const login = { username: fields.username?.value || '', password: fields.password.value };
+      if (login.username.length <= 1024 && login.password && login.password.length <= 4096) {
+        ipcRenderer.send('paper:password-intent', 'save', location.href, login);
+      }
+    }, true);
+    window.addEventListener('focusin', (event) => {
+      if (!event.isTrusted || !navigator.userActivation.isActive) return;
+      const fields = loginFields(location.origin);
+      if (event.target !== fields?.username && event.target !== fields?.password) return;
+      const { x, top, bottom, width } = event.target.getBoundingClientRect();
+      ipcRenderer.send('paper:password-intent', 'suggest', location.href, { x, top, bottom, width });
+    }, true);
+    window.addEventListener('focusout', (event) => {
+      if (event.isTrusted && event.target instanceof HTMLInputElement) {
+        ipcRenderer.send('paper:password-intent', 'dismiss', location.href);
+      }
+    }, true);
+  }
 }

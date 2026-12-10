@@ -48,5 +48,20 @@
     "file": "LICENSE-uAssets",
     "url": "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/LICENSE",
     "sha256": "589ed823e9a84c56feb95ac58e7cf384626b9cbf4fda2a907bc36e103de1bad2"
+  },
+  {
+    "file": "ublock-badware.txt",
+    "url": "https://raw.githubusercontent.com/uBlockOrigin/uAssets/bf0af3451e8221fb9717383d7bc2374a65d50554/filters/badware.txt",
+    "sha256": "0de30e8d3423340f902647ee2381b506c5fe1b22247e8b4f944598c795ce8fb5"
+  },
+  {
+    "file": "phishing-domains.txt",
+    "url": "https://malware-filter.gitlab.io/malware-filter/phishing-filter-domains.txt",
+    "sha256": "3ec760c853730a81ffb2aec9d46ab63e2e02e5bbfc5d3eac20fe414d42e73555"
+  },
+  {
+    "file": "LICENSE-phishing-filter",
+    "url": "https://gitlab.com/malware-filter/phishing-filter/-/raw/main/LICENSE",
+    "sha256": "ded212ed5aa1602579095de45a7b6e1b2b6cab386a8b2b70bec5f7124c81238e"
   }
 ]

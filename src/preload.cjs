@@ -13,5 +13,7 @@ contextBridge.exposeInMainWorld('paper', {
   onSuggestions: (callback) => subscribe('paper:suggestion-state', callback),
   onSavedPasswords: (callback) => subscribe('paper:saved-passwords', callback),
   onFocusAddress: (callback) => subscribe('paper:focus-address', callback),
+  onFocusFind: (callback) => subscribe('paper:focus-find', callback),
+  onFindResult: (callback) => subscribe('paper:find-result', callback),
   editFavorite: (change) => ipcRenderer.invoke('paper:edit-favorite', change),
 });

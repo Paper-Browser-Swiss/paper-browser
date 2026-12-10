@@ -1,5 +1,20 @@
 # Paper Windows build record
 
+## 0.2.0 desktop browser features
+
+Built and installed on 10 December 2026 as an update to the per-user Windows x64 installation.
+
+| Artifact | Value |
+| --- | --- |
+| Installer | `Paper-Setup-0.2.0-x64.exe` |
+| Bytes | 126,261,445 |
+| SHA-256 | `b8632215fa92d314bd3850fa7b29d59c8d0b5d85fc063cb5649f9400bdb49d4c` |
+| Update assets | `paper-update.json` and `paper-update.sig` |
+
+All 17 unit tests passed. Chromium smoke checks verified find, zoom, download records, browsing history, PDF preview, moving an existing tab between windows, private-session isolation, closed-tab reopening, and an unpacked extension. Synthetic data exercised password save prompts, Windows encryption, address autofill, permission denial, and phishing protection. The YouTube filtering fixture and live GitHub certificate and favicon checks passed.
+
+The installed executable and app archive matched the build. Paper launched and registered as a candidate for Windows’ HTTP and HTTPS defaults. The release manifest signature and installer hash were verified locally. The GitHub update endpoint had no public release assets at build time. See the [feature and release guide](PAPER-0.2.md) for the supported scope and publishing steps.
+
 ## 0.1.8 preserve typed search text
 
 Built and installed on 10 December 2026 as an update to the per-user Windows x64 installation.

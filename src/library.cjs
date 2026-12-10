@@ -4,6 +4,7 @@ const { resolveAddress, webURL } = require('./urls.cjs');
 const { isFavicon } = require('./favicon-data.cjs');
 
 const LIBRARY_LIMIT = 300;
+const PAGE_LIMIT = 2500;
 const ADDRESS_LIMIT = 16_384;
 const YOUTUBE = 'https://www.youtube.com';
 
@@ -37,7 +38,9 @@ class Library {
     this.favorites = [];
     this.history = [];
     this.visited = [];
+    this.pages = [];
     this.revision = 0;
+    if (!file) return;
     try {
       const contents = JSON.parse(fs.readFileSync(file, 'utf8'));
       if (contents?.version !== 1 || !Array.isArray(contents.favorites) || !Array.isArray(contents.history) ||
@@ -47,6 +50,9 @@ class Library {
       this.favorites = contents.favorites.map(({ icon, ...entry }) =>
         isFavicon(icon) ? { ...entry, icon } : entry);
       this.history = contents.history.slice(0, LIBRARY_LIMIT);
+      if (Array.isArray(contents.pages)) this.pages = contents.pages.filter((entry) => typeof entry?.id === 'string' &&
+        typeof entry.url === 'string' && entry.url.length <= ADDRESS_LIMIT && webURL(entry.url) &&
+        typeof entry.title === 'string' && entry.title.length <= 256 && Number.isFinite(entry.used)).slice(0, PAGE_LIMIT);
       if (Array.isArray(contents.visited)) {
         this.visited = contents.visited.filter((item) => typeof item?.origin === 'string' &&
           webURL(item.origin)?.origin === item.origin && Number.isFinite(item.used)).slice(0, LIBRARY_LIMIT);
@@ -56,14 +62,15 @@ class Library {
     }
   }
 
-  #write(favorites, history, visited = this.visited) {
+  #write(favorites, history, visited = this.visited, pages = this.pages) {
     if (this.readError) throw new Error('Paper could not read its search history and favorites.');
     const temporary = this.file + '.tmp';
-    fs.writeFileSync(temporary, JSON.stringify({ version: 1, favorites, history, visited }, null, 2), { mode: 0o600 });
+    fs.writeFileSync(temporary, JSON.stringify({ version: 1, favorites, history, visited, pages }), { mode: 0o600 });
     fs.renameSync(temporary, this.file);
     this.favorites = favorites;
     this.history = history;
     this.visited = visited;
+    this.pages = pages;
     this.revision++;
   }
 
@@ -82,18 +89,38 @@ class Library {
   }
 
   clearHistory() {
-    if (this.history.length || this.visited.length) this.#write(this.favorites, [], []);
+    if (this.history.length || this.visited.length || this.pages.length) this.#write(this.favorites, [], [], []);
   }
 
-  visit(address) {
+  visit(address, title = '') {
     const url = webURL(address);
-    if (!url) return;
+    if (!url || url.href.length > ADDRESS_LIMIT) return;
     const { origin } = url;
     const used = Date.now();
     const latest = this.visited[0];
-    if (latest?.origin === origin && used - latest.used < 60_000) return;
-    const others = this.visited.filter((entry) => entry.origin !== origin);
-    this.#write(this.favorites, this.history, [{ origin, used }, ...others].slice(0, LIBRARY_LIMIT));
+    const visited = latest?.origin === origin && used - latest.used < 60_000 ? this.visited :
+      [{ origin, used }, ...this.visited.filter((entry) => entry.origin !== origin)].slice(0, LIBRARY_LIMIT);
+    const previous = this.pages[0];
+    const repeat = previous?.url === url.href && used - previous.used < 60_000;
+    const name = title.trim().slice(0, 256) || url.hostname;
+    if (repeat && name === previous.title && visited === this.visited) return;
+    const entry = { id: repeat ? previous.id : randomUUID(), url: url.href, title: name, used: repeat ? previous.used : used };
+    const pages = [entry, ...(repeat ? this.pages.slice(1) : this.pages)].slice(0, PAGE_LIMIT);
+    this.#write(this.favorites, this.history, visited, pages);
+  }
+
+  importFavorites(entries) {
+    const favorites = [...this.favorites];
+    const known = new Set(favorites.map(({ url }) => url));
+    for (const item of entries) {
+      const url = typeof item.url === 'string' && item.url.length <= ADDRESS_LIMIT && webURL(item.url);
+      if (!url || known.has(url.href) || favorites.length >= 2000) continue;
+      known.add(url.href);
+      const folder = typeof item.folder === 'string' ? item.folder.trim().slice(0, 120) : '';
+      const title = typeof item.title === 'string' ? item.title.trim().slice(0, 160) : '';
+      favorites.push({ id: randomUUID(), url: url.href, title: title || url.hostname, ...(folder && { folder }) });
+    }
+    if (favorites.length > this.favorites.length) this.#write(favorites, this.history);
   }
 
   #hasYouTubeSearch() {
@@ -124,6 +151,8 @@ class Library {
     const entry = { id, url, title: name || new URL(url).hostname };
     const favorites = [...this.favorites];
     const previous = favorites[slot];
+    const folder = typeof input.folder === 'string' ? input.folder.trim().slice(0, 120) : previous?.folder;
+    if (folder) entry.folder = folder;
     if (isFavicon(icon)) entry.icon = icon;
     else if (previous?.icon && new URL(previous.url).origin === new URL(url).origin) entry.icon = previous.icon;
     if (slot < 0) favorites.push(entry);

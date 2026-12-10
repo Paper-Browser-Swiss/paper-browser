@@ -30,7 +30,7 @@ function siteKey(url) {
 
 function loadFilterSources(directory, selectRules = (rules) => rules) {
   const lists = filterLists.map(([name]) =>
-    selectRules(fs.readFileSync(path.join(directory, name), 'utf8')),
+    selectRules(fs.readFileSync(path.join(directory, name), 'utf8'), name),
   );
   const engine = FiltersEngine.parse(lists.join('\n'), {
     loadCosmeticFilters: true,
@@ -77,42 +77,86 @@ function getPageFilters(engine, url, scriptlets = false) {
   });
 }
 
-function configureSession(browsing, engine, tabs, siteExceptions, onBlock, canFullscreen = () => false) {
+function configureSession(browsing, engine, tabs, settings, { threat, permissions } = {}) {
   const permissionAllowed = (contents, permission) =>
-    permission === 'fullscreen' && canFullscreen(tabs.get(contents?.id));
-  browsing.setPermissionCheckHandler(permissionAllowed);
-  browsing.setPermissionRequestHandler((contents, permission, decide) => decide(permissionAllowed(contents, permission)));
+    permission === 'fullscreen' && Boolean(tabs.get(contents?.id)?.isForeground());
+  browsing.setPermissionCheckHandler((contents, permission, origin, details) => permissionAllowed(contents, permission) ||
+    Boolean(permissions?.check(tabs.get(contents?.id), permission, origin, details)));
+  browsing.setPermissionRequestHandler((contents, permission, decide, details) => {
+    if (permission === 'fullscreen') return decide(permissionAllowed(contents, permission));
+    if (!permissions) return decide(false);
+    permissions.request(tabs.get(contents?.id), permission, details).then(decide, () => decide(false));
+  });
   browsing.setDevicePermissionHandler(() => false);
-  browsing.setDisplayMediaRequestHandler((_request, decide) => decide({}));
+  browsing.setDisplayMediaRequestHandler((request, decide) => {
+    const tab = request.frame && [...tabs.values()].find((entry) => entry.view?.webContents.mainFrame === request.frame);
+    if (!permissions) return decide({});
+    permissions.display(tab, request).then(decide, () => decide({}));
+  });
   browsing.setSpellCheckerEnabled(false);
 
   const urls = { urls: ['<all_urls>'] };
   const frameSchemes = new Set(['about:', 'blob:', 'data:']);
+  const pdfViewer = 'chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/';
   browsing.webRequest.onBeforeRequest(urls, (details, respond) => {
     const { url, resourceType, webContentsId, frame, initiatorOrigin } = details;
     const tab = tabs.get(webContentsId);
-    if (resourceType === 'mainFrame') return respond({ cancel: !webURL(url) });
+    const preferences = tab?.settings || settings;
+    if (resourceType === 'mainFrame') {
+      if (tab?.documentURL === url) return respond({});
+      const target = webURL(url);
+      if (!target) return respond({ cancel: true });
+      if (threat?.(target.href)) {
+        respond({ cancel: true });
+        setImmediate(() => tab?.fail(target.href, 'Paper blocked a site on the harmful-site list.'));
+        return;
+      }
+      if (preferences.httpsOnly && target.protocol === 'http:' && target.hostname !== 'localhost' &&
+          !target.hostname.endsWith('.localhost') && !/^127\.|^\[::1\]$/.test(target.hostname)) {
+        target.protocol = 'https:';
+        return respond({ redirectURL: target.href });
+      }
+      return respond({});
+    }
 
     const sourceUrl = tab?.url || frame?.top?.url || initiatorOrigin;
+    if (tab && (url === tab.documentURL || url.startsWith(pdfViewer))) return respond({});
     if (resourceType === 'subFrame' && !webURL(url) && !frameSchemes.has(URL.parse(url)?.protocol)) {
       return respond({ cancel: true });
     }
 
-    const decision = siteExceptions.has(siteKey(sourceUrl)) ? undefined :
-      blockingDecision(engine, { url, resourceType, sourceUrl });
+    const decision = preferences.siteExceptions.has(siteKey(sourceUrl)) ? undefined :
+      blockingDecision(engine(), { url, resourceType, sourceUrl });
     const redirectURL = decision?.redirect?.dataUrl;
     if (redirectURL?.startsWith('data:')) respond({ redirectURL });
     else respond({ cancel: Boolean(decision?.match) });
-    if (tab && (decision?.match || redirectURL)) onBlock(tab);
+    if (tab && (decision?.match || redirectURL)) tab.blockedRequest();
   });
 
-  browsing.webRequest.onBeforeSendHeaders(urls, ({ url, requestHeaders }, respond) => {
+  function crossSite(details) {
+    const tab = tabs.get(details.webContentsId);
+    const source = siteKey(tab?.url || details.frame?.top?.url);
+    const target = siteKey(details.url);
+    return details.resourceType !== 'mainFrame' && source && target && source !== target &&
+      (tab?.settings || settings).blockThirdPartyCookies;
+  }
+  browsing.webRequest.onBeforeSendHeaders(urls, (details, respond) => {
+    const { url, requestHeaders } = details;
     if (['http:', 'https:', 'ws:', 'wss:'].includes(URL.parse(url)?.protocol)) {
       const existing = Object.keys(requestHeaders).find((key) => key.toLowerCase() === 'sec-gpc');
       if (existing) delete requestHeaders[existing];
       requestHeaders['Sec-GPC'] = '1';
+      if (crossSite(details)) {
+        for (const name of Object.keys(requestHeaders)) if (name.toLowerCase() === 'cookie') delete requestHeaders[name];
+      }
     }
     respond({ requestHeaders });
+  });
+  browsing.webRequest.onHeadersReceived(urls, (details, respond) => {
+    const { responseHeaders } = details;
+    if (!responseHeaders || !crossSite(details)) return respond({});
+    for (const name of Object.keys(responseHeaders)) if (name.toLowerCase() === 'set-cookie') delete responseHeaders[name];
+    respond({ responseHeaders });
   });
 }
 

@@ -2,12 +2,13 @@ const fs = require('node:fs/promises');
 const https = require('node:https');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
-const { filterLists, filterResources } = require('../src/filter-sources.cjs');
+const { filterLists, filterResources, threatLists } = require('../src/filter-sources.cjs');
 
 const directory = path.resolve(__dirname, '..', 'vendor', 'filters');
 const sources = [
   ...filterLists,
   filterResources,
+  ...threatLists,
   ['LICENSE-uAssets', 'https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/LICENSE'],
 ];
 
@@ -39,8 +40,9 @@ async function refresh() {
   const downloads = await Promise.all(sources.map(async ([file, url]) => {
     const contents = await download(url);
     const valid = file.endsWith('.json') ? Object.hasOwn(JSON.parse(contents), 'scriptlets') :
+      file === 'LICENSE-phishing-filter' ? contents.includes('MIT License') :
       file.startsWith('LICENSE') ? contents.includes('GNU GENERAL PUBLIC LICENSE') :
-      /^(!|\[Adblock Plus)/.test(contents) && contents.length > 10_000;
+      /^(!|#|\[Adblock Plus)/.test(contents) && contents.length > 10_000;
     if (!valid) throw new Error(`Invalid filter asset returned for ${file}`);
     return { file, url, contents, sha256: createHash('sha256').update(contents).digest('hex') };
   }));

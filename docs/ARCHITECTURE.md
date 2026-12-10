@@ -2,12 +2,12 @@
 
 ## Browser shell
 
-Paper 0.1.8 uses Electron 45.7.0 and Chromium 156.0.8078.129. Electron supplies the renderer, compositor, JavaScript engine, network stack, storage, and operating-system integration. The browser interface uses local HTML, CSS, and JavaScript.
+Paper 0.2.0 uses Electron 45.7.0 and Chromium 156.0.8078.129. Electron supplies the renderer, compositor, JavaScript engine, network stack, storage, and operating-system integration. The browser interface uses local HTML, CSS, and JavaScript.
 
-- `src/main.cjs` owns the window, tab lifecycle, navigation, shortcuts, and menus. A tab allocates a `WebContentsView` when first navigated. Only the active page view is attached to the window.
+- `src/main.cjs` owns application startup, sessions, and routing for trusted IPC. `src/browser-window.cjs` owns each window’s tabs, navigation, shortcuts, and menus. A tab allocates a `WebContentsView` when first navigated. Only the active page view is attached to each window.
 - `src/ui/` contains the toolbar, start page, and error screen. `src/preload.cjs` exposes a small IPC bridge. The main process verifies the sender, frame, and URL before accepting actions. A Content Security Policy and a dedicated session keep the interface local.
 - Websites run with a Chromium sandbox, context isolation, site isolation, and no Node integration. A sandboxed preload handles password requests addressed to the active top-level frame. It exposes no API to site scripts. Paper accepts HTTP and HTTPS at the top level, starts typed hostnames over HTTPS, and rejects certificate failures.
-- The browsing session saves cookies, site storage, and caches in the local Paper profile. `settings.json` stores the search provider and site exceptions. Tabs and per-tab back/forward history start fresh on each launch. **Clear browsing data** in Settings clears browser storage while retaining preferences.
+- The regular browsing session saves cookies, site storage, and caches in the local Paper profile. `settings.json` stores settings and site exceptions. `session.json` stores the regular windows and tab URLs for session restore. **Clear browsing data** in Settings clears browser storage while retaining preferences.
 - `src/certificate.cjs` reads Chromium's document security details through Electron's in-process debugging transport. It checks the active top-level frame, document loader, and origin before rendering certificate and protocol information. Chromium handles certificate validation. [Electron Debugger](https://www.electronjs.org/docs/latest/api/debugger) · [Chromium Network SecurityDetails](https://chromedevtools.github.io/devtools-protocol/tot/Network/#type-SecurityDetails).
 - Paper-owned details and confirmations use a trusted local view layered inside the browser window. This applies to connection information, About Paper, password confirmations, and clearing data. The main process validates the dialog's frame and response before performing an action. Chromium's download flow uses the Windows save dialog.
 - The active webpage can enter fullscreen after a user gesture. Paper grants Electron's HTML fullscreen request for that tab and expands the page over the toolbar. Chromium checks user activation and iframe permissions. Paper keeps automatic fullscreen denied. Esc exits fullscreen and restores the toolbar. [Electron session permissions](https://www.electronjs.org/docs/latest/api/session) · [Electron fullscreen handling](https://github.com/electron/electron/blob/v45.7.0/shell/browser/web_contents_permission_helper.cc#L240-L246).
@@ -15,7 +15,7 @@ Paper 0.1.8 uses Electron 45.7.0 and Chromium 156.0.8078.129. Electron supplies 
 ## Site icons
 
 Paper reads icon candidates from Chromium, accepts inline images and same-origin web URLs, and falls back to the site's `/favicon.ico`. Network icon requests omit credentials and refuse redirects. A separate sandboxed renderer decodes the bounded response in image mode and returns a static 32-pixel PNG. Tabs display that PNG, and visited favorites retain a copy for the start page. Icons that are unavailable use Paper's existing generic symbol or favorite initial. [Electron favicon event](https://www.electronjs.org/docs/latest/api/web-contents#event-page-favicon-updated) · [SVG image mode](https://developer.mozilla.org/en-US/docs/Web/SVG/Guides/SVG_as_an_image).
-- Paper denies website permissions such as location, notifications, camera, microphone, and display capture. Links that request a new tab can open in a separate tab. Other popup windows are denied. Chromium handles downloads through its native save flow.
+- Paper checks website permission requests against the current top-level HTTPS origin and asks before granting a new permission. Display capture also requires a user gesture and a selected source. Chromium handles download transfers and Windows save dialogs. Paper provides download history and controls.
 - The packaged app disables Node-mode launch, debugging flags, and Node options via Electron fuses. It loads the application from an integrity-checked ASAR archive.
 
 ## Ad and tracker blocking
@@ -27,17 +27,17 @@ Brave Shields combines network filtering, cosmetic rules and site-specific scrip
 3. After the document is ready, Paper applies static ad-hiding styles matched to the page. At document start, a sandboxed preload applies selected upstream rules for ad fields on supported top-level HTTPS YouTube hosts. The preload asks the main process whether filtering is enabled for that navigation. It exposes no API to page scripts.
 4. The shield can pause network, cosmetic, and player filtering for a site's registrable domain. Paper stores the exception locally and reloads the page.
 
-Use `npm run filters:refresh` to fetch the upstream lists and regenerate their SHA-256 manifest. The Ghostery mirror revision is pinned in `src/filter-sources.cjs`. When updating it, review the changes to lists and player resources, run the tests, and rebuild. Installed copies use the bundled snapshots.
+Use `npm run filters:refresh` to fetch upstream lists and regenerate their SHA-256 manifest. The Ghostery mirror revision is pinned in `src/filter-sources.cjs`. When updating it, review the changes to lists and player resources, run the tests, and rebuild. Installed copies use the bundled snapshots and can refresh selected lists from Settings.
 
 ## Network and release behavior
 
 Paper adds the `Sec-GPC: 1` privacy preference header to web requests. It has no app telemetry, account service, remote suggestions, or remote start page. Pages contact the site and any third parties allowed by the filter. Paper sends a search to the selected engine after submission. The default is Google.
 
-Sites and resources allowed by the filter use Chromium's normal cookie rules and browser characteristics. YouTube ad delivery changes independently of Paper releases, so video ad coverage can vary. Updating Chromium or the shipped filter lists requires a new installer. The Windows installer is unsigned.
+YouTube ad delivery changes independently of Paper releases, so video ad coverage can vary. Paper can check for a signed update on GitHub Releases, with the current Windows installer available for manual installation. See the [release guide](PAPER-0.2.md) for the feed and signing process.
 
 ## Search history and favorites
 
-Paper stores submitted search terms, their last-use times, and explicitly saved favorite URLs and titles in `library.json` in the local Windows profile. It remembers up to 300 distinct queries and 300 recently visited origins. The origin records contain the scheme, hostname, port if present, and last-use time. Individual searches can be removed from Search history. Clearing the history or browsing data clears the queries and origin records while preserving favorites.
+Paper stores submitted search terms, visited websites, and bookmark URLs and titles in `library.json` in the local Windows profile. It remembers up to 300 distinct queries, 300 recently visited origins, and 2,500 page visits. Private windows skip these records. Clearing history erases the queries, origin records, and page visits while preserving favorites.
 
 The main process ranks matches by title, URL, or query. Both inputs show up to six local matches and prefer a matching website for inline completion. A saved exact YouTube search can also suggest `youtube.com`. The renderer sets the input selection to the suffix so typing replaces it, following the Chromium omnibox interaction. A trusted view displays the dropdown over the page and keeps keyboard navigation in the input. [Chromium omnibox](https://chromium.googlesource.com/chromium/src/%2B/4e4cb2d/chrome/browser/ui/views/omnibox/omnibox_view_views.cc) · [Electron view stacking](https://www.electronjs.org/docs/latest/api/view#viewaddchildviewview-index).
 

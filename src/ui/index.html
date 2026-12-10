@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="style.css">
   <script src="library.js" defer></script>
   <script src="app.js" defer></script>
+  <script src="browser-tools.js" defer></script>
 </head>
 <body>
   <header class="chrome">
@@ -46,6 +47,14 @@
       </button>
     </div>
     <div class="loading-bar" id="loading" hidden aria-hidden="true"></div>
+    <nav id="bookmark-bar" class="bookmark-bar" aria-label="Bookmarks bar" hidden></nav>
+    <form id="find-bar" class="find-bar" hidden>
+      <input id="find-text" aria-label="Find in page" placeholder="Find in page" autocomplete="off" maxlength="4096">
+      <span id="find-count" role="status"></span>
+      <button id="find-previous" class="settings-button" type="button" aria-label="Previous match">↑</button>
+      <button class="settings-button" type="submit" aria-label="Next match">↓</button>
+      <button id="find-close" class="settings-button" type="button" aria-label="Close find bar">×</button>
+    </form>
   </header>
   <main id="home" class="home">
     <div class="hero">
@@ -53,6 +62,7 @@
         <img src="logo.png" alt="" width="54" height="54" draggable="false">
         <h1>Paper</h1>
       </div>
+      <p id="private-label" hidden>Private browsing</p>
       <form id="search-form" class="search">
         <span class="glyph" aria-hidden="true">&#xE721;</span>
         <input type="text" id="search" aria-label="Search or enter a website" role="combobox" aria-autocomplete="list" aria-expanded="false" placeholder="Search or enter a website" spellcheck="false" autocomplete="off" maxlength="16384">
@@ -77,7 +87,54 @@
       </div>
       <p id="history-empty">No searches yet.</p>
       <ul id="history-list" class="history-list"></ul>
+      <h2>Visited pages</h2>
+      <input class="tool-input" id="history-filter" aria-label="Search visited pages" placeholder="Search visited pages">
+      <ul id="visited-pages" class="history-list"></ul>
     </div>
+  </main>
+  <main id="downloads" class="settings" aria-label="Downloads" hidden>
+    <div class="settings-panel"><div class="settings-heading">
+      <button class="icon-button" type="button" aria-label="Close downloads" data-close-panel="downloads">‹</button>
+      <h1>Downloads</h1>
+    </div><ul id="download-list" class="history-list"></ul></div>
+  </main>
+  <main id="bookmarks" class="settings" aria-label="Bookmarks" hidden>
+    <div class="settings-panel"><div class="settings-heading">
+      <button class="icon-button" type="button" aria-label="Close bookmarks" data-close-panel="bookmarks">‹</button>
+      <h1>Bookmarks</h1>
+    </div><div class="tool-actions">
+      <button id="bookmark-add" class="settings-button" type="button">Add bookmark</button>
+      <button class="settings-button" type="button" data-action="import-bookmarks">Import bookmarks</button>
+      <button class="settings-button" type="button" data-action="export-bookmarks">Export bookmarks</button>
+    </div><div id="bookmark-manager"></div></div>
+  </main>
+  <main id="extensions" class="settings" aria-label="Extensions" hidden>
+    <div class="settings-panel"><div class="settings-heading">
+      <button class="icon-button" type="button" aria-label="Close extensions" data-close-panel="extensions">‹</button>
+      <h1>Extensions</h1>
+    </div><button class="settings-button" type="button" data-action="add-extension">Load unpacked extension</button>
+    <ul id="extension-list" class="history-list"></ul></div>
+  </main>
+  <main id="autofill" class="settings" aria-label="Autofill" hidden>
+    <div class="settings-panel"><div class="settings-heading">
+      <button class="icon-button" type="button" aria-label="Close autofill" data-close-panel="autofill">‹</button><h1>Autofill</h1>
+    </div><p>Save a local profile for forms. Saving replaces the current profile. Use the page’s right-click menu to fill it.</p>
+    <form id="autofill-profile" class="tool-options" autocomplete="off">
+      <label>Name <input name="name" maxlength="200" autocomplete="off"></label>
+      <label>Email <input name="email" type="email" maxlength="200" autocomplete="off"></label>
+      <label>Phone <input name="tel" type="tel" maxlength="200" autocomplete="off"></label>
+      <label>Street address <input name="street-address" maxlength="200" autocomplete="off"></label>
+      <label>City <input name="address-level2" maxlength="200" autocomplete="off"></label>
+      <label>State or region <input name="address-level1" maxlength="200" autocomplete="off"></label>
+      <label>Postal code <input name="postal-code" maxlength="40" autocomplete="off"></label>
+      <label>Country <input name="country-name" maxlength="200" autocomplete="off"></label>
+      <label>Cardholder <input name="cc-name" maxlength="200" autocomplete="off"></label>
+      <label>Card number <input name="cc-number" type="password" inputmode="numeric" maxlength="25" autocomplete="off"></label>
+      <label>Expires <input name="cc-exp-month" inputmode="numeric" maxlength="2" placeholder="MM" autocomplete="off">
+        <input name="cc-exp-year" inputmode="numeric" maxlength="4" placeholder="YYYY" autocomplete="off"></label>
+      <div class="tool-actions"><button class="settings-button" type="submit">Save profile</button>
+        <button class="settings-button" type="button" data-action="clear-profile">Remove saved profile</button></div>
+    </form></div>
   </main>
   <main id="settings" class="settings" aria-labelledby="settings-title" hidden>
     <div class="settings-panel">
@@ -112,6 +169,43 @@
         <p id="passwords-status" role="status"></p>
         <ul id="password-list"></ul>
       </section>
+      <div class="tool-options" id="browser-options">
+        <h2>Startup and search</h2>
+        <label>Home page <input data-setting="homePage" placeholder="https://example.com/"></label>
+        <label>Startup page <input data-setting="startupPage" placeholder="Start page"></label>
+        <label><input type="checkbox" data-setting="restoreSession"> Restore open tabs at startup</label>
+        <label>Custom search URL <input data-setting="customSearch" placeholder="https://example.com/search?q={query}"></label>
+        <label>Custom search keyword <input data-setting="searchKeyword" placeholder="Type the keyword, a space, then your search"></label>
+        <label><input type="checkbox" data-setting="toolbarBookmarks"> Show bookmarks bar</label>
+        <button class="settings-button" type="button" data-action="default-browser">Make Paper the default browser</button>
+        <h2>Privacy and updates</h2>
+        <label><input type="checkbox" data-setting="blockThirdPartyCookies"> Block cross-site cookies on requests</label>
+        <label><input type="checkbox" data-setting="httpsOnly"> Upgrade HTTP pages to HTTPS</label>
+        <label><input type="checkbox" data-setting="fingerprintProtection"> Restrict canvas and WebGL fingerprinting</label>
+        <label><input type="checkbox" data-setting="clearOnExit"> Clear selected browsing data when Paper quits</label>
+        <label><input type="checkbox" data-setting="clearExitCookies"> Clear cookies and site data on exit</label>
+        <label><input type="checkbox" data-setting="clearExitCache"> Clear cached files on exit</label>
+        <label><input type="checkbox" data-setting="clearExitHistory"> Clear search and browsing history on exit</label>
+        <label>Secure DNS <select data-setting="secureDns">
+          <option value="automatic">Automatic</option><option value="off">Off</option>
+          <option value="cloudflare">Cloudflare</option><option value="quad9">Quad9</option>
+        </select></label>
+        <label><input type="checkbox" data-setting="autoFilterUpdates"> Refresh bundled ad lists automatically</label>
+        <label><input type="checkbox" data-setting="autoUpdates"> Check for browser updates automatically</label>
+        <div class="tool-actions">
+          <button class="settings-button" type="button" data-action="update-check">Check for update</button>
+          <button class="settings-button" type="button" data-action="filter-update">Refresh filters</button>
+          <button class="settings-button" type="button" data-action="filter-import">Import filter list</button>
+        </div>
+        <h2>Passwords and autofill</h2>
+        <label><input type="checkbox" data-setting="offerPasswords"> Offer to save passwords</label>
+        <div class="tool-actions">
+          <button class="settings-button" type="button" data-action="import-passwords">Import passwords</button>
+          <button class="settings-button" type="button" data-action="export-passwords">Export passwords</button>
+          <button class="settings-button" type="button" data-action="passkeys">Manage Windows passkeys</button>
+          <button class="settings-button" type="button" data-action="autofill-settings">Manage autofill</button>
+        </div>
+      </div>
     </div>
   </main>
   <section id="error" class="home error" hidden>
@@ -129,6 +223,8 @@
       <input id="favorite-url" type="text" autocomplete="off" required maxlength="16384">
       <label for="favorite-name">Name <span>(optional)</span></label>
       <input id="favorite-name" type="text" autocomplete="off" maxlength="160">
+      <label for="favorite-folder">Folder <span>(optional)</span></label>
+      <input id="favorite-folder" type="text" autocomplete="off" maxlength="120">
       <p id="favorite-error" role="status" hidden></p>
       <div class="favorite-actions">
         <button type="button" id="remove-favorite" class="settings-button" hidden>Remove</button>

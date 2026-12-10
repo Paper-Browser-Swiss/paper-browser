@@ -15,7 +15,7 @@ class Suggestions {
   }
 
   update({ field, term, anchor, edit, complete }, items) {
-    if (!['address', 'search'].includes(field) || !anchor ||
+    if (!['address', 'search', 'password'].includes(field) || !anchor ||
         !['x', 'top', 'bottom', 'width'].every((key) => Number.isFinite(anchor[key])) || !items.length) {
       this.clear();
       return;
@@ -61,6 +61,7 @@ class Suggestions {
       this.view.setBounds({ x, y, width: popupWidth, height: popupHeight });
       if (this.ready) this.view.webContents.send('paper:suggestion-items', { token, items, selected });
     }
+    if (field === 'password') return;
     this.window.webContents.send('paper:suggestion-state', {
       field, term, edit, count: items.length, selected, label: items[selected]?.label || '',
       completion: items[inline]?.inline || '',

@@ -24,6 +24,7 @@ win:
   icon: assets/icon.ico
   requestedExecutionLevel: asInvoker
 nsis:
+  include: assets/installer.nsh
   oneClick: true
   perMachine: false
   createDesktopShortcut: true

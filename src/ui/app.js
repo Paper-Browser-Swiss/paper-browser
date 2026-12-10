@@ -20,13 +20,16 @@ function makeTab(id) {
   const row = document.createElement('div');
   const select = document.createElement('button');
   const close = document.createElement('button');
+  const mute = document.createElement('button');
   const symbol = document.createElement('span');
   const favicon = document.createElement('img');
   const name = document.createElement('span');
   row.className = 'tab';
-  select.type = close.type = 'button';
+  select.type = close.type = mute.type = 'button';
   select.className = 'tab-select';
   close.className = 'tab-close glyph';
+  mute.className = 'tab-audio glyph';
+  mute.hidden = true;
   symbol.className = 'glyph';
   symbol.setAttribute('aria-hidden', 'true');
   favicon.className = 'tab-favicon';
@@ -37,8 +40,19 @@ function makeTab(id) {
   close.textContent = String.fromCodePoint(0xe8bb);
   close.title = 'Close tab';
   select.append(symbol, favicon, name);
-  row.append(select, close);
+  row.append(select, mute, close);
+  row.draggable = true;
+  row.addEventListener('dragstart', (event) => event.dataTransfer.setData('application/x-paper-tab', currentState.windowId + ':' + id));
+  row.addEventListener('dragover', (event) => { if (event.dataTransfer.types.includes('application/x-paper-tab')) event.preventDefault(); });
+  row.addEventListener('drop', (event) => {
+    const [owner, source] = event.dataTransfer.getData('application/x-paper-tab').split(':').map(Number);
+    if (currentState.windowId !== owner || !source) return;
+    event.preventDefault();
+    act('reorder', { id: source, before: id });
+  });
+  row.addEventListener('contextmenu', (event) => { event.preventDefault(); act('tab-menu', id); });
   select.addEventListener('click', () => act('select', id));
+  mute.addEventListener('click', () => act('mute-tab', id));
   close.addEventListener('click', () => act('close', id));
   row.addEventListener('auxclick', (event) => {
     if (event.button !== 1) return;
@@ -46,7 +60,7 @@ function makeTab(id) {
     act('close', id);
   });
   tabs.append(row);
-  return { row, select, close, name, symbol, favicon };
+  return { row, select, close, mute, name, symbol, favicon };
 }
 
 function syncTabs(state) {
@@ -59,10 +73,11 @@ function syncTabs(state) {
   }
   const scrollToSelected = state.activeId !== currentState?.activeId ||
     state.tabs.length !== currentState?.tabs.length;
-  for (const tab of state.tabs) {
+  for (const [index, tab] of state.tabs.entries()) {
     if (!tabElements.has(tab.id)) tabElements.set(tab.id, makeTab(tab.id));
     const view = tabElements.get(tab.id);
     const selected = tab.id === state.activeId;
+    if (tabs.children[index] !== view.row) tabs.insertBefore(view.row, tabs.children[index] || null);
     view.row.classList.toggle('active', selected);
     view.select.setAttribute('aria-pressed', String(selected));
     if (view.name.textContent !== tab.title) {
@@ -76,6 +91,10 @@ function syncTabs(state) {
     view.favicon.hidden = !tab.favicon;
     if (tab.favicon && view.favicon.getAttribute('src') !== tab.favicon) view.favicon.src = tab.favicon;
     if (!tab.favicon && view.favicon.hasAttribute('src')) view.favicon.removeAttribute('src');
+    view.mute.hidden = !tab.audible && !tab.muted;
+    view.mute.title = tab.muted ? 'Unmute tab' : 'Mute tab';
+    view.mute.setAttribute('aria-label', view.mute.title);
+    view.mute.textContent = String.fromCodePoint(tab.muted ? 0xe74f : 0xe767);
   }
   if (scrollToSelected) {
     tabElements.get(state.activeId).row.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -98,11 +117,11 @@ function render(state) {
   }
   currentState = state;
   const { active } = state;
-  const shownURL = state.panel ? '' : active.url;
+  const shownURL = state.panel ? '' : active.document || active.url;
   if (!addressEdited && address.value !== shownURL) address.value = shownURL;
   const secure = shownURL.startsWith('https:') && active.committed && !active.error;
   const connection = byId('connection');
-  connection.disabled = !shownURL;
+  connection.disabled = !shownURL || Boolean(active.document);
   const connectionLabel = secure ? 'Connection information and certificate' : 'Connection information';
   connection.title = connectionLabel;
   connection.setAttribute('aria-label', connectionLabel);

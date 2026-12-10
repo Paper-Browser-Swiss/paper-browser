@@ -1,0 +1,1252 @@
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const {
+  app, BrowserWindow, Menu, WebContentsView, clipboard, dialog, ipcMain, nativeTheme, shell,
+} = require('electron');
+const { getPageFilters, siteKey } = require('./privacy.cjs');
+const { resolveAddress, searchTarget, webURL, SEARCH_ENGINES, isSearchEngine } = require('./urls.cjs');
+const { validateSetting } = require('./settings.cjs');
+const { observePageCertificate, readPageCertificate, certificateRows } = require('./certificate.cjs');
+const { passwordOrigin } = require('./password-vault.cjs');
+const { Passwords } = require('./passwords.cjs');
+const { Suggestions } = require('./suggestions.cjs');
+const { Dialogs } = require('./dialogs.cjs');
+const { Library } = require('./library.cjs');
+const { PDF_LIMIT } = require('./documents.cjs');
+const { chooseText, saveText, readBookmarks, writeBookmarks, readLogins } = require('./transfer.cjs');
+const { safeSelector } = require('./protection.cjs');
+const { Favicons } = require('./favicons.cjs');
+
+const TAB_ROW_HEIGHT = 34;
+const CHROME_HEIGHT = 76;
+const uiPath = path.join(__dirname, 'ui', 'index.html');
+const uiURL = pathToFileURL(uiPath).href;
+const uiRoot = pathToFileURL(path.dirname(uiPath) + path.sep).href;
+const tabSettings = {
+  sandbox: true,
+  contextIsolation: true,
+  nodeIntegration: false,
+  webSecurity: true,
+  webviewTag: false,
+  spellcheck: false,
+  devTools: false,
+};
+
+async function createBrowserWindow(services, options = {}) {
+  const { privateMode = false, tabs: initialTabs = [], activeIndex = 0, hidden = false } = options;
+  const browsing = services.sessionFor(privateMode);
+  const settings = privateMode ? { ...services.settings, permissions: {}, zoomLevels: {}, hiddenElements: {},
+    siteExceptions: new Set(services.settings.siteExceptions) } : services.settings;
+  const library = privateMode ? new Library(null) : services.library;
+  const { chromeSession, iconSession } = services;
+  let window;
+  let passwords;
+  let suggestions;
+  let dialogs;
+  let favicons;
+  let panel = '';
+  let connectionDialogOpen = false;
+  let activeId;
+  let attached;
+  let nextId = 1;
+  let blockUpdate;
+  let clearing = false;
+  let closing = false;
+  let browserFullscreen = false;
+  let find;
+  let passwordSuggestion;
+  const closedTabs = [];
+  const tabs = new Map();
+  const guests = services.guests;
+  const saveSettings = (_path, value) => { if (!privateMode) services.savePreferences(value); };
+  const settingsPath = services.settingsPath;
+  const searchEngines = [...Object.entries(SEARCH_ENGINES).map(([id, { label }]) => ({ id, label })), { id: 'custom', label: 'Custom' }];
+
+  function activeTab() {
+    return tabs.get(activeId);
+  }
+
+  function contents(tab) {
+    return tab?.view?.webContents;
+  }
+
+  function passwordPage() {
+    if (privateMode || !window || window.isDestroyed() || panel) return null;
+    const tab = activeTab();
+    if (!tab?.committed || tab.error) return null;
+    const origin = passwordOrigin(tab.url);
+    const page = contents(tab);
+    if (!origin || !page || page.isDestroyed() || page.getURL() !== tab.url) return null;
+    const frame = page.mainFrame;
+    if (!frame || frame.detached || frame.url !== tab.url) return null;
+    return { frame, origin, url: tab.url, navigation: tab.navigation };
+  }
+
+  function publish() {
+    if (!window || window.isDestroyed() || closing) return;
+    const tab = activeTab();
+    if (!tab) return;
+    const page = contents(tab);
+    window.webContents.send('paper:state', {
+      windowId: window.id,
+      activeId,
+      panel,
+      privateMode,
+      libraryRevision: library.revision,
+      libraryError: library.readError,
+      favorites: library.favorites,
+      toolbarBookmarks: !privateMode && Boolean(settings.toolbarBookmarks),
+      searchHistory: panel === 'history' ? library.history : [],
+      searchEngine: settings.searchEngine,
+      searchEngines,
+      tabs: [...tabs.values()].map(({ id, title, url, favicon, audible, muted }) =>
+        ({ id, title, hasPage: Boolean(url), favicon, audible, muted })),
+      downloads: panel === 'downloads' && !privateMode ? services.downloads.list() : [],
+      visitHistory: panel === 'history' ? library.pages : [],
+      find: Boolean(find),
+      options: panel === 'settings' ? {
+        startupPage: settings.startupPage || '', homePage: settings.homePage || '', restoreSession: settings.restoreSession !== false,
+        httpsOnly: Boolean(settings.httpsOnly), blockThirdPartyCookies: Boolean(settings.blockThirdPartyCookies),
+        fingerprintProtection: Boolean(settings.fingerprintProtection), clearOnExit: Boolean(settings.clearOnExit),
+        clearExitHistory: Boolean(settings.clearExitHistory), clearExitCookies: settings.clearExitCookies !== false,
+        clearExitCache: settings.clearExitCache !== false,
+        secureDns: settings.secureDns || 'automatic', customSearch: settings.customSearch || '', searchKeyword: settings.searchKeyword || '',
+        autoUpdates: settings.autoUpdates !== false, autoFilterUpdates: Boolean(settings.autoFilterUpdates),
+        offerPasswords: settings.offerPasswords !== false,
+        toolbarBookmarks: Boolean(settings.toolbarBookmarks),
+      } : undefined,
+      extensions: panel === 'extensions' && !privateMode ? browsing.extensions.getAllExtensions().map(({ id, name, version }) => ({ id, name, version })) : [],
+      active: tab && {
+        url: tab.url,
+        document: tab.url === tab.documentURL ? tab.documentTitle : '',
+        addressRevision: tab.addressRevision,
+        error: tab.error,
+        committed: tab.committed,
+        loading: tab.loading,
+        blocked: tab.blocked,
+        protected: !settings.siteExceptions.has(siteKey(tab.url)),
+        canGoBack: page?.navigationHistory.canGoBack(),
+        canGoForward: page?.navigationHistory.canGoForward(),
+      },
+    });
+    if (settings.toolbarBookmarks) layout();
+    if (!privateMode) services.changed();
+  }
+
+  function layout() {
+    dialogs?.layout();
+    if (!window || !attached) return;
+    const [width, height] = window.getContentSize();
+    const y = activeTab()?.fullscreen || browserFullscreen ? 0 : CHROME_HEIGHT + (find ? 42 : 0) +
+      (!privateMode && settings.toolbarBookmarks && library.favorites.length ? 34 : 0);
+    attached.setBounds({ x: 0, y, width, height: Math.max(0, height - y) });
+  }
+
+  function showActivePage() {
+    if (!window || window.isDestroyed()) return;
+    const tab = activeTab();
+    const view = panel || tab?.error ? undefined : tab?.view;
+    if (attached === view) return;
+    if (attached) window.contentView.removeChildView(attached);
+    attached = view;
+    if (view) {
+      window.contentView.addChildView(view);
+      layout();
+      dialogs.raise();
+    }
+  }
+
+  function focusAddress() {
+    window.webContents.focus();
+    window.webContents.send('paper:focus-address');
+  }
+
+  function selectTab(id, focus = true) {
+    if (!tabs.has(id)) return;
+    const previous = activeTab();
+    if (previous?.id !== id) closeFind();
+    if (previous?.id !== id && previous?.fullscreen) {
+      const page = contents(previous);
+      if (page && !page.isDestroyed()) {
+        page.executeJavaScript('if (document.fullscreenElement) document.exitFullscreen()').catch(() => {});
+      }
+    }
+    activeId = id;
+    panel = '';
+    suggestions.clear();
+    showActivePage();
+    publish();
+    if (!focus) return;
+    const tab = activeTab();
+    if (tab.view && !tab.error) contents(tab).focus();
+    else focusAddress();
+  }
+
+  function addTab(url, activate = true) {
+    const tab = { id: nextId++, title: 'New tab', url: '', error: '', loading: false, blocked: 0,
+      committed: false, navigation: 0, addressRevision: 0 };
+    tabs.set(tab.id, tab);
+    if (activate) selectTab(tab.id, !url);
+    if (url) load(tab, url, activate);
+    publish();
+    return tab;
+  }
+
+  function closeTab(id, replace = true) {
+    const tab = tabs.get(id);
+    if (!tab) return;
+    if (replace && tabs.size === 1) {
+      window.close();
+      return;
+    }
+    const order = [...tabs.keys()];
+    const index = order.indexOf(id);
+    tabs.delete(id);
+    if (tab.documentURL) services.documents.remove(tab.documentURL);
+    if (replace && webURL(tab.url)) {
+      closedTabs.unshift(tab.url);
+      closedTabs.length = Math.min(closedTabs.length, 30);
+    }
+
+    if (id === activeId && replace) {
+      const next = order[index + 1] || order[index - 1];
+      selectTab(next);
+    }
+    if (tab.view) {
+      const page = contents(tab);
+      guests.delete(page.id);
+      page.close({ waitForBeforeUnload: false });
+    }
+    publish();
+  }
+
+  function errorMessage(code) {
+    if (code.startsWith('ERR_CERT_') || code === 'ERR_SSL_PROTOCOL_ERROR') {
+      return 'Paper couldn’t verify a secure connection to this site.';
+    }
+    if (code === 'ERR_NAME_NOT_RESOLVED') return 'Paper couldn’t find this address.';
+    if (code === 'ERR_INTERNET_DISCONNECTED') return 'Check your internet connection and try again.';
+    return 'Paper couldn’t load this page. Check the address or try again.';
+  }
+
+  function markFailed(tab, url, message) {
+    if (!tabs.has(tab.id) || (tab.url && tab.url !== url)) return;
+    tab.error = services.protection.dangerous(url) ? 'Paper blocked a site on the harmful-site list.' : message;
+    tab.loading = false;
+    tab.committed = false;
+    if (tab.id === activeId) showActivePage();
+    publish();
+  }
+
+  function setNavigation(tab, url, reset = true) {
+    const target = webURL(url) || (tab.documentURL === url && URL.parse(url));
+    if (!target) return;
+    tab.url = target.href;
+    tab.error = '';
+    tab.committed = !reset;
+    if (reset) {
+      if (tab.id === activeId) suggestions.clear();
+      tab.navigation++;
+      tab.blocked = 0;
+      tab.title = tab.documentURL === url ? tab.documentTitle : target.hostname;
+      tab.faviconSource = undefined;
+      tab.favicon = favicons.get(target.origin) ||
+        library.favorites.find((entry) => entry.icon && new URL(entry.url).origin === target.origin)?.icon;
+    }
+    if (tab.id === activeId) showActivePage();
+    publish();
+  }
+
+  async function refreshTabFavicon(tab, declared = []) {
+    if (!tab.committed || tab.error || tab.faviconSource === 'page' || (tab.faviconSource && !declared.length)) return;
+    tab.faviconSource = declared.length ? 'page' : 'fallback';
+    const source = tab.faviconSource;
+    const navigation = tab.navigation;
+    const url = tab.url;
+    const icon = await favicons.load(url, declared);
+    if (!icon || !tabs.has(tab.id) || tab.navigation !== navigation || tab.faviconSource !== source || tab.error) return;
+    tab.favicon = icon;
+    try {
+      library.setFavoriteIcon(new URL(url).origin, icon);
+    } catch {
+      // A local favorites write failure does not affect the page icon.
+    }
+    publish();
+  }
+
+  function createView(tab, existingView) {
+    const view = existingView || new WebContentsView({
+      webPreferences: { ...tabSettings, session: browsing, plugins: true, devTools: !privateMode, ...(!privateMode && { preload: path.join(__dirname, 'password-forms.cjs') }) },
+    });
+    const page = view.webContents;
+    const listeners = [];
+    function on(event, listener) {
+      listeners.push([event, listener]);
+      page.on(event, listener);
+    }
+    guests.set(page.id, tab);
+    tab.blockedRequest = () => {
+      tab.blocked++;
+      if (tab.id !== activeId || blockUpdate) return;
+      blockUpdate = setTimeout(() => { blockUpdate = undefined; publish(); }, 80);
+    };
+    tab.isForeground = () => Boolean(window && !window.isDestroyed() && tab.id === activeId &&
+      tab.committed && !tab.error && !panel && !dialogs.isOpen);
+    tab.settings = settings;
+    tab.privateMode = privateMode;
+    tab.owner = () => window;
+    tab.showDialog = (options) => dialogs.show(options);
+    tab.fail = (url, message) => markFailed(tab, url, message);
+    page.setWindowOpenHandler(({ url, disposition }) => {
+      if (webURL(url) && ['foreground-tab', 'background-tab'].includes(disposition)) {
+        addTab(url, disposition !== 'background-tab' && tab.id === activeId && !dialogs.isOpen);
+      }
+      return { action: 'deny' };
+    });
+    on('will-frame-navigate', (event) => {
+      if (event.isMainFrame && !canNavigate(tab, event.url)) event.preventDefault();
+    });
+    on('will-redirect', (event) => {
+      if (event.isMainFrame && !canNavigate(tab, event.url)) event.preventDefault();
+    });
+    on('did-start-navigation', (event) => {
+      if (event.isMainFrame && !event.isSameDocument) setNavigation(tab, event.url);
+    });
+    on('did-redirect-navigation', (event) => {
+      if (event.isMainFrame) setNavigation(tab, event.url);
+    });
+    on('did-navigate', (_event, url, status) => {
+      setNavigation(tab, url, false);
+      setZoom(tab);
+    if (status >= 200 && status < 400 && !privateMode) {
+        try {
+          library.visit(url, tab.title);
+        } catch {
+          // Search and navigation continue when the local history is unavailable.
+        }
+      }
+    });
+    on('did-navigate-in-page', (_event, url, isMainFrame) => {
+      if (isMainFrame) {
+        setNavigation(tab, url, false);
+        if (!privateMode && webURL(url)) {
+          try { library.visit(url, tab.title); } catch { /* A profile error must leave the page usable. */ }
+        }
+      }
+    });
+    on('dom-ready', () => {
+      const url = page.getURL();
+      if (url !== tab.url || settings.siteExceptions.has(siteKey(url))) return;
+      const { styles } = getPageFilters(services.engine(), url);
+      const hidden = settings.hiddenElements?.[webURL(url)?.hostname] || [];
+      const custom = hidden.length ? hidden.join(',') + '{display:none!important}' : '';
+      if (styles || custom) page.insertCSS(styles + '\n' + custom, { cssOrigin: 'user' }).catch(() => {});
+    });
+    on('did-start-loading', () => {
+      tab.loading = true;
+      publish();
+    });
+    on('did-stop-loading', () => {
+      tab.loading = false;
+      if (!tab.favicon) refreshTabFavicon(tab);
+      if (!privateMode && tab.committed && webURL(tab.url)) {
+        try { library.visit(tab.url, tab.title); } catch { /* Continue browsing if history cannot be written. */ }
+      }
+      publish();
+    });
+    on('did-fail-load', (_event, code, description, url, isMainFrame) => {
+      if (isMainFrame && code !== -3) markFailed(tab, url, errorMessage(description));
+    });
+    on('render-process-gone', () => markFailed(tab, tab.url, 'This tab stopped responding.'));
+    on('page-title-updated', (_event, title) => {
+      if (title?.trim()) tab.title = title.trim().slice(0, 256);
+      publish();
+    });
+    on('page-favicon-updated', (_event, icons) => refreshTabFavicon(tab, icons));
+    on('audio-state-changed', ({ audible }) => { tab.audible = audible; publish(); });
+    on('found-in-page', (_event, result) => {
+      if (find?.request === result.requestId && tab.id === activeId) window.webContents.send('paper:find-result', result);
+    });
+    on('enter-html-full-screen', () => {
+      suggestions.clear();
+      tab.fullscreen = true;
+      layout();
+    });
+    on('leave-html-full-screen', () => {
+      tab.fullscreen = false;
+      layout();
+    });
+    on('context-menu', (_event, params) => pageMenu(tab, params));
+    const removeShortcuts = installShortcuts(page);
+    tab.detach = () => {
+      for (const [event, listener] of listeners) page.off(event, listener);
+      removeShortcuts();
+    };
+    if (!existingView) observePageCertificate(page, () => tab.url);
+    return view;
+  }
+
+  function load(tab, url, focus = true) {
+    if (!tab || !canNavigate(tab, url) || clearing) return;
+    if (focus && tab.id === activeId) tab.addressRevision++;
+    tab.view ??= createView(tab);
+    setNavigation(tab, url);
+    const page = contents(tab);
+    page.loadURL(url).catch((error) => {
+      if (error.code !== 'ERR_ABORTED') markFailed(tab, url, errorMessage(error.code || ''));
+    });
+    if (focus && tab.id === activeId) page.focus();
+  }
+
+  function pageMenu(tab, { linkURL, selectionText, isEditable, formControlType }) {
+    const link = webURL(linkURL)?.href;
+    const items = [];
+    if (link) {
+      items.push(
+        { label: 'Open link in new tab', click: () => addTab(link, false) },
+        { label: 'Copy link', click: () => clipboard.writeText(link) },
+        { type: 'separator' },
+      );
+    }
+    if (isEditable) items.push({ role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' });
+    else if (selectionText) items.push({ role: 'copy' });
+    else items.push(
+      { label: 'Back', enabled: contents(tab).navigationHistory.canGoBack(), click: () => perform('back') },
+      { label: 'Forward', enabled: contents(tab).navigationHistory.canGoForward(), click: () => perform('forward') },
+      { label: 'Reload', click: () => perform('reload') },
+    );
+    if (!privateMode) items.push({ type: 'separator' }, { label: 'Inspect', click: () => contents(tab)?.openDevTools({ mode: 'bottom' }) });
+    if (isEditable && !privateMode && passwordPage()) {
+      if (formControlType === 'input-password') items.push({ label: 'Generate password', click: () => perform('generate-password') });
+      items.push({ label: 'Fill saved address or payment details', click: () => perform('fill-profile') });
+    }
+    Menu.buildFromTemplate(items).popup({ window });
+  }
+
+  function closeFind() {
+    if (!find) return;
+    contents(activeTab())?.stopFindInPage('clearSelection');
+    find = undefined;
+    layout();
+  }
+
+  function searchPage(text, direction) {
+    const page = contents(activeTab());
+    if (!find || !page || typeof text !== 'string' || text.length > 4096) return;
+    if (!text) { page.stopFindInPage('clearSelection'); return; }
+    const continuing = Boolean(direction && find.text === text);
+    find.text = text;
+    find.request = page.findInPage(text, { forward: direction !== 'previous', findNext: !continuing });
+  }
+
+  function setZoom(tab, steps) {
+    const page = contents(tab);
+    const origin = webURL(tab?.url)?.origin;
+    if (!page || !origin) return;
+    const levels = settings.zoomLevels || {};
+    const scale = steps === undefined ? levels[origin] || 1 : steps === 0 ? 1 :
+      Math.min(3, Math.max(0.5, Math.round((page.getZoomFactor() + steps * 0.1) * 100) / 100));
+    page.setZoomFactor(scale);
+    if (steps === undefined) return;
+    settings.zoomLevels = levels;
+    if (scale === 1) delete levels[origin];
+    else levels[origin] = scale;
+    saveSettings(settingsPath, settings);
+    notice(`${Math.round(scale * 100)}% zoom`);
+  }
+
+  function muteTab(id) {
+    const tab = tabs.get(id);
+    if (!tab?.view) return;
+    tab.muted = !tab.muted;
+    contents(tab).setAudioMuted(tab.muted);
+    publish();
+  }
+
+  function reorderTabs({ id, before } = {}) {
+    if (id === before || !tabs.has(id) || !tabs.has(before)) return;
+    const tab = tabs.get(id);
+    const entries = [...tabs].filter(([key]) => key !== id);
+    entries.splice(entries.findIndex(([key]) => key === before), 0, [id, tab]);
+    tabs.clear();
+    for (const [key, entry] of entries) tabs.set(key, entry);
+    publish();
+  }
+
+  function tabMenu(id) {
+    const tab = tabs.get(id);
+    if (!tab) return;
+    const url = webURL(tab.url)?.href;
+    const otherWindows = services.allWindows().filter((entry) => entry !== api && !entry.privateMode);
+    Menu.buildFromTemplate([
+      { label: 'Duplicate tab', click: () => addTab(url) },
+      { label: tab.muted ? 'Unmute tab' : 'Mute tab', enabled: Boolean(tab.view), click: () => muteTab(id) },
+      { label: 'Move tab to window', enabled: !privateMode && Boolean(url), submenu: [
+        { label: 'New window', click: () => moveTab(id) },
+        ...otherWindows.map((entry) => ({ label: entry.activeTab()?.title || 'Paper', click: () => moveTab(id, entry) })),
+      ] },
+      { type: 'separator' },
+      { label: 'Close other tabs', enabled: tabs.size > 1, click: () => {
+        selectTab(id);
+        for (const key of tabs.keys()) if (key !== id) closeTab(key);
+      } },
+      { label: 'Close tab', click: () => closeTab(id) },
+    ]).popup({ window });
+  }
+
+  async function moveTab(id, destination) {
+    const tab = tabs.get(id);
+    if (privateMode || !tab || !webURL(tab.url) || tab.fullscreen) return;
+    const target = destination || await services.open({ acceptTab: true });
+    if (!target || target.window.isDestroyed() || !tabs.has(id)) return;
+    if (id === activeId) {
+      const next = [...tabs.keys()].find((key) => key !== id);
+      if (next) selectTab(next, false);
+      else {
+        closeFind();
+        if (attached) window.contentView.removeChildView(attached);
+        attached = undefined;
+      }
+    }
+    tab.detach?.();
+    tabs.delete(id);
+    target.accept(tab, !destination);
+    target.window.focus();
+    if (!tabs.size) window.close();
+    else publish();
+  }
+
+  function openDocument(bytes, title) {
+    const documentURL = services.documents.add(browsing, bytes);
+    const tab = addTab();
+    tab.documentURL = documentURL;
+    tab.documentTitle = title;
+    load(tab, tab.documentURL);
+  }
+
+  async function pickPDF() {
+    const result = await dialog.showOpenDialog(window, { properties: ['openFile'], filters: [{ name: 'PDF documents', extensions: ['pdf'] }] });
+    if (result.canceled || !result.filePaths[0] || closing) return;
+    const file = result.filePaths[0];
+    if ((await fs.stat(file)).size > PDF_LIMIT) throw new Error('Choose a PDF under 150 MB.');
+    openDocument(await fs.readFile(file), path.basename(file));
+  }
+
+  async function exportPDF(preview) {
+    const page = contents(activeTab());
+    if (!page) return;
+    const bytes = await page.printToPDF({ printBackground: true });
+    if (closing) return;
+    if (preview) return openDocument(bytes, 'Print preview');
+    const result = await dialog.showSaveDialog(window, { defaultPath: 'Paper page.pdf', filters: [{ name: 'PDF documents', extensions: ['pdf'] }] });
+    if (!result.canceled && result.filePath) await fs.writeFile(result.filePath, bytes);
+  }
+
+  async function pictureInPicture() {
+    const page = contents(activeTab());
+    if (!page) return;
+    const opened = await page.executeJavaScript(`(async () => {
+      if (document.pictureInPictureElement) { await document.exitPictureInPicture(); return true; }
+      const video = [...document.querySelectorAll('video')].filter((item) => item.readyState > 0)
+        .sort((a, b) => Number(a.paused) - Number(b.paused))[0];
+      if (!video) return false;
+      await video.requestPictureInPicture();
+      return true;
+    })()`, true).catch(() => false);
+    if (!opened) notice('This page has no video available for picture-in-picture.');
+  }
+
+  function toggleSite(tab) {
+    const key = siteKey(tab?.url);
+    if (!key) return;
+    const { siteExceptions } = settings;
+    if (siteExceptions.has(key)) siteExceptions.delete(key);
+    else siteExceptions.add(key);
+    try {
+      saveSettings(settingsPath, settings);
+    } catch {
+      if (siteExceptions.has(key)) siteExceptions.delete(key);
+      else siteExceptions.add(key);
+      notice('Paper couldn’t save this site’s protection preference.');
+      return;
+    }
+    load(tab, tab.url, false);
+  }
+
+  function blockerMenu(position) {
+    const tab = activeTab();
+    const site = siteKey(tab?.url);
+    const enabled = !settings.siteExceptions.has(site);
+    const items = [
+      { label: 'Paper protection', enabled: false },
+      { label: site ? `${tab.blocked} requests blocked on this page` : 'Ad and tracker blocking is on', enabled: false },
+      { type: 'separator' },
+      { label: 'Block ads and trackers on this site', type: 'checkbox', checked: enabled, enabled: Boolean(site),
+        click: () => toggleSite(tab) },
+      { label: 'Hide an element…', enabled: Boolean(site && tab?.committed && enabled), click: () => perform('hide-element') },
+      { label: 'Restore hidden elements', enabled: Boolean(settings.hiddenElements?.[webURL(tab?.url)?.hostname]?.length),
+        click: () => {
+          delete settings.hiddenElements[webURL(tab.url).hostname];
+          saveSettings(settingsPath, settings);
+          load(tab, tab.url, false);
+        } },
+    ];
+    showMenu(items, position);
+  }
+
+  function showMenu(items, position) {
+    suggestions.clear();
+    const [width] = window.getContentSize();
+    const x = Number.isFinite(position) ? Math.max(0, Math.min(width - 1, Math.round(position))) : 0;
+    Menu.buildFromTemplate(items).popup({ window, x, y: CHROME_HEIGHT - 2 });
+  }
+
+  async function paperMenu(position) {
+    const passwordMenu = await passwords.menu(passwordPage());
+    if (!window || window.isDestroyed()) return;
+    const tab = activeTab();
+    const favorite = !privateMode && tab?.committed && library.favorites.find((entry) => entry.url === tab.url);
+    showMenu([
+      { label: 'New window', accelerator: 'Ctrl+N', click: () => services.open({ privateMode }) },
+      { label: 'New private window', accelerator: 'Ctrl+Shift+N', click: () => services.open({ privateMode: true }) },
+      { label: 'Reopen closed tab', accelerator: 'Ctrl+Shift+T', enabled: closedTabs.length > 0, click: () => perform('reopen') },
+      { label: 'Home', click: () => perform('home') },
+      { label: 'Settings', accelerator: 'Ctrl+,', click: () => showPanel('settings') },
+      { label: 'Search history', enabled: !privateMode, accelerator: 'Ctrl+H', click: () => showPanel('history') },
+      { label: 'Downloads', enabled: !privateMode, accelerator: 'Ctrl+J', click: () => showPanel('downloads') },
+      { label: 'Bookmarks', enabled: !privateMode, click: () => showPanel('bookmarks') },
+      favorite
+        ? { label: 'Remove from favorites', click: () => {
+          const error = updateLibrary(() => library.removeFavorite(favorite.id));
+          if (error) notice(error);
+        } }
+        : { label: 'Add to favorites', accelerator: 'Ctrl+D', enabled: !privateMode && !panel && Boolean(tab?.committed),
+          click: () => favoritePage(tab) },
+      passwordMenu,
+      { label: 'Page', submenu: [
+        { label: 'Find in page', accelerator: 'Ctrl+F', click: () => perform('find') },
+        { label: 'Zoom in', click: () => perform('zoom', 1) },
+        { label: 'Zoom out', click: () => perform('zoom', -1) },
+        { label: 'Reset zoom', click: () => perform('zoom', 0) },
+        { label: 'Open PDF…', accelerator: 'Ctrl+O', click: () => perform('open-pdf') },
+        { label: 'Print…', accelerator: 'Ctrl+P', click: () => perform('print') },
+        { label: 'Print preview', click: () => perform('print-preview') },
+        { label: 'Save as PDF…', click: () => perform('save-pdf') },
+        { label: 'Picture-in-picture', click: () => perform('pip') },
+        { label: 'Fullscreen', accelerator: 'F11', click: () => perform('fullscreen') },
+      ] },
+      { label: 'Developer tools', enabled: !privateMode, accelerator: 'Ctrl+Shift+I', click: () => perform('devtools') },
+      { label: 'Extensions', enabled: !privateMode, click: () => showPanel('extensions') },
+      { type: 'separator' },
+      { label: 'Copy page address', enabled: Boolean(tab?.url), click: () => clipboard.writeText(tab.url) },
+      { label: 'About Paper', click: () => dialogs.show({
+        title: 'About Paper',
+        rows: [
+          ['Paper', app.getVersion()],
+          ['Chromium', process.versions.chrome],
+          ['Electron', process.versions.electron],
+        ],
+      }) },
+    ], position);
+  }
+
+  function showPanel(next) {
+    if (next === panel) return;
+    suggestions.clear();
+    closeFind();
+    panel = next;
+    showActivePage();
+    if (panel) window.webContents.focus();
+    publish();
+    if (!panel) {
+      if (attached) attached.webContents.focus();
+      else focusAddress();
+    }
+  }
+
+  function notice(message) {
+    if (window && !window.isDestroyed()) window.webContents.send('paper:notice', message);
+  }
+
+  function updateLibrary(operation) {
+    try {
+      const error = operation();
+      if (error) return error;
+      if (privateMode) publish(); else services.publishAll();
+      layout();
+      return '';
+    } catch {
+      return 'Paper couldn’t save your favorites or search history.';
+    }
+  }
+
+  function favoritePage(tab) {
+    if (privateMode) return;
+    if (panel || tab !== activeTab() || !tab?.committed) return;
+    const error = updateLibrary(() => library.saveFavorite({ url: tab.url, title: tab.title }, tab.favicon));
+    notice(error || 'Added to favorites.');
+  }
+
+  function visit(destination) {
+    if (clearing) return;
+    suggestions.clear();
+    panel = '';
+    if (destination.query && !privateMode) {
+      try {
+        library.search(destination.query);
+      } catch {
+        notice('Paper couldn’t save this search to history.');
+      }
+    }
+    load(activeTab(), destination.url);
+  }
+
+  function submitAddress(value) {
+    let destination;
+    if (typeof value === 'string' && value.length <= 16_384) {
+      const keyword = settings.searchKeyword;
+      const query = keyword && value.toLowerCase().startsWith(keyword + ' ') && value.slice(keyword.length).trim();
+      destination = query && settings.customSearch ? { url: searchTarget(query, 'custom', settings.customSearch), query } :
+        resolveAddress(value, settings.searchEngine, settings.customSearch);
+    }
+    if (destination) visit(destination);
+    else {
+      suggestions.clear();
+      window.webContents.send('paper:address-error');
+    }
+  }
+
+  function openLibraryItem({ kind, id }) {
+    if (kind === 'favorite') {
+      const item = library.favorites.find((entry) => entry.id === id);
+      if (item) visit({ url: item.url });
+    } else if (kind === 'search') {
+      const item = library.history.find((entry) => entry.id === id);
+      if (item) visit({ url: searchTarget(item.query, settings.searchEngine, settings.customSearch), query: item.query });
+    } else if (kind === 'site') {
+      const url = library.resolveSite(id);
+      if (url) visit({ url });
+    }
+  }
+
+  async function clearSearchHistory() {
+    try {
+      const { response } = await dialogs.show({
+        title: 'Clear search history',
+        message: 'Clear saved searches and visited-site suggestions?',
+        buttons: ['Cancel', 'Clear history'],
+        defaultId: 0,
+        cancelId: 0,
+      });
+      if (response === 1) {
+        const error = updateLibrary(() => library.clearHistory());
+        if (error) notice(error);
+      }
+    } catch {
+      notice('Paper couldn’t clear search history.');
+    }
+  }
+
+  function changeSearchEngine(engine) {
+    if (privateMode) return;
+    if ((!isSearchEngine(engine) && !(engine === 'custom' && settings.customSearch)) || engine === settings.searchEngine) return;
+    try {
+      saveSettings(settingsPath, { ...settings, searchEngine: engine });
+      settings.searchEngine = engine;
+    } catch {
+      notice('Paper couldn’t save your search preference.');
+    }
+    services.publishAll();
+  }
+
+  function changeOption({ name, value } = {}) {
+    if (privateMode || panel !== 'settings') return;
+    const valid = validateSetting(name, value);
+    if (valid === undefined) { notice('Enter a valid value for this setting.'); publish(); return; }
+    const next = { ...settings, [name]: valid };
+    if (name === 'customSearch' && !valid && next.searchEngine === 'custom') next.searchEngine = 'google';
+    try {
+      saveSettings(settingsPath, next);
+      Object.assign(settings, next);
+      services.configureOptions?.();
+      services.publishAll();
+      layout();
+    } catch { notice('Paper couldn’t save this setting.'); }
+  }
+
+  async function transfer(action) {
+    if (privateMode || !['settings', 'bookmarks'].includes(panel)) return;
+    if (action === 'import-bookmarks') {
+      const data = await chooseText(window, ['html', 'htm']);
+      if (data) { library.importFavorites(readBookmarks(data.text)); services.publishAll(); layout(); }
+    } else if (action === 'export-bookmarks') {
+      await saveText(window, 'Paper bookmarks.html', writeBookmarks(library.favorites));
+    } else if (action === 'import-passwords') {
+      const data = await chooseText(window, ['csv', 'json']);
+      if (data) notice(`Imported ${await services.vault.import(readLogins(data.text, data.file))} saved logins.`);
+    } else if (action === 'export-passwords') {
+      const { response } = await dialogs.show({ title: 'Export passwords', message: 'Export a readable copy of your passwords?',
+        detail: 'Anyone with access to the export can read the passwords. Keep it in a secure location.',
+        buttons: ['Cancel', 'Export'], cancelId: 0 });
+      if (response === 1 && !closing) {
+        await saveText(window, 'Paper passwords.json', JSON.stringify({ version: 1, logins: await services.vault.export() }, null, 2));
+      }
+    }
+  }
+
+  async function manageExtension(action, id) {
+    if (privateMode || panel !== 'extensions') return;
+    if (action === 'add-extension') {
+      const selected = await dialog.showOpenDialog(window, { properties: ['openDirectory'] });
+      if (selected.canceled || !selected.filePaths[0] || closing) return;
+      const directory = selected.filePaths[0];
+      const { response } = await dialogs.show({ title: 'Load extension', message: path.basename(directory),
+        detail: 'Extensions can read or change sites according to their permissions. Load only code you trust.',
+        buttons: ['Cancel', 'Load extension'], cancelId: 0 });
+      if (response !== 1 || closing) return;
+      const extension = await browsing.extensions.loadExtension(directory, { allowFileAccess: false });
+      settings.extensions = [...new Set([...(settings.extensions || []), extension.path])].slice(-50);
+    } else {
+      const extension = typeof id === 'string' && browsing.extensions.getExtension(id);
+      if (!extension) return;
+      browsing.extensions.removeExtension(id);
+      settings.extensions = (settings.extensions || []).filter((directory) => directory !== extension.path);
+    }
+    saveSettings(settingsPath, settings);
+    services.publishAll();
+  }
+
+  async function hideElement(tab) {
+    const page = contents(tab);
+    const url = webURL(tab?.url);
+    if (!url || !page || panel) return;
+    const navigation = tab.navigation;
+    notice('Click an element to hide it. Press Esc to cancel.');
+    page.focus();
+    const rule = await page.executeJavaScript(`new Promise((resolve) => {
+      const controller = new AbortController();
+      const options = { capture: true, signal: controller.signal };
+      const finish = (rule = '') => { clearTimeout(timer); controller.abort(); resolve(rule); };
+      const timer = setTimeout(finish, 20000);
+      document.addEventListener('keydown', (event) => { if (event.key === 'Escape') finish(); }, options);
+      document.addEventListener('click', (event) => {
+        if (!event.isTrusted) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        const { id, classList } = event.target;
+        const safe = /^[a-z_-][\\w-]{0,80}$/i;
+        const className = [...(classList || [])].find((name) => safe.test(name));
+        finish(safe.test(id || '') ? '#' + id : className ? '.' + className : '');
+      }, options);
+    })`).catch(() => '');
+    if (!safeSelector.test(rule) || tab !== activeTab() || tab.navigation !== navigation) return;
+    const { response } = await dialogs.show({ title: 'Hide element', message: `Hide matching elements on ${url.hostname}?`,
+      detail: rule, buttons: ['Cancel', 'Hide'], cancelId: 0 });
+    if (response !== 1 || tab !== activeTab() || tab.navigation !== navigation) return;
+    const hidden = settings.hiddenElements ||= {};
+    hidden[url.hostname] = [...new Set([...(hidden[url.hostname] || []), rule])].slice(-100);
+    saveSettings(settingsPath, settings);
+    await page.insertCSS(rule + '{display:none!important}', { cssOrigin: 'user' });
+  }
+
+  async function protectionAction(action) {
+    if (privateMode || panel !== 'settings') return;
+    if (action === 'filter-import') {
+      const data = await chooseText(window, ['txt']);
+      if (!data) return;
+      await services.protection.import(data.text);
+      notice('Imported ad filters. Reload existing tabs to apply cosmetic rules.');
+    } else {
+      await services.protection.refresh();
+      notice('Ad, tracker, and phishing lists are up to date.');
+    }
+  }
+
+  async function checkUpdate(version) {
+    if (privateMode || !app.isPackaged) return;
+    try {
+      const available = version ? { version } : await services.updates.check();
+      if (!available) { notice('Paper is up to date.'); return; }
+      const { response } = await dialogs.show({ title: 'Paper update', message: `Paper ${available.version} is available.`,
+        detail: 'Paper will download and verify the installer, then restart.', buttons: ['Later', 'Update Paper'], cancelId: 0 });
+      if (response === 1) await services.updates.install(available.version);
+    } catch (error) {
+      notice(error.status === 404 ? 'There is no published public Paper update feed yet.' : error.message);
+    }
+  }
+
+  async function clearSite(tab) {
+    const url = webURL(tab?.url);
+    if (!url) return;
+    const { response } = await dialogs.show({ title: 'Clear site data', message: url.origin,
+      detail: 'Clear this site’s cookies and local data and reset its permissions?', buttons: ['Cancel', 'Clear site data'], cancelId: 0 });
+    if (response !== 1) return;
+    await browsing.clearData({ origins: [url.origin] });
+    if (settings.permissions) delete settings.permissions[url.origin];
+    saveSettings(settingsPath, settings);
+    if (tab.url === url.href) load(tab, tab.url, false);
+  }
+
+  async function passwordIntent(event, intent, url, value) {
+    const context = passwordPage();
+    const tab = activeTab();
+    if (!context || event.sender !== contents(tab) || event.senderFrame !== context.frame || url !== context.url) return;
+    if (intent === 'save' && settings.offerPasswords !== false) return passwords.offer(context, value);
+    if (intent === 'dismiss') {
+      const previous = passwordSuggestion;
+      setTimeout(() => { if (previous === passwordSuggestion) suggestions.clear('password'); }, 180);
+      return;
+    }
+    if (intent !== 'suggest' || dialogs.isOpen || !window.isFocused() || !value ||
+        !['x', 'top', 'bottom', 'width'].every((key) => Number.isFinite(value[key]))) return;
+    const items = await passwords.suggestions(context);
+    if (!items.length || dialogs.isOpen || passwordPage()?.frame !== context.frame) return;
+    const bounds = tab.view.getBounds();
+    if (value.top < 0 || value.bottom > bounds.height || value.x < 0 || value.x >= bounds.width) return;
+    passwordSuggestion = context;
+    suggestions.update({ field: 'password', term: '', anchor: { x: value.x, top: value.top + bounds.y,
+      bottom: value.bottom + bounds.y, width: Math.max(200, value.width) } }, items);
+  }
+
+  async function fillProfile() {
+    const context = passwordPage();
+    if (!context) return;
+    const profile = await services.autofill.read();
+    if (!Object.keys(profile).length) { notice('Set up an autofill profile in Settings first.'); return; }
+    const { response } = await dialogs.show({ title: 'Fill saved details', message: context.origin,
+      detail: 'Fill matching fields in the focused form with your saved contact and payment details?',
+      buttons: ['Cancel', 'Fill this form'], cancelId: 0 });
+    if (response === 1 && await passwords.fillProfile(context, profile) !== true) notice('Focus a supported field on this page to fill it.');
+  }
+
+  async function changeProfile(clear, value) {
+    if (privateMode || panel !== 'autofill') return;
+    if (clear) await services.autofill.clear();
+    else await services.autofill.save(value);
+    notice(clear ? 'Removed saved autofill details.' : 'Saved autofill details on this PC.');
+  }
+
+  async function showConnectionInfo(tab) {
+    const url = webURL(tab?.url);
+    if (!url || connectionDialogOpen) return;
+    connectionDialogOpen = true;
+    try {
+      let detail;
+      let rows;
+      if (url.protocol === 'http:') {
+        detail = 'This page uses HTTP. The connection is unencrypted, so there is no certificate.';
+      } else if (!tab.committed) {
+        detail = tab.error || 'Certificate information is available once the page connects.';
+      } else {
+        const navigation = tab.navigation;
+        const certificate = await readPageCertificate(contents(tab), url.origin);
+        if (panel || tab !== activeTab() || navigation !== tab.navigation || tab.error) return;
+        if (certificate) rows = certificateRows(certificate);
+        else detail = 'Chromium did not provide certificate details for this page.';
+      }
+      const { response } = await dialogs.show({ title: 'Connection information', message: url.host, detail, rows,
+        buttons: ['Done', 'Clear site data'], cancelId: 0 });
+      if (response === 1) await clearSite(tab);
+    } catch {
+      notice('Paper couldn’t show the connection details.');
+    } finally {
+      connectionDialogOpen = false;
+    }
+  }
+
+  async function clearBrowsingData() {
+    const result = await dialogs.show({
+      title: 'Clear browsing data',
+      message: 'Clear Paper’s browsing data?',
+      detail: 'Open tabs will close. Browsing and search history, site data, cached files, and download history will be cleared.',
+      buttons: ['Cancel', 'Clear data'],
+      defaultId: 0,
+      cancelId: 0,
+    });
+    if (result.response !== 1 || clearing || !window) return;
+    clearing = true;
+    try {
+      addTab();
+      for (const id of [...tabs.keys()]) if (id !== activeId) closeTab(id);
+      await browsing.clearData();
+      library.clearHistory();
+      if (privateMode) publish();
+      else { services.downloads.clear(); services.publishAll(); }
+    } catch {
+      notice('Paper couldn’t clear all browsing data.');
+    } finally {
+      clearing = false;
+    }
+  }
+
+  function perform(action, value) {
+    if (!window || window.isDestroyed()) return;
+    if (dialogs.isOpen) {
+      dialogs.focus();
+      return;
+    }
+    const tab = activeTab();
+    const page = contents(tab);
+    switch (action) {
+      case 'new': addTab(); break;
+      case 'new-window': services.open({ privateMode }); break;
+      case 'private-window': services.open({ privateMode: true }); break;
+      case 'reopen': if (closedTabs.length) addTab(closedTabs.shift()); break;
+      case 'home': addTab(!privateMode && settings.homePage || undefined); break;
+      case 'reorder': reorderTabs(value); break;
+      case 'tab-menu': tabMenu(value); break;
+      case 'mute-tab': muteTab(value); break;
+      case 'find':
+        if (!panel && tab?.committed) {
+          find ||= {};
+          layout();
+          publish();
+          window.webContents.focus();
+          window.webContents.send('paper:focus-find');
+        }
+        break;
+      case 'find-text': searchPage(value?.text, value?.direction); break;
+      case 'find-close': closeFind(); publish(); break;
+      case 'zoom': if ([-1, 0, 1].includes(value)) setZoom(tab, value); break;
+      case 'zoom-in': setZoom(tab, 1); break;
+      case 'zoom-out': setZoom(tab, -1); break;
+      case 'zoom-reset': setZoom(tab, 0); break;
+      case 'open-pdf': void pickPDF().catch((error) => notice(error.message)); break;
+      case 'print': if (page && !panel) page.print({}, (ok) => { if (!ok) notice('Printing was cancelled or unavailable.'); }); break;
+      case 'print-preview': if (!panel) void exportPDF(true).catch(() => notice('Paper couldn’t preview this page.')); break;
+      case 'save-pdf': if (!panel) void exportPDF(false).catch(() => notice('Paper couldn’t save the PDF.')); break;
+      case 'pip': if (!panel) void pictureInPicture(); break;
+      case 'fullscreen':
+        if (tab?.fullscreen) page.executeJavaScript('document.exitFullscreen()').catch(() => {});
+        else { browserFullscreen = !window.isFullScreen(); window.setFullScreen(browserFullscreen); layout(); }
+        break;
+      case 'devtools': if (!privateMode && !panel) page?.toggleDevTools(); break;
+      case 'downloads': if (!privateMode) showPanel('downloads'); break;
+      case 'download-action': if (!privateMode && panel === 'downloads') services.downloads.act(value?.id, value?.command); break;
+      case 'books': if (!privateMode) showPanel('bookmarks'); break;
+      case 'extensions': if (!privateMode) showPanel('extensions'); break;
+      case 'close-panel': if (panel === value) showPanel(''); break;
+      case 'setting': changeOption(value); break;
+      case 'filter-import': case 'filter-update': void protectionAction(action).catch((error) => notice(error.message)); break;
+      case 'update-check': if (panel === 'settings') void checkUpdate(); break;
+      case 'update-ready': void checkUpdate(value); break;
+      case 'hide-element': void hideElement(tab).catch(() => {}); break;
+      case 'clear-site': void clearSite(tab).catch(() => notice('Paper couldn’t clear the site data.')); break;
+      case 'passkeys': void shell.openExternal('ms-settings:savedpasskeys').catch(() => notice('Open Windows Settings → Accounts → Passkeys.')); break;
+      case 'generate-password': if (passwordPage()) void passwords.generate(passwordPage()); break;
+      case 'fill-profile': void fillProfile().catch(() => notice('Paper couldn’t fill this form.')); break;
+      case 'autofill-settings': if (!privateMode) showPanel('autofill'); break;
+      case 'save-profile': case 'clear-profile':
+        void changeProfile(action === 'clear-profile', value).catch((error) => notice(error.message)); break;
+      case 'import-bookmarks': case 'export-bookmarks': case 'import-passwords': case 'export-passwords':
+        void transfer(action).catch((error) => notice(error.message)); break;
+      case 'add-extension': case 'remove-extension':
+        void manageExtension(action, value).catch((error) => notice(error.message)); break;
+      case 'default-browser': void shell.openExternal('ms-settings:defaultapps?registeredAppUser=Paper').catch(() => {}); break;
+      case 'history-page': {
+        const entry = !privateMode && panel === 'history' && library.pages.find(({ id }) => id === value);
+        if (entry) visit({ url: entry.url });
+        break;
+      }
+      case 'close': closeTab(Number.isInteger(value) ? value : activeId); break;
+      case 'select': selectTab(value); break;
+      case 'back':
+        if (panel) showPanel('');
+        else if (page?.navigationHistory.canGoBack()) {
+          tab.addressRevision++;
+          page.navigationHistory.goBack();
+        }
+        break;
+      case 'forward':
+        if (!panel && page?.navigationHistory.canGoForward()) {
+          tab.addressRevision++;
+          page.navigationHistory.goForward();
+        }
+        break;
+      case 'reload':
+        if (panel) break;
+        if (tab?.loading) page?.stop();
+        else if (tab?.error) load(tab, tab.url);
+        else if (page) {
+          tab.addressRevision++;
+          page.reload();
+        }
+        break;
+      case 'retry': load(tab, tab?.url); break;
+      case 'navigate': submitAddress(value); break;
+      case 'focus': focusAddress(); break;
+      case 'settings': showPanel('settings'); break;
+      case 'history': if (!privateMode) showPanel('history'); break;
+      case 'close-settings': if (panel === 'settings') showPanel(''); break;
+      case 'close-history': if (panel === 'history') showPanel(''); break;
+      case 'search-engine': if (panel === 'settings') changeSearchEngine(value); break;
+      case 'clear-data': if (panel === 'settings') clearBrowsingData(); break;
+      case 'clear-history': if (panel === 'history') clearSearchHistory(); break;
+      case 'favorite-page': favoritePage(tab); break;
+      case 'open-favorite': openLibraryItem({ kind: 'favorite', id: value }); break;
+      case 'repeat-search': if (panel === 'history') openLibraryItem({ kind: 'search', id: value }); break;
+      case 'remove-search':
+        if (panel === 'history') {
+          const error = updateLibrary(() => library.removeSearch(value));
+          if (error) notice(error);
+        }
+        break;
+      case 'suggest':
+        if (typeof value?.term === 'string' && value.term.length <= 16_384 &&
+            ['address', 'search'].includes(value.field) &&
+            (value.field === 'address' || (!panel && !tab?.url))) {
+          suggestions.update(value, library.suggest(value.term));
+        }
+        break;
+      case 'suggest-step': if (value) suggestions.step(value); break;
+      case 'suggest-accept':
+        if (value && !suggestions.accept(value)) submitAddress(value.fallback);
+        break;
+      case 'suggest-close': suggestions.clear(value); break;
+      case 'show-passwords': if (!privateMode) passwords.showSaved(); break;
+      case 'remove-password': if (!privateMode) passwords.remove(value); break;
+      case 'connection': if (!panel) showConnectionInfo(tab); break;
+      case 'protection': blockerMenu(value); break;
+      case 'menu': paperMenu(value); break;
+    }
+  }
+
+  function installShortcuts(page) {
+    const handler = (event, input) => {
+      if (input.type !== 'keyDown') return;
+      if (dialogs.isOpen) {
+        event.preventDefault();
+        dialogs.focus();
+        return;
+      }
+      const key = input.key.toLowerCase();
+      let action;
+      if (input.control && !input.alt && !input.shift) {
+      action = { n: 'new-window', l: 'focus', t: 'new', w: 'close', r: 'reload', d: 'favorite-page', h: 'history',
+        ',': 'settings', f: 'find', j: 'downloads', p: 'print', o: 'open-pdf', '+': 'zoom-in', '=': 'zoom-in', '-': 'zoom-out', '0': 'zoom-reset' }[key];
+      }
+    else if (input.control && input.shift && !input.alt) action = { n: 'private-window', t: 'reopen', i: 'devtools', '+': 'zoom-in' }[key];
+      else if (input.alt && !input.control) action = { arrowleft: 'back', arrowright: 'forward' }[key];
+      else if (key === 'f5') action = 'reload';
+    else if (key === 'f11') action = 'fullscreen';
+    else if (key === 'escape' && find) action = 'find-close';
+
+      if (action) {
+        event.preventDefault();
+        perform(action);
+      } else if (input.control && !input.alt && key === 'tab') {
+        event.preventDefault();
+        const ids = [...tabs.keys()];
+        const index = ids.indexOf(activeId) + (input.shift ? -1 : 1);
+        selectTab(ids[(index + ids.length) % ids.length]);
+      }
+    };
+    page.on('before-input-event', handler);
+    return () => page.off('before-input-event', handler);
+  }
+
+  function trusted(event) {
+    return window && !window.isDestroyed() && event.sender === window.webContents &&
+      event.senderFrame === window.webContents.mainFrame && event.senderFrame.url === uiURL;
+  }
+
+  passwords = new Passwords(services.vault, {
+    getWindow: () => window, currentPage: passwordPage,
+    settingsVisible: () => !privateMode && panel === 'settings' && Boolean(window && !window.isDestroyed()),
+    showDialog: (options) => dialogs.show(options),
+  });
+  favicons = new Favicons(browsing, { ...tabSettings, session: iconSession });
+  const overlay = () => ({
+    color: '#00000000',
+    symbolColor: nativeTheme.shouldUseDarkColors ? '#dce1fa' : '#2c355c',
+    height: TAB_ROW_HEIGHT,
+  });
+  window = new BrowserWindow({
+    width: 1260,
+    height: 800,
+    minWidth: 640,
+    minHeight: 460,
+    show: false,
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#15182c' : '#e8eeff',
+    icon: path.join(__dirname, '..', 'assets', 'icon.ico'),
+    title: privateMode ? 'Paper · Private browsing' : 'Paper',
+    titleBarStyle: 'hidden',
+    titleBarOverlay: overlay(),
+    autoHideMenuBar: true,
+    webPreferences: { ...tabSettings, session: chromeSession, preload: path.join(__dirname, 'preload.cjs') },
+  });
+  window.setMenu(null);
+  suggestions = new Suggestions(window, { ...tabSettings, session: chromeSession }, (item) => {
+    if (item.kind === 'password' && passwordSuggestion) passwords.fillSuggestion(passwordSuggestion, item.id);
+    else openLibraryItem(item);
+  });
+  dialogs = new Dialogs(window, { ...tabSettings, session: chromeSession }, TAB_ROW_HEIGHT, () => suggestions.clear());
+  const updateTheme = () => {
+    if (window && !window.isDestroyed()) window.setTitleBarOverlay(overlay());
+  };
+  nativeTheme.on('updated', updateTheme);
+  window.webContents.on('will-frame-navigate', (event) => event.preventDefault());
+  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  window.on('resize', layout);
+  window.on('enter-full-screen', layout);
+  window.on('leave-full-screen', () => { browserFullscreen = false; layout(); });
+  window.on('blur', () => suggestions.clear());
+  window.on('close', () => {
+    closing = true;
+    dialogs.dispose();
+    suggestions.dispose();
+    nativeTheme.off('updated', updateTheme);
+    passwords.dispose();
+    favicons.dispose();
+    services.beforeClose(api);
+    if (blockUpdate) clearTimeout(blockUpdate);
+    if (attached) window.contentView.removeChildView(attached);
+    attached = undefined;
+    for (const id of tabs.keys()) closeTab(id, false);
+    activeId = undefined;
+    if (privateMode) void browsing.clearData().catch(() => {});
+  });
+  window.on('closed', () => { services.closed(api); window = undefined; });
+
+  function canNavigate(tab, url) {
+    return Boolean(webURL(url) || (tab?.documentURL && tab.documentURL === url));
+  }
+
+  const api = {
+    window, privateMode, activeTab, toggleSite, settings, publish,
+    snapshot: () => ({ tabs: [...tabs.values()].map(({ url }) => webURL(url)?.href || ''),
+      activeIndex: [...tabs.keys()].indexOf(activeId) }),
+    accept(tab, replaceBlank) {
+      if (replaceBlank && tabs.size === 1 && !activeTab()?.url) tabs.delete(activeId);
+      tab.id = nextId++;
+      if (tab.view) createView(tab, tab.view);
+      tabs.set(tab.id, tab);
+      selectTab(tab.id);
+    },
+    moveTab,
+    open: (url) => { if (activeTab()?.url || panel) addTab(url); else load(activeTab(), url); },
+    trusted,
+    perform, passwordIntent,
+    editFavorite(change) {
+      if (privateMode || dialogs.isOpen || (panel !== 'bookmarks' && (panel || activeTab()?.url))) return 'Open Bookmarks or a normal new tab to edit favorites.';
+      if (change?.remove === true) return updateLibrary(() => library.removeFavorite(change.id));
+      return updateLibrary(() => library.saveFavorite(change));
+    },
+    pickSuggestion(event, token, index) {
+      if (suggestions.isSender(event)) suggestions.pick(token, index);
+    },
+    respondToDialog: (event, token, response) => dialogs.receive(event, token, response),
+  };
+  services.register(api);
+  installShortcuts(window.webContents);
+  for (const url of initialTabs.length ? initialTabs : ['']) addTab(webURL(url)?.href, false);
+  activeId = [...tabs.keys()][Math.max(0, Math.min(activeIndex, tabs.size - 1))];
+  showActivePage();
+  if (!hidden) window.once('ready-to-show', () => window.show());
+  await window.loadFile(uiPath);
+  publish();
+  return api;
+}
+
+module.exports = { createBrowserWindow, uiRoot, tabSettings };

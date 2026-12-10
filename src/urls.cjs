@@ -18,14 +18,21 @@ function webURL(input) {
   return url;
 }
 
-function searchTarget(query, searchEngine = DEFAULT_SEARCH_ENGINE) {
+function customSearchURL(value) {
+  if (typeof value !== 'string' || value.length > 1000 || value.split('{query}').length !== 2) return '';
+  const url = webURL(value.replace('{query}', 'paper-query'));
+  return url?.protocol === 'https:' && !url.hostname.includes('paper-query') && !url.hash.includes('paper-query') ? value : '';
+}
+
+function searchTarget(query, searchEngine = DEFAULT_SEARCH_ENGINE, customSearch) {
+  if (searchEngine === 'custom' && customSearchURL(customSearch)) return customSearch.replace('{query}', encodeURIComponent(query));
   const engine = isSearchEngine(searchEngine) ? searchEngine : DEFAULT_SEARCH_ENGINE;
   const search = new URL(SEARCH_ENGINES[engine].url);
   search.searchParams.set('q', query);
   return search.href;
 }
 
-function resolveAddress(input, searchEngine = DEFAULT_SEARCH_ENGINE) {
+function resolveAddress(input, searchEngine = DEFAULT_SEARCH_ENGINE, customSearch) {
   const value = input.trim();
   if (!value) return null;
   const website = (url) => url ? { url: url.href, query: null } : null;
@@ -38,11 +45,11 @@ function resolveAddress(input, searchEngine = DEFAULT_SEARCH_ENGINE) {
     return website(webURL(`https://${value}`));
   }
   if (/^[a-z][a-z\d+.-]*:/i.test(value) && !value.includes(' ')) return null;
-  return { url: searchTarget(value, searchEngine), query: value };
+  return { url: searchTarget(value, searchEngine, customSearch), query: value };
 }
 
 function addressTarget(input, searchEngine) {
   return resolveAddress(input, searchEngine)?.url || null;
 }
 
-module.exports = { addressTarget, resolveAddress, searchTarget, webURL, DEFAULT_SEARCH_ENGINE, SEARCH_ENGINES, isSearchEngine };
+module.exports = { addressTarget, resolveAddress, searchTarget, customSearchURL, webURL, DEFAULT_SEARCH_ENGINE, SEARCH_ENGINES, isSearchEngine };

@@ -15,7 +15,7 @@ async function until(check, label) {
   throw new Error('Timed out checking ' + label);
 }
 
-async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite }) {
+async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, services }) {
   const received = [];
   const ui = window.webContents;
   let port;
@@ -44,9 +44,9 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite }) {
         '</title><link rel="icon" type="image/svg+xml" href="/site-icon.svg"><body><a id="next" href="/redirect">Next</a>' +
         '<a id="tab" target="_blank" href="/next">New tab</a>' +
         '<a id="download" href="/download">Download</a><div id="ad-slot" data-ad-manager-id="fixture">Ad</div>' +
-        '<video id="video" width="320" height="180" style="display:block;background:black"></video>' +
+        '<div id="player" style="width:320px;height:180px"><video id="video" width="320" height="180" style="display:block;background:black"></video></div>' +
         '<script>const video = document.querySelector("#video");' +
-        'video.addEventListener("dblclick", () => { window.fullscreenAttempt = video.requestFullscreen()' +
+        'video.addEventListener("dblclick", () => { window.fullscreenAttempt = video.parentElement.requestFullscreen()' +
         '.then(() => "entered", (error) => error.message); });</script>' +
         (nested ? '' : '<script src="http://360tag.net:' + port + '/analytics.js"></script>' +
           '<script src="http://ad.doubleclick.net:' + port + '/tag.js"></script>'));
@@ -177,16 +177,8 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite }) {
     page().focus();
     assert.equal(await page().executeJavaScript(`document.querySelector('#video').dispatchEvent(new MouseEvent('dblclick'));
       typeof window.fullscreenAttempt;`, true), 'object', 'the fixture received the double-click');
-    try {
-      await until(async () => window.isFullScreen() && activeTab().view.getBounds().y === 0 &&
-        await page().executeJavaScript('document.fullscreenElement?.id === "video"'), 'video double-click fullscreen');
-    } catch (error) {
-      console.log('Fullscreen diagnostics', window.isFullScreen(), activeTab().view.getBounds(), await page().executeJavaScript(`[
-        !!window.fullscreenAttempt, document.fullscreenElement?.id,
-        document.hasFocus(), navigator.userActivation.isActive
-      ]`));
-      throw error;
-    }
+    await until(() => window.isFullScreen() && activeTab().fullscreen && activeTab().view.getBounds().y === 0,
+      'video double-click fullscreen');
     page().sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
     page().sendInputEvent({ type: 'keyUp', keyCode: 'Escape' });
     await until(() => !window.isFullScreen() && activeTab().view.getBounds().y === 76, 'restored browser toolbar');
@@ -265,7 +257,7 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite }) {
 
     if (process.env.PAPER_SMOKE_PASSWORDS === '1') {
       const { runPasswordChecks } = require('./password-smoke.cjs');
-      await runPasswordChecks({ window, activeTab, until, click, navigate, inspect, openSettings });
+      await runPasswordChecks({ window, activeTab, until, click, navigate, inspect, openSettings, services });
     }
 
     if (process.env.PAPER_SMOKE_HTTPS_URL) {
@@ -290,6 +282,8 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite }) {
     }
 
     const { runLibraryChecks } = require('./library-smoke.cjs');
+    const { expandedChecks } = require('./expanded-smoke.cjs');
+    await expandedChecks({ services, window, activeTab, inspect, site, until, click, tabCount });
     await runLibraryChecks({ window, activeTab, site, until, click, inspect, artifacts });
 
     await click('.tab.active .tab-close');

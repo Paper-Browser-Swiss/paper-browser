@@ -5,6 +5,7 @@
   const editor = byId('favorite-editor');
   const urlInput = byId('favorite-url');
   const nameInput = byId('favorite-name');
+  const folderInput = byId('favorite-folder');
   const editorError = byId('favorite-error');
   const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
   let editedId;
@@ -25,6 +26,7 @@
     byId('remove-favorite').hidden = !entry;
     urlInput.value = entry?.url || '';
     nameInput.value = entry?.title || '';
+    folderInput.value = entry?.folder || '';
     editorError.hidden = true;
     editor.showModal();
     urlInput.focus();
@@ -105,10 +107,11 @@
   byId('remove-favorite').addEventListener('click', () => save({ id: editedId, remove: true }));
   byId('favorite-form').addEventListener('submit', (event) => {
     event.preventDefault();
-    save({ id: editedId, url: urlInput.value, title: nameInput.value });
+    save({ id: editedId, url: urlInput.value, title: nameInput.value, folder: folderInput.value });
   });
 
   window.paperLibrary = {
+    edit: showEditor,
     render(state, previous) {
       byId('history').hidden = state.panel !== 'history';
       if (state.libraryRevision !== previous?.libraryRevision) renderFavorites(state.favorites);
@@ -116,7 +119,7 @@
           state.libraryRevision !== previous.libraryRevision)) {
         renderHistory(state.searchHistory, state.libraryError);
       }
-      if ((state.panel || state.active.url) && editor.open) editor.close();
+      if (state.panel !== 'bookmarks' && (state.panel || state.active.url) && editor.open) editor.close();
       if (state.panel === 'history' && previous?.panel !== 'history') byId('close-history').focus();
     },
   };
