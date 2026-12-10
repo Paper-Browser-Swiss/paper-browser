@@ -1,5 +1,18 @@
 # Paper Windows build record
 
+## 0.2.3 automatic startup updates
+
+Built and installed on 10 December 2026 as an update to the per-user Windows x64 installation.
+
+| Artifact | Value |
+| --- | --- |
+| Installer | `Paper-Setup-0.2.3-x64.exe` |
+| Bytes | 126,263,178 |
+| SHA-256 | `e29341e8fe61df800ff13609fcc4b1e144d33241e848f46062df3d9e64730641` |
+| Update assets | `paper-update.json` and `paper-update.sig` |
+
+All 20 unit tests and the Chromium smoke suite passed. Startup tests verified installation handoff for a signed newer fixture, fallback on an unreachable feed, an interrupted or corrupt download, and cancellation when a host stalled before completing TLS. The installed executable and app archive matched the build. With automatic updates enabled and the release endpoint returning 404, the installed app opened in 680 ms on this PC.
+
 ## 0.2.2 saturated themes
 
 Built and installed on 10 December 2026 as an update to the per-user Windows x64 installation.

@@ -26,11 +26,13 @@
 
 ## Windows updates through GitHub Releases
 
-Paper checks `lhauri/paper` for release assets over HTTPS and can download and install an update after confirmation. The repo needs to be public for unauthenticated clients, or the release feed must be moved to a public distribution repository and Paper rebuilt for that feed. GitHub Pages is optional. The app reads **GitHub Releases**. Repository visibility and release publication are separate account actions.
+Paper 0.2.3 and later checks `lhauri/paper` for a signed update on startup. When a newer release verifies, Paper downloads it, installs it, and opens the updated browser. An unreachable feed, a missing release, an invalid signature, or a failed download lets the current version open normally. The release check has a three-second deadline. An update download has an eight-second idle timeout and a two-minute deadline. Turn off **Install browser updates at startup** in Settings to skip the startup check. The manual update check remains available.
+
+Unauthenticated clients need a public release feed. Publish the files in **GitHub Releases** on `lhauri/paper` once the repository is public. Repository visibility and release publication are separate account actions. [GitHub release asset URLs](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases)
 
 1. Increment the version and build the Windows installer with `npm run dist`.
 2. Set `PAPER_UPDATE_SIGN_KEY` to the local path of the Ed25519 private release key. The matching public key is in `src/update-public.pem`. For the initial build on this PC, the private key is `work/paper-release-signing-key.pem`, beside the `Paper` checkout. Back it up securely and keep it out of Git and release assets.
 3. Run `node scripts/sign-update.cjs`. It writes `dist/paper-update.json` and `dist/paper-update.sig` for the Windows installer in `dist`.
-4. Create a published GitHub Release for the matching version and attach `Paper-Setup-<version>-x64.exe`, `paper-update.json`, and `paper-update.sig`. Paper uses the published release marked latest. Install 0.2 manually once to use the updater for subsequent releases.
+4. Create a published GitHub Release for the matching version and attach `Paper-Setup-<version>-x64.exe`, `paper-update.json`, and `paper-update.sig`. Paper uses the published release marked latest. Install 0.2.3 manually once to enable automatic startup installation on a machine running an older version.
 
 Paper verifies the detached signature with its bundled public key before trusting the version or downloading an installer. It then checks the installer’s exact size and SHA-256 hash. The updater does not need a GitHub token on the client. This release’s Windows installer is unsigned at the operating-system level. The Ed25519 signature authenticates updates inside Paper, while Windows Authenticode would authenticate the standalone installer to Windows.

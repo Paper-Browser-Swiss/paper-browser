@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const { createHash } = require('node:crypto');
+const net = require('node:net');
 const test = require('node:test');
 const { FiltersEngine } = require('@ghostery/adblocker');
 const { addressTarget, resolveAddress, webURL } = require('../src/urls.cjs');
@@ -14,7 +15,8 @@ const { shouldBlock, siteKey, loadFilterSources } = require('../src/privacy.cjs'
 const { SessionState } = require('../src/session-state.cjs');
 const { normalizeProfile } = require('../src/autofill.cjs');
 const { compileThreatFilter, phishingDomains } = require('../src/protection.cjs');
-const { verifyManifest } = require('../src/updates.cjs');
+const { Updates, verifyManifest } = require('../src/updates.cjs');
+const { fetchAsset } = require('../src/network-asset.cjs');
 const { readBookmarks, writeBookmarks, readLogins } = require('../src/transfer.cjs');
 
 test('the address bar uses HTTPS by default and recognizes explicit HTTP', () => {
@@ -234,4 +236,78 @@ test('update installer metadata is accepted only if signed and newer', () => {
   assert.deepEqual(verifyManifest(bytes, signature, publicKey, '0.1.8'), release);
   assert.equal(verifyManifest(bytes, signature, publicKey, '0.2.0'), null);
   assert.throws(() => verifyManifest(Buffer.from('{}'), signature, publicKey, '0.1.8'), /signature/);
+});
+
+test('startup installs a verified newer release and opens normally when the update fails or is skipped', async (test) => {
+  const { generateKeyPairSync, sign } = require('node:crypto');
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'paper-startup-update-'));
+  const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+  const publicKeyPath = path.join(directory, 'test-public.pem');
+  fs.writeFileSync(publicKeyPath, publicKey.export({ type: 'spki', format: 'pem' }));
+  test.after(() => {
+    for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+      const item = path.join(directory, entry.name);
+      if (entry.isDirectory()) {
+        for (const name of fs.readdirSync(item)) fs.unlinkSync(path.join(item, name));
+        fs.rmdirSync(item);
+      } else fs.unlinkSync(item);
+    }
+    fs.rmdirSync(directory);
+  });
+
+  const installer = Buffer.alloc(1_000_000, 123);
+  const manifest = Buffer.from(JSON.stringify({ version: '0.2.4', size: installer.length,
+    sha256: createHash('sha256').update(installer).digest('hex') }));
+  const signature = sign(null, manifest, privateKey);
+  const events = [];
+  let network = 'available';
+  const updater = new Updates(directory, {
+    application: { isPackaged: true, getVersion: () => '0.2.3', quit: () => events.push('quit') },
+    publicKeyPath,
+    async fetch(url, { signal, idleTimeout }) {
+      if (network === 'offline') throw Error('Host unavailable');
+      assert.ok(signal instanceof AbortSignal);
+      if (url.endsWith('.json')) return manifest;
+      if (url.endsWith('.sig')) return signature;
+      assert.match(url, /Paper-Setup-0\.2\.4-x64\.exe$/);
+      assert.equal(idleTimeout, 8000);
+      if (network === 'stalled') throw Error('Download timed out');
+      if (network === 'corrupt') return Buffer.alloc(installer.length);
+      return installer;
+    },
+    async launch(file) {
+      assert.deepEqual(fs.readFileSync(file), installer);
+      events.push('launch');
+    },
+  });
+  const beforeLaunch = () => events.push('handoff');
+  for (const state of ['offline', 'stalled', 'corrupt']) {
+    network = state;
+    assert.equal(await updater.applyAtStartup({ enabled: true, beforeLaunch }), false, state);
+    assert.deepEqual(events, []);
+  }
+  network = 'available';
+  assert.equal(await updater.applyAtStartup({ enabled: false, beforeLaunch }), false);
+  assert.equal(await updater.applyAtStartup({ enabled: true, restarted: true, beforeLaunch }), false);
+  assert.deepEqual(events, []);
+  assert.equal(await updater.applyAtStartup({ enabled: true, beforeLaunch }), true);
+  assert.deepEqual(events, ['handoff', 'launch', 'quit']);
+});
+
+test('the update request deadline covers a host that accepts a connection but never completes TLS', async () => {
+  const sockets = new Set();
+  const server = net.createServer((socket) => {
+    sockets.add(socket);
+    socket.on('close', () => sockets.delete(socket));
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const { port } = server.address();
+    await assert.rejects(fetchAsset(`https://127.0.0.1:${port}/paper-update.json`, {
+      allowed: new Set(['127.0.0.1']), limit: 4096, signal: AbortSignal.timeout(100),
+    }), { code: 'ABORT_ERR' });
+  } finally {
+    for (const socket of sockets) socket.destroy();
+    await new Promise((resolve) => server.close(resolve));
+  }
 });

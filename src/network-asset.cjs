@@ -1,16 +1,18 @@
 const https = require('node:https');
 
-function fetchAsset(url, { allowed, limit, redirects = 4 }) {
+function fetchAsset(url, { allowed, limit, redirects = 4, signal, idleTimeout = 35_000 }) {
   const parsed = new URL(url);
   if (parsed.protocol !== 'https:' || parsed.username || parsed.password || !allowed.has(parsed.hostname)) {
     return Promise.reject(new Error('The download host is outside the trusted source.'));
   }
   return new Promise((resolve, reject) => {
-    const request = https.get(parsed, { timeout: 35_000, headers: { 'User-Agent': 'Paper Browser' } }, async (response) => {
+    const request = https.get(parsed, { timeout: idleTimeout, signal, headers: { 'User-Agent': 'Paper Browser' } }, async (response) => {
       try {
         if ([301, 302, 303, 307, 308].includes(response.statusCode) && response.headers.location && redirects > 0) {
           response.resume();
-          return resolve(fetchAsset(new URL(response.headers.location, parsed), { allowed, limit, redirects: redirects - 1 }));
+          return resolve(fetchAsset(new URL(response.headers.location, parsed), {
+            allowed, limit, redirects: redirects - 1, signal, idleTimeout,
+          }));
         }
         if (response.statusCode !== 200) {
           response.resume();

@@ -10,7 +10,7 @@ const { readSettings, saveSettings } = require('./settings.cjs');
 const { PasswordVault } = require('./password-vault.cjs');
 const { Library } = require('./library.cjs');
 const { createBrowserWindow, uiRoot } = require('./browser-window.cjs');
-const { SessionState } = require('./session-state.cjs');
+const { SessionState, writeJSON } = require('./session-state.cjs');
 const { Documents } = require('./documents.cjs');
 const { Downloads } = require('./downloads.cjs');
 const { Permissions } = require('./permissions.cjs');
@@ -42,11 +42,41 @@ function lockLocalSession(partition, decodeIcons = false) {
 
 let services;
 let requestedLinks = process.argv.slice(1).map((arg) => webURL(arg)?.href).filter(Boolean);
+let preserveStartupLinks;
+
+function recoverStartupLinks(file) {
+  try {
+    const links = JSON.parse(fs.readFileSync(file, 'utf8'));
+    return Array.isArray(links) ? links.slice(0, 20)
+      .map((url) => typeof url === 'string' && url.length <= 16_384 && webURL(url)?.href).filter(Boolean) : [];
+  } catch { return []; }
+  finally {
+    try { fs.rmSync(file, { force: true }); } catch { /* Continue opening the browser. */ }
+  }
+}
 
 async function start() {
   const directory = app.getPath('userData');
   const settingsPath = path.join(directory, 'settings.json');
   const settings = readSettings(settingsPath);
+  const updates = new Updates(app.getPath('temp'));
+  const pendingLinks = path.join(directory, 'update-startup-links.json');
+  requestedLinks.unshift(...recoverStartupLinks(pendingLinks));
+  const updating = await updates.applyAtStartup({
+    enabled: !smokeTest && settings.autoUpdates !== false,
+    restarted: process.argv.includes('--updated'),
+    beforeLaunch() {
+      preserveStartupLinks = () => {
+        if (requestedLinks.length) writeJSON(pendingLinks, requestedLinks.filter((url) => url.length <= 16_384).slice(0, 20));
+      };
+      preserveStartupLinks();
+    },
+  });
+  if (updating) return;
+  if (preserveStartupLinks) {
+    preserveStartupLinks = undefined;
+    recoverStartupLinks(pendingLinks);
+  }
   const windows = new Map();
   const guests = new Map();
   const state = new SessionState(path.join(directory, 'session.json'));
@@ -57,7 +87,6 @@ async function start() {
   const autofill = new Autofill(new PasswordVault(path.join(directory, 'autofill.bin'), safeStorage));
   const permissions = new Permissions((value) => saveSettings(settingsPath, value));
   const protection = new Protection(directory);
-  const updates = new Updates(app.getPath('temp'));
   const downloads = new Downloads(guests, () => publishAll(), (url) => protection.dangerous(url), path.join(directory, 'downloads.json'));
   const regular = session.fromPartition('persist:paper-web');
   let privateSerial = 0;
@@ -172,9 +201,6 @@ async function start() {
   if (!smokeTest && app.isPackaged) {
     const refresh = () => {
       if (settings.autoFilterUpdates) void protection.refresh().catch(() => {});
-      if (settings.autoUpdates !== false) void updates.check().then((info) => {
-        if (info) regularWindows().findLast((entry) => entry.window.isFocused())?.perform('update-ready', info.version);
-      }).catch(() => {});
     };
     setTimeout(refresh, 30_000).unref();
     setInterval(refresh, 12 * 60 * 60 * 1000).unref();
@@ -195,7 +221,11 @@ app.on('window-all-closed', () => { if (!smokeTest) app.quit(); });
 if (smokeTest || app.requestSingleInstanceLock()) {
   app.on('second-instance', (_event, args) => {
     const urls = args.slice(1).map((arg) => webURL(arg)?.href).filter(Boolean);
-    if (!services) { requestedLinks.push(...urls); return; }
+    if (!services) {
+      requestedLinks.push(...urls);
+      try { preserveStartupLinks?.(); } catch { /* A restart may already be in progress. */ }
+      return;
+    }
     const entry = services.allWindows().findLast((candidate) => !candidate.privateMode);
     if (!entry) { void services.open({ tabs: urls }); return; }
     if (entry.window.isMinimized()) entry.window.restore();

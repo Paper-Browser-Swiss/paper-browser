@@ -865,10 +865,10 @@ async function createBrowserWindow(services, options = {}) {
     }
   }
 
-  async function checkUpdate(version) {
+  async function checkUpdate() {
     if (privateMode || !app.isPackaged) return;
     try {
-      const available = version ? { version } : await services.updates.check();
+      const available = await services.updates.check();
       if (!available) { notice('Paper is up to date.'); return; }
       const { response } = await dialogs.show({ title: 'Paper update', message: `Paper ${available.version} is available.`,
         detail: 'Paper will download and verify the installer, then restart.', buttons: ['Later', 'Update Paper'], cancelId: 0 });
@@ -1032,7 +1032,6 @@ async function createBrowserWindow(services, options = {}) {
       case 'setting': changeOption(value); break;
       case 'filter-import': case 'filter-update': void protectionAction(action).catch((error) => notice(error.message)); break;
       case 'update-check': if (panel === 'settings') void checkUpdate(); break;
-      case 'update-ready': void checkUpdate(value); break;
       case 'hide-element': void hideElement(tab).catch(() => {}); break;
       case 'clear-site': void clearSite(tab).catch(() => notice('Paper couldn’t clear the site data.')); break;
       case 'passkeys': void shell.openExternal('ms-settings:savedpasskeys').catch(() => notice('Open Windows Settings → Accounts → Passkeys.')); break;

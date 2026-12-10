@@ -9,6 +9,9 @@ const release = 'https://github.com/lhauri/paper/releases/latest/download/';
 const allowed = new Set(['github.com', 'release-assets.githubusercontent.com', 'objects.githubusercontent.com']);
 const maxInstaller = 200 * 1024 * 1024;
 const versionPattern = /^\d{1,5}\.\d{1,5}\.\d{1,5}$/;
+const startupCheckTimeout = 3000;
+const startupDownloadTimeout = 120_000;
+const startupDownloadIdleTimeout = 8000;
 
 function verifyManifest(bytes, signature, publicKey, installedVersion) {
   if (signature.length !== 64 || !verify(null, bytes, publicKey, signature)) throw new Error('The update signature is invalid.');
@@ -21,46 +24,80 @@ function verifyManifest(bytes, signature, publicKey, installedVersion) {
   return difference > 0 ? manifest : null;
 }
 
-class Updates {
-  constructor(directory) { this.directory = directory; }
+function launchInstaller(installer) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(installer, ['/S', '--updated', '--force-run'], { detached: true, windowsHide: true, stdio: 'ignore' });
+    child.once('spawn', () => { child.unref(); resolve(); });
+    child.once('error', reject);
+  });
+}
 
-  async check() {
-    if (!app.isPackaged) return null;
+class Updates {
+  constructor(directory, { application = app, fetch = fetchAsset, launch = launchInstaller,
+    publicKeyPath = path.join(__dirname, 'update-public.pem') } = {}) {
+    this.directory = directory;
+    this.application = application;
+    this.fetch = fetch;
+    this.launch = launch;
+    this.publicKeyPath = publicKeyPath;
+  }
+
+  async applyAtStartup({ enabled, restarted, beforeLaunch } = {}) {
+    if (!enabled || restarted || !this.application.isPackaged) return false;
+    try {
+      const update = await this.check({ signal: AbortSignal.timeout(startupCheckTimeout) });
+      return update ? await this.install(update.version, {
+        signal: AbortSignal.timeout(startupDownloadTimeout), idleTimeout: startupDownloadIdleTimeout, beforeLaunch,
+      }) : false;
+    } catch {
+      return false;
+    }
+  }
+
+  async check({ signal = AbortSignal.timeout(15_000) } = {}) {
+    if (!this.application.isPackaged) return null;
     if (this.checking) return this.checking;
-    this.checking = this.#check().finally(() => { this.checking = undefined; });
+    this.checking = this.#check(signal).finally(() => { this.checking = undefined; });
     return this.checking;
   }
 
-  async #check() {
-    const publicKey = await fs.readFile(path.join(__dirname, 'update-public.pem'));
-    const bytes = await fetchAsset(release + 'paper-update.json', { allowed, limit: 4096 });
-    const signature = await fetchAsset(release + 'paper-update.sig', { allowed, limit: 64 });
-    const manifest = verifyManifest(bytes, signature, publicKey, app.getVersion());
+  async #check(signal) {
+    this.available = undefined;
+    const publicKey = await fs.readFile(this.publicKeyPath);
+    const [bytes, signature] = await Promise.all([
+      this.fetch(release + 'paper-update.json', { allowed, limit: 4096, signal }),
+      this.fetch(release + 'paper-update.sig', { allowed, limit: 64, signal }),
+    ]);
+    const manifest = verifyManifest(bytes, signature, publicKey, this.application.getVersion());
     if (!manifest) return null;
     this.available = manifest;
     return { version: manifest.version };
   }
 
-  async install(version) {
+  async install(version, { signal, idleTimeout, beforeLaunch } = {}) {
     const manifest = this.available;
     if (!manifest || manifest.version !== version || this.installing) return false;
     this.installing = true;
+    let folder;
+    let installer;
     try {
       const name = `Paper-Setup-${manifest.version}-x64.exe`;
-      const bytes = await fetchAsset(release + name, { allowed, limit: manifest.size });
+      const bytes = await this.fetch(release + name, { allowed, limit: manifest.size, signal, idleTimeout });
       if (bytes.length !== manifest.size || createHash('sha256').update(bytes).digest('hex') !== manifest.sha256) {
         throw new Error('The installer did not match the signed release.');
       }
-      const folder = await fs.mkdtemp(path.join(this.directory, 'paper-update-'));
-      const installer = path.join(folder, name);
+      folder = await fs.mkdtemp(path.join(this.directory, 'paper-update-'));
+      installer = path.join(folder, name);
       await fs.writeFile(installer, bytes, { flag: 'wx', mode: 0o600 });
-      await new Promise((resolve, reject) => {
-        const child = spawn(installer, ['/S', '--updated', '--force-run'], { detached: true, windowsHide: true, stdio: 'ignore' });
-        child.once('spawn', () => { child.unref(); resolve(); });
-        child.once('error', reject);
-      });
-      app.quit();
+      signal?.throwIfAborted();
+      beforeLaunch?.();
+      await this.launch(installer);
+      this.application.quit();
       return true;
+    } catch (error) {
+      if (installer) await fs.unlink(installer).catch(() => {});
+      if (folder) await fs.rmdir(folder).catch(() => {});
+      throw error;
     } finally { this.installing = false; }
   }
 }
