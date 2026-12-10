@@ -1,0 +1,59 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { createHash } = require('node:crypto');
+const test = require('node:test');
+const { FiltersEngine } = require('@ghostery/adblocker');
+const { addressTarget, webURL } = require('../src/urls.cjs');
+const { shouldBlock, siteKey, loadFilterSources } = require('../src/privacy.cjs');
+
+test('the address bar uses HTTPS by default and recognizes explicit HTTP', () => {
+  assert.equal(addressTarget('example.org/docs'), 'https://example.org/docs');
+  assert.equal(addressTarget('http://127.0.0.1:8080'), 'http://127.0.0.1:8080/');
+  assert.equal(addressTarget('[::1]:8080'), 'https://[::1]:8080/');
+  assert.equal(addressTarget('Swiss paper & glass'), 'https://duckduckgo.com/?q=Swiss+paper+%26+glass');
+  assert.equal(addressTarget(''), null);
+});
+
+test('top-level URLs are confined to HTTP(S), without embedded credentials', () => {
+  for (const value of ['file:///C:/test.txt', 'javascript:alert(1)', 'chrome://settings', 'data:text/html,x',
+    'https://example.com@elsewhere.test/', '//user:pass@example.com']) {
+    assert.equal(addressTarget(value), null, value);
+  }
+  assert.equal(webURL('https://example.com').origin, 'https://example.com');
+});
+
+test('private registries, ordinary registries and local addresses have distinct site keys', () => {
+  assert.equal(siteKey('https://a.shop.co.uk'), 'shop.co.uk');
+  assert.equal(siteKey('https://a.github.io'), 'a.github.io');
+  assert.equal(siteKey('https://localhost:444'), 'localhost');
+  assert.equal(siteKey('http://127.0.0.1:8080'), '127.0.0.1');
+  assert.equal(siteKey('file:///C:/test.txt'), '');
+});
+
+test('cross-site rules honor exceptions and request type, and spare top-level loads', () => {
+  const engine = FiltersEngine.parse([
+    '||tracker.test^$script',
+    '@@||tracker.test/needed.js$script',
+    '||paper.test^',
+  ].join('\n'));
+  const request = { sourceUrl: 'https://www.paper.test', resourceType: 'script' };
+  const check = (url, resourceType = request.resourceType) => shouldBlock(engine, { ...request, url, resourceType });
+  assert.equal(check('https://tracker.test/ad.js'), true);
+  assert.equal(check('https://tracker.test/needed.js'), false);
+  assert.equal(check('https://tracker.test/ad.js', 'image'), false);
+  assert.equal(check('https://tracker.test/ad.js', 'mainFrame'), false);
+  assert.equal(check('https://a.paper.test/ad.js'), false);
+});
+
+test('bundled lists match their snapshot manifest and block known third-party requests', () => {
+  const directory = path.join(__dirname, '..', 'vendor', 'filters');
+  for (const { file, sha256 } of JSON.parse(fs.readFileSync(path.join(directory, 'sources.json'), 'utf8'))) {
+    assert.equal(createHash('sha256').update(fs.readFileSync(path.join(directory, file))).digest('hex'), sha256);
+  }
+  const engine = FiltersEngine.deserialize(loadFilterSources(directory).serialize());
+  const request = { sourceUrl: 'https://www.paper.test', resourceType: 'script' };
+  for (const url of ['https://www.google-analytics.com/analytics.js', 'https://ad.doubleclick.net/tag.js']) {
+    assert.equal(shouldBlock(engine, { ...request, url }), true, url);
+  }
+});

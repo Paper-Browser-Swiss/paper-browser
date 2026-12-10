@@ -1,0 +1,30 @@
+appId: com.lhauri.paper
+productName: Paper
+copyright: Copyright © 2026 Paper contributors
+asar: true
+artifactName: Paper-Setup-${version}-${arch}.${ext}
+files:
+  - src/**/*
+  - assets/icon.ico
+  - docs/THIRD-PARTY.md
+  - vendor/filters/**/*
+  - package.json
+directories:
+  output: dist
+  buildResources: assets
+electronFuses:
+  runAsNode: false
+  enableCookieEncryption: true
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+win:
+  target: nsis
+  icon: assets/icon.ico
+  requestedExecutionLevel: asInvoker
+nsis:
+  oneClick: true
+  perMachine: false
+  createDesktopShortcut: true
+  createStartMenuShortcut: true

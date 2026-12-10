@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="color-scheme" content="light dark">
+  <title>Paper</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="chrome">
+    <div class="titlebar">
+      <div class="app-mark" title="Paper"><img src="logo.png" alt="Paper"></div>
+      <div class="tab-strip" id="tabs" role="group" aria-label="Tabs"></div>
+      <button class="icon-button new-tab" id="new-tab" type="button" title="New tab (Ctrl+T)" aria-label="New tab">
+        <span class="glyph" aria-hidden="true">&#xE710;</span>
+      </button>
+    </div>
+    <div class="toolbar">
+      <div class="nav-group">
+        <button class="icon-button" id="back" type="button" title="Back (Alt+Left)" aria-label="Go back" disabled>
+          <span class="glyph" aria-hidden="true">&#xE72B;</span>
+        </button>
+        <button class="icon-button" id="forward" type="button" title="Forward (Alt+Right)" aria-label="Go forward" disabled>
+          <span class="glyph" aria-hidden="true">&#xE72A;</span>
+        </button>
+        <button class="icon-button" id="reload" type="button" title="Reload (Ctrl+R)" aria-label="Reload" disabled>
+          <span class="glyph" aria-hidden="true">&#xE72C;</span>
+        </button>
+      </div>
+      <form id="address-form" class="address">
+        <span id="site-symbol" class="glyph site-symbol" title="Search or enter a website" aria-hidden="true">&#xE721;</span>
+        <input type="text" id="address" aria-label="Address and search bar" placeholder="Search or enter a website" spellcheck="false" autocomplete="off" maxlength="16384">
+      </form>
+      <button class="icon-button protection" id="protection" type="button" title="Paper protection" aria-label="Paper protection" aria-haspopup="menu">
+        <span class="glyph" aria-hidden="true">&#xEA18;</span><span id="blocked-count" hidden></span>
+      </button>
+      <button class="icon-button more" id="more" type="button" title="Paper menu" aria-label="Paper menu" aria-haspopup="menu">
+        <span class="glyph" aria-hidden="true">&#xE712;</span>
+      </button>
+    </div>
+    <div class="loading-bar" id="loading" hidden aria-hidden="true"></div>
+  </header>
+  <main id="home" class="home">
+    <div class="hero">
+      <div class="wordmark">
+        <img src="logo.png" alt="" width="67" height="67">
+        <h1>Paper</h1>
+      </div>
+      <form id="search-form" class="search">
+        <span class="glyph" aria-hidden="true">&#xE721;</span>
+        <input type="text" id="search" aria-label="Search DuckDuckGo or enter a website" placeholder="Search or enter a website" spellcheck="false" autocomplete="off" maxlength="16384">
+        <button type="submit" class="search-go" aria-label="Go" title="Go"><span class="glyph" aria-hidden="true">&#xE72A;</span></button>
+      </form>
+      <p class="privacy-status"><span class="glyph" aria-hidden="true">&#xEA18;</span> Ad and tracker blocking is on</p>
+    </div>
+  </main>
+  <section id="error" class="home error" hidden>
+    <div class="hero">
+      <span class="glyph error-symbol" aria-hidden="true">&#xE774;</span>
+      <h2>Page unavailable</h2>
+      <p id="error-message" role="status"></p>
+      <button id="retry" class="retry" type="button">Try again</button>
+    </div>
+  </section>
+  <div class="address-notice" id="address-notice" role="status" hidden>Enter an HTTP or HTTPS web address, or a search query.</div>
+</body>
+</html>

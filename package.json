@@ -1,0 +1,32 @@
+{
+  "name": "paper-browser",
+  "productName": "Paper",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A small, privacy-first Chromium browser for Windows.",
+  "author": "Paper contributors",
+  "repository": "https://github.com/lhauri/paper.git",
+  "main": "src/main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test scripts/unit.test.cjs",
+    "test:smoke": "electron . --paper-smoke-test",
+    "filters:refresh": "node scripts/refresh-filters.cjs",
+    "dist": "electron-builder --win nsis --x64 --publish never",
+    "filters:compile": "node scripts/compile-filters.cjs",
+    "prestart": "npm run filters:compile",
+    "pretest:smoke": "npm run filters:compile",
+    "predist": "npm run filters:compile"
+  },
+  "dependencies": {
+    "@ghostery/adblocker": "2.20.3",
+    "tldts": "7.6.6"
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0"
+  },
+  "overrides": {
+    "tar": "8.1.7"
+  }
+}

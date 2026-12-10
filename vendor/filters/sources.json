@@ -1,0 +1,12 @@
+[
+  {
+    "file": "easylist.txt",
+    "url": "https://easylist.to/easylist/easylist.txt",
+    "sha256": "7bc9d39d387a6b5244e060c71637b34ce886648c57d9c187c2800a238a9d6211"
+  },
+  {
+    "file": "easyprivacy.txt",
+    "url": "https://easylist.to/easylist/easyprivacy.txt",
+    "sha256": "ade830b08f626f70f73cf3956fdbe348ba7eaae06a7629744273dbd01588ebcd"
+  }
+]
