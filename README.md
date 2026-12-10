@@ -1,20 +1,23 @@
 # Paper
 
-Paper is a small Windows browser built on Chromium via Electron. Version 0.1.2 has visible tabs along the top edge and a compact address row below. The local start page uses an original folded-paper wallpaper and follows the Windows light or dark theme.
+Paper is a small Windows browser built on Chromium via Electron. It has visible tabs, a compact address row, and a local start page that follows the Windows light or dark theme.
 
 ## Use Paper
 
 - Open the Windows x64 installer and launch **Paper** from its Start menu or desktop shortcut.
-- Type a website or search into either address field. Paper uses DuckDuckGo for searches.
+- Type a website or search into either address field. Google is the default. Change it in **Paper menu → Settings** to DuckDuckGo, Brave Search, or Bing.
 - Use the top strip to switch or close tabs. Select **+** to open a tab.
+- Closing the last tab closes Paper.
+- Select the lock in the address field to view the HTTPS certificate issuer, subject, validity, and connection details. For HTTP sites, the connection button identifies the page as unencrypted.
 - Select the shield to see how many requests Paper blocked on the current page. Its checkbox pauses or resumes blocking for that site.
-- Select **Clear browsing data** from the browser menu to close open tabs and erase cookies, site storage, and cached data.
+- Select **Clear browsing data** in Settings to close open tabs and erase cookies, site storage, and cached data.
 
 | Shortcut | Action |
 | --- | --- |
 | Ctrl+L | Focus the address bar |
 | Ctrl+T | Open a tab |
 | Ctrl+W | Close the active tab |
+| Ctrl+, | Open Settings |
 | Ctrl+Tab / Ctrl+Shift+Tab | Switch tabs |
 | Ctrl+R or F5 | Reload or stop loading |
 | Alt+Left / Alt+Right | Go back or forward |
@@ -36,6 +39,6 @@ npm run test:smoke
 npm run dist
 ```
 
-The installer is written to `dist/Paper-Setup-0.1.2-x64.exe`. It installs for the current Windows user. To remove it, open **Settings → Apps → Installed apps → Paper**. The development and build commands compile the checked-in filter lists before launching or packaging.
+The installer is written to `dist/Paper-Setup-0.1.3-x64.exe`. It installs for the current Windows user. To remove it, open **Settings → Apps → Installed apps → Paper**. The development and build commands compile the checked-in filter lists before launching or packaging.
 
 See [architecture and privacy](docs/ARCHITECTURE.md), [design and assets](docs/DESIGN.md), [third-party notices](docs/THIRD-PARTY.md), and the [Windows build and verification record](docs/BUILD-RECORD.md).

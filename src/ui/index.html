@@ -28,7 +28,9 @@
       </nav>
       <div class="address">
         <form id="address-form">
-          <span id="site-symbol" class="glyph site-symbol" title="Search or enter a website" aria-hidden="true">&#xE721;</span>
+          <button id="connection" class="icon-button site-symbol" type="button" title="Connection information" aria-label="Connection information" disabled>
+            <span class="glyph" aria-hidden="true">&#xE721;</span>
+          </button>
           <input type="text" id="address" aria-label="Address and search bar" placeholder="Search or enter a website" spellcheck="false" autocomplete="off" maxlength="16384">
         </form>
         <button class="icon-button" id="reload" type="button" title="Reload (Ctrl+R)" aria-label="Reload" hidden>
@@ -47,14 +49,38 @@
   <main id="home" class="home">
     <div class="hero">
       <div class="wordmark">
-        <img src="logo.png" alt="" width="54" height="54">
+        <img src="logo.png" alt="" width="54" height="54" draggable="false">
         <h1>Paper</h1>
       </div>
       <form id="search-form" class="search">
         <span class="glyph" aria-hidden="true">&#xE721;</span>
-        <input type="text" id="search" aria-label="Search DuckDuckGo or enter a website" placeholder="Search or enter a website" spellcheck="false" autocomplete="off" maxlength="16384">
+        <input type="text" id="search" aria-label="Search or enter a website" placeholder="Search or enter a website" spellcheck="false" autocomplete="off" maxlength="16384">
         <button type="submit" class="search-go" aria-label="Go" title="Go"><span class="glyph" aria-hidden="true">&#xE72A;</span></button>
       </form>
+    </div>
+  </main>
+  <main id="settings" class="settings" aria-labelledby="settings-title" hidden>
+    <div class="settings-panel">
+      <div class="settings-heading">
+        <button type="button" class="icon-button" id="close-settings" title="Close settings" aria-label="Close settings">
+          <span class="glyph" aria-hidden="true">&#xE72B;</span>
+        </button>
+        <h1 id="settings-title">Settings</h1>
+      </div>
+      <div class="settings-row">
+        <div>
+          <label for="search-engine">Search engine</label>
+          <p>Used by the address bar and start page.</p>
+        </div>
+        <select id="search-engine"></select>
+      </div>
+      <div class="settings-row">
+        <div>
+          <span>Browsing data</span>
+          <p>Cookies, cache, and site storage.</p>
+        </div>
+        <button id="clear-data" class="settings-button" type="button">Clear browsing data</button>
+      </div>
     </div>
   </main>
   <section id="error" class="home error" hidden>

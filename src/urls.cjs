@@ -1,4 +1,14 @@
-const SEARCH = 'https://duckduckgo.com/';
+const DEFAULT_SEARCH_ENGINE = 'google';
+const SEARCH_ENGINES = Object.freeze({
+  google: { label: 'Google', url: 'https://www.google.com/search' },
+  duckduckgo: { label: 'DuckDuckGo', url: 'https://duckduckgo.com/' },
+  brave: { label: 'Brave Search', url: 'https://search.brave.com/search' },
+  bing: { label: 'Bing', url: 'https://www.bing.com/search' },
+});
+
+function isSearchEngine(value) {
+  return typeof value === 'string' && Object.hasOwn(SEARCH_ENGINES, value);
+}
 
 function webURL(input) {
   const url = URL.parse(input);
@@ -8,7 +18,7 @@ function webURL(input) {
   return url;
 }
 
-function addressTarget(input) {
+function addressTarget(input, searchEngine = DEFAULT_SEARCH_ENGINE) {
   const value = input.trim();
   if (!value) return null;
   if (/^https?:/i.test(value)) return webURL(value)?.href || null;
@@ -20,9 +30,10 @@ function addressTarget(input) {
     return webURL(`https://${value}`)?.href || null;
   }
   if (/^[a-z][a-z\d+.-]*:/i.test(value) && !value.includes(' ')) return null;
-  const search = new URL(SEARCH);
+  const engine = isSearchEngine(searchEngine) ? searchEngine : DEFAULT_SEARCH_ENGINE;
+  const search = new URL(SEARCH_ENGINES[engine].url);
   search.searchParams.set('q', value);
   return search.href;
 }
 
-module.exports = { addressTarget, webURL };
+module.exports = { addressTarget, webURL, DEFAULT_SEARCH_ENGINE, SEARCH_ENGINES, isSearchEngine };

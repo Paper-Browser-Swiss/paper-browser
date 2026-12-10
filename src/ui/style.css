@@ -159,17 +159,18 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   background: var(--field);
 }
 
-.address:focus-within, .search:focus-within { outline: 1px solid var(--accent); }
+.address:has(input:focus), .search:has(input:focus) { outline: 1px solid var(--accent); }
 .address .icon-button { width: 25px; height: 25px; font-size: 13px; }
 
 #address-form {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 5px;
   flex: 1 1 0;
   min-width: 0;
 }
-.site-symbol { color: var(--muted); font-size: 12px; }
+.address .site-symbol { color: var(--muted); font-size: 12px; }
+.address .site-symbol:disabled { opacity: 1; }
 
 input {
   flex: 1;
@@ -220,6 +221,8 @@ input::placeholder { color: var(--muted); opacity: 1; }
 }
 
 .hero { width: min(100%, 440px); }
+#home { user-select: none; }
+#home input { user-select: text; }
 .wordmark { display: flex; align-items: center; gap: 10px; margin-bottom: 19px; }
 h1, h2 { margin: 0; line-height: 1; }
 h1 { font-weight: 640; font-size: clamp(51px, 6vw, 70px); letter-spacing: -.071em; }
@@ -257,6 +260,40 @@ h1 { font-weight: 640; font-size: clamp(51px, 6vw, 70px); letter-spacing: -.071e
   font-weight: 600;
 }
 .retry:hover { background: var(--hover); }
+
+.settings {
+  height: calc(100vh - var(--chrome-height));
+  overflow: auto;
+  background: var(--canvas);
+  padding: clamp(24px, 5vw, 64px);
+}
+.settings-panel { width: min(100%, 720px); margin-inline: auto; }
+.settings-heading { display: flex; align-items: center; gap: 10px; margin-bottom: 26px; }
+.settings-heading h1 { font-size: 33px; letter-spacing: -.035em; }
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  min-height: 72px;
+  padding: 14px 0;
+  border-top: 1px solid var(--rim);
+  font-weight: 550;
+}
+.settings-row p { margin: 4px 0 0; color: var(--muted); font-size: 13px; font-weight: 400; }
+.settings-row select, .settings-button {
+  flex-shrink: 0;
+  min-width: 155px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 5px;
+  background: var(--field);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+}
+.settings-row select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.settings-button:hover { background: var(--hover); }
 
 .address-notice {
   position: absolute;
@@ -299,5 +336,5 @@ h1 { font-weight: 640; font-size: clamp(51px, 6vw, 70px); letter-spacing: -.071e
   .tab.active { border-bottom: 2px solid Highlight; }
   .address, .search { outline: 1px solid ButtonText; }
   body { background: Canvas; }
-  button:focus-visible, .address:focus-within, .search:focus-within { outline: 2px solid Highlight; }
+  button:focus-visible, .address:has(input:focus), .search:has(input:focus) { outline: 2px solid Highlight; }
 }

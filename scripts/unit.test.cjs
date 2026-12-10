@@ -1,18 +1,50 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const os = require('node:os');
 const { createHash } = require('node:crypto');
 const test = require('node:test');
 const { FiltersEngine } = require('@ghostery/adblocker');
 const { addressTarget, webURL } = require('../src/urls.cjs');
+const { readSettings, saveSettings } = require('../src/settings.cjs');
 const { shouldBlock, siteKey, loadFilterSources } = require('../src/privacy.cjs');
 
 test('the address bar uses HTTPS by default and recognizes explicit HTTP', () => {
   assert.equal(addressTarget('example.org/docs'), 'https://example.org/docs');
   assert.equal(addressTarget('http://127.0.0.1:8080'), 'http://127.0.0.1:8080/');
   assert.equal(addressTarget('[::1]:8080'), 'https://[::1]:8080/');
-  assert.equal(addressTarget('Swiss paper & glass'), 'https://duckduckgo.com/?q=Swiss+paper+%26+glass');
+  assert.equal(addressTarget('Swiss paper & glass'), 'https://www.google.com/search?q=Swiss+paper+%26+glass');
   assert.equal(addressTarget(''), null);
+});
+
+test('configured providers receive the same encoded query', () => {
+  const query = 'papier & glas';
+  for (const [engine, expected] of [
+    ['duckduckgo', 'https://duckduckgo.com/'],
+    ['brave', 'https://search.brave.com/search'],
+    ['bing', 'https://www.bing.com/search'],
+  ]) {
+    const result = new URL(addressTarget(query, engine));
+    assert.equal(result.origin + result.pathname, expected);
+    assert.equal(result.searchParams.get('q'), query);
+  }
+  assert.equal(addressTarget(query, '__proto__'), addressTarget(query));
+  assert.equal(addressTarget('example.org', 'bing'), 'https://example.org/');
+});
+
+test('legacy site exceptions survive adding or updating the search preference', (test) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'paper-settings-test-'));
+  test.after(() => {
+    for (const name of fs.readdirSync(directory)) fs.unlinkSync(path.join(directory, name));
+    fs.rmdirSync(directory);
+  });
+  const file = path.join(directory, 'settings.json');
+  fs.writeFileSync(file, JSON.stringify({ siteExceptions: ['example.org'] }));
+  const settings = readSettings(file);
+  assert.equal(settings.searchEngine, 'google');
+  settings.searchEngine = 'brave';
+  saveSettings(file, settings);
+  assert.deepEqual(readSettings(file), { searchEngine: 'brave', siteExceptions: new Set(['example.org']) });
 });
 
 test('top-level URLs are confined to HTTP(S), without embedded credentials', () => {

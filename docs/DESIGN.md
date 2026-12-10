@@ -2,6 +2,8 @@
 
 Paper's 34-pixel tab strip runs along the window's top edge and shares the row with the Windows caption buttons. The active tab uses the same surface as the 42-pixel address row below. A single separator divides neighboring inactive tabs, and a hairline separates the address row from the page. The address field uses a tint with a focus outline, and the shield and reload controls sit inside it. The start page keeps the wordmark and search field.
 
+The start-page wordmark and artwork resist selection or dragging. The search field keeps normal typing and text selection. Settings uses a local page with a search-provider picker and a clear-data control. The address-bar lock opens a native connection dialog.
+
 Apple's Liquid Glass guidance inspired the translucent controls, bright edges, and press feedback. Zen Browser's compact mode informed the space given to browsing content. Paper uses its own layout, icon, palette, and start page. Light and dark appearances follow Windows. Reduced-motion and forced-color preferences are supported. [Apple Materials](https://developer.apple.com/design/human-interface-guidelines/materials) · [Apple WWDC design system](https://developer.apple.com/videos/play/wwdc2025/356/) · [Zen Compact Mode](https://docs.zen-browser.app/user-manual/compact-mode).
 
 - `assets/icon.ico` and `src/ui/logo.png` share the temporary folded-sheet mark. Run `python scripts/make-icon.py` with Pillow to regenerate both. The icon embeds common Windows resolutions.

@@ -7,7 +7,9 @@ const {
 } = require('electron');
 const { FiltersEngine } = require('@ghostery/adblocker');
 const { configureSession, siteKey } = require('./privacy.cjs');
-const { addressTarget, webURL } = require('./urls.cjs');
+const { addressTarget, webURL, SEARCH_ENGINES, isSearchEngine } = require('./urls.cjs');
+const { readSettings, saveSettings } = require('./settings.cjs');
+const { observePageCertificate, readPageCertificate, certificateDetail } = require('./certificate.cjs');
 
 const TAB_ROW_HEIGHT = 34;
 const CHROME_HEIGHT = 76;
@@ -37,7 +39,9 @@ if (smokeTest) {
 
 let window;
 let browsing;
-let siteExceptions;
+let settings;
+let settingsOpen = false;
+let connectionDialogOpen = false;
 let activeId;
 let attached;
 let nextId = 1;
@@ -46,21 +50,7 @@ let clearing = false;
 const tabs = new Map();
 const guests = new Map();
 const settingsPath = path.join(app.getPath('userData'), 'settings.json');
-
-function readExceptions() {
-  try {
-    const { siteExceptions: saved } = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
-    return new Set(Array.isArray(saved) ? saved.filter((key) => typeof key === 'string') : []);
-  } catch {
-    return new Set();
-  }
-}
-
-function saveExceptions() {
-  const temporary = settingsPath + '.tmp';
-  fs.writeFileSync(temporary, JSON.stringify({ siteExceptions: [...siteExceptions].sort() }, null, 2));
-  fs.renameSync(temporary, settingsPath);
-}
+const searchEngines = Object.entries(SEARCH_ENGINES).map(([id, { label }]) => ({ id, label }));
 
 function activeTab() {
   return tabs.get(activeId);
@@ -77,13 +67,17 @@ function publish() {
   const page = contents(tab);
   window.webContents.send('paper:state', {
     activeId,
+    settingsOpen,
+    searchEngine: settings.searchEngine,
+    searchEngines,
     tabs: [...tabs.values()].map(({ id, title, url }) => ({ id, title, hasPage: Boolean(url) })),
     active: tab && {
       url: tab.url,
       error: tab.error,
+      committed: tab.committed,
       loading: tab.loading,
       blocked: tab.blocked,
-      protected: !siteExceptions.has(siteKey(tab.url)),
+      protected: !settings.siteExceptions.has(siteKey(tab.url)),
       canGoBack: page?.navigationHistory.canGoBack(),
       canGoForward: page?.navigationHistory.canGoForward(),
     },
@@ -100,7 +94,7 @@ function layout() {
 function showActivePage() {
   if (!window || window.isDestroyed()) return;
   const tab = activeTab();
-  const view = tab?.error ? undefined : tab?.view;
+  const view = settingsOpen || tab?.error ? undefined : tab?.view;
   if (attached === view) return;
   if (attached) window.contentView.removeChildView(attached);
   attached = view;
@@ -118,6 +112,7 @@ function focusAddress() {
 function selectTab(id, focus = true) {
   if (!tabs.has(id)) return;
   activeId = id;
+  settingsOpen = false;
   showActivePage();
   publish();
   if (!focus) return;
@@ -127,7 +122,8 @@ function selectTab(id, focus = true) {
 }
 
 function addTab(url, activate = true) {
-  const tab = { id: nextId++, title: 'New tab', url: '', error: '', loading: false, blocked: 0 };
+  const tab = { id: nextId++, title: 'New tab', url: '', error: '', loading: false, blocked: 0,
+    committed: false, navigation: 0 };
   tabs.set(tab.id, tab);
   if (activate) selectTab(tab.id, !url);
   if (url) load(tab, url, activate);
@@ -138,14 +134,17 @@ function addTab(url, activate = true) {
 function closeTab(id, replace = true) {
   const tab = tabs.get(id);
   if (!tab) return;
+  if (replace && tabs.size === 1) {
+    window.close();
+    return;
+  }
   const order = [...tabs.keys()];
   const index = order.indexOf(id);
   tabs.delete(id);
 
   if (id === activeId && replace) {
     const next = order[index + 1] || order[index - 1];
-    if (next) selectTab(next);
-    else addTab();
+    selectTab(next);
   }
   if (tab.view) {
     const page = contents(tab);
@@ -168,6 +167,7 @@ function markFailed(tab, url, message) {
   if (!tabs.has(tab.id) || (tab.url && tab.url !== url)) return;
   tab.error = message;
   tab.loading = false;
+  tab.committed = false;
   if (tab.id === activeId) showActivePage();
   publish();
 }
@@ -177,7 +177,9 @@ function setNavigation(tab, url, reset = true) {
   if (!target) return;
   tab.url = target.href;
   tab.error = '';
+  tab.committed = !reset;
   if (reset) {
+    tab.navigation++;
     tab.blocked = 0;
     tab.title = target.hostname;
   }
@@ -237,6 +239,7 @@ function createView(tab) {
   });
   page.on('context-menu', (_event, params) => pageMenu(tab, params));
   installShortcuts(page);
+  observePageCertificate(page, () => tab.url);
   return view;
 }
 
@@ -274,10 +277,11 @@ function pageMenu(tab, { linkURL, selectionText, isEditable }) {
 function toggleSite(tab) {
   const key = siteKey(tab?.url);
   if (!key) return;
+  const { siteExceptions } = settings;
   if (siteExceptions.has(key)) siteExceptions.delete(key);
   else siteExceptions.add(key);
   try {
-    saveExceptions();
+    saveSettings(settingsPath, settings);
   } catch {
     if (siteExceptions.has(key)) siteExceptions.delete(key);
     else siteExceptions.add(key);
@@ -290,7 +294,7 @@ function toggleSite(tab) {
 function blockerMenu(position) {
   const tab = activeTab();
   const site = siteKey(tab?.url);
-  const enabled = !siteExceptions.has(site);
+  const enabled = !settings.siteExceptions.has(site);
   const items = [
     { label: 'Paper protection', enabled: false },
     { label: site ? `${tab.blocked} requests blocked on this page` : 'Ad and tracker blocking is on', enabled: false },
@@ -310,8 +314,9 @@ function showMenu(items, position) {
 function paperMenu(position) {
   const tab = activeTab();
   showMenu([
+    { label: 'Settings', accelerator: 'Ctrl+,', click: () => toggleSettings(true) },
+    { type: 'separator' },
     { label: 'Copy page address', enabled: Boolean(tab?.url), click: () => clipboard.writeText(tab.url) },
-    { label: 'Clear browsing data…', click: clearBrowsingData },
     { label: 'About Paper', click: () => dialog.showMessageBox(window, {
       type: 'info',
       title: 'About Paper',
@@ -319,6 +324,59 @@ function paperMenu(position) {
       detail: 'Chromium ' + process.versions.chrome + '  •  Electron ' + process.versions.electron,
     }) },
   ], position);
+}
+
+function toggleSettings(open) {
+  if (open === settingsOpen) return;
+  settingsOpen = open;
+  showActivePage();
+  if (open) window.webContents.focus();
+  publish();
+  if (!open) {
+    if (attached) attached.webContents.focus();
+    else focusAddress();
+  }
+}
+
+function changeSearchEngine(engine) {
+  if (!isSearchEngine(engine) || engine === settings.searchEngine) return;
+  try {
+    saveSettings(settingsPath, { ...settings, searchEngine: engine });
+    settings.searchEngine = engine;
+  } catch {
+    dialog.showErrorBox('Search engine', 'Paper couldn’t save your search preference.');
+  }
+  publish();
+}
+
+async function showConnectionInfo(tab) {
+  const url = webURL(tab?.url);
+  if (!url || connectionDialogOpen) return;
+  connectionDialogOpen = true;
+  try {
+    let detail;
+    if (url.protocol === 'http:') {
+      detail = 'This page uses HTTP. The connection is unencrypted, so there is no certificate.';
+    } else if (!tab.committed) {
+      detail = tab.error || 'Certificate information is available once the page connects.';
+    } else {
+      const navigation = tab.navigation;
+      const certificate = await readPageCertificate(contents(tab), url.origin);
+      if (settingsOpen || tab !== activeTab() || navigation !== tab.navigation || tab.error) return;
+      detail = certificate ? certificateDetail(certificate) : 'Chromium did not provide certificate details for this page.';
+    }
+    if (window && !window.isDestroyed()) {
+      await dialog.showMessageBox(window, {
+        type: 'info', title: 'Connection information', message: url.host, detail,
+      });
+    }
+  } catch {
+    if (window && !window.isDestroyed()) {
+      dialog.showErrorBox('Connection information', 'Paper couldn’t show the connection details.');
+    }
+  } finally {
+    connectionDialogOpen = false;
+  }
 }
 
 async function clearBrowsingData() {
@@ -352,21 +410,35 @@ function perform(action, value) {
     case 'new': addTab(); break;
     case 'close': closeTab(Number.isInteger(value) ? value : activeId); break;
     case 'select': selectTab(value); break;
-    case 'back': if (page?.navigationHistory.canGoBack()) page.navigationHistory.goBack(); break;
-    case 'forward': if (page?.navigationHistory.canGoForward()) page.navigationHistory.goForward(); break;
+    case 'back':
+      if (settingsOpen) toggleSettings(false);
+      else if (page?.navigationHistory.canGoBack()) page.navigationHistory.goBack();
+      break;
+    case 'forward':
+      if (!settingsOpen && page?.navigationHistory.canGoForward()) page.navigationHistory.goForward();
+      break;
     case 'reload':
+      if (settingsOpen) break;
       if (tab?.loading) page?.stop();
       else if (tab?.error) load(tab, tab.url);
       else page?.reload();
       break;
     case 'retry': load(tab, tab?.url); break;
     case 'navigate': {
-      const url = typeof value === 'string' && value.length <= 16_384 && addressTarget(value);
-      if (url) load(tab, url);
+      const url = typeof value === 'string' && value.length <= 16_384 && addressTarget(value, settings.searchEngine);
+      if (url) {
+        settingsOpen = false;
+        load(tab, url);
+      }
       else window.webContents.send('paper:address-error');
       break;
     }
     case 'focus': focusAddress(); break;
+    case 'settings': toggleSettings(true); break;
+    case 'close-settings': toggleSettings(false); break;
+    case 'search-engine': if (settingsOpen) changeSearchEngine(value); break;
+    case 'clear-data': if (settingsOpen) clearBrowsingData(); break;
+    case 'connection': if (!settingsOpen) showConnectionInfo(tab); break;
     case 'protection': blockerMenu(value); break;
     case 'menu': paperMenu(value); break;
   }
@@ -377,7 +449,9 @@ function installShortcuts(page) {
     if (input.type !== 'keyDown') return;
     const key = input.key.toLowerCase();
     let action;
-    if (input.control && !input.alt && !input.shift) action = { l: 'focus', t: 'new', w: 'close', r: 'reload' }[key];
+    if (input.control && !input.alt && !input.shift) {
+      action = { l: 'focus', t: 'new', w: 'close', r: 'reload', ',': 'settings' }[key];
+    }
     else if (input.alt && !input.control) action = { arrowleft: 'back', arrowright: 'forward' }[key];
     else if (key === 'f5') action = 'reload';
 
@@ -400,9 +474,9 @@ function trusted(event) {
 
 async function start() {
   const engine = FiltersEngine.deserialize(fs.readFileSync(path.join(__dirname, 'filter-cache.bin')));
-  siteExceptions = readExceptions();
+  settings = readSettings(settingsPath);
   browsing = session.fromPartition('persist:paper-web');
-  configureSession(browsing, engine, guests, siteExceptions, (tab) => {
+  configureSession(browsing, engine, guests, settings.siteExceptions, (tab) => {
     tab.blocked++;
     if (tab.id !== activeId || blockUpdate) return;
     blockUpdate = setTimeout(() => {
@@ -466,8 +540,9 @@ async function start() {
 
   if (smokeTest) {
     const { runSmokeTest } = require('../scripts/smoke.cjs');
-    await runSmokeTest({ window, activeTab, siteExceptions, toggleSite });
-    window.close();
+    await runSmokeTest({ window, activeTab, siteExceptions: settings.siteExceptions, toggleSite });
+    window?.close();
+    app.quit();
   }
 }
 
@@ -475,7 +550,7 @@ app.on('certificate-error', (event, _contents, _url, _error, decide) => {
   event.preventDefault();
   decide(false);
 });
-app.on('window-all-closed', () => app.quit());
+app.on('window-all-closed', () => { if (!smokeTest) app.quit(); });
 
 if (smokeTest || app.requestSingleInstanceLock()) {
   app.on('second-instance', () => {

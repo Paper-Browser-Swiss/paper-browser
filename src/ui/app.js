@@ -3,6 +3,7 @@ const address = byId('address');
 const search = byId('search');
 const tabs = byId('tabs');
 const tabElements = new Map();
+const searchEngine = byId('search-engine');
 const act = (name, value) => window.paper.action(name, value);
 let currentState;
 let addressEdited = false;
@@ -67,37 +68,50 @@ function syncTabs(state) {
 
 function render(state) {
   syncTabs(state);
-  if (state.activeId !== currentState?.activeId || state.active.url !== currentState?.active.url) {
+  const openingSettings = state.settingsOpen && !currentState?.settingsOpen;
+  if (state.activeId !== currentState?.activeId || state.active.url !== currentState?.active.url ||
+      state.settingsOpen !== currentState?.settingsOpen) {
     addressEdited = false;
+  }
+  if (!currentState) {
+    searchEngine.replaceChildren(...state.searchEngines.map(({ id, label }) => new Option(label, id)));
   }
   currentState = state;
   const { active } = state;
-  if (!addressEdited && address.value !== active.url) address.value = active.url;
-  const secure = active.url.startsWith('https:') && !active.error;
-  const siteSymbol = byId('site-symbol');
-  siteSymbol.textContent = String.fromCodePoint(secure ? 0xe72e : active.url ? 0xe774 : 0xe721);
-  siteSymbol.title = secure ? 'HTTPS address' : active.url ? 'Website address' : 'Search or enter a website';
-  byId('back').disabled = !active.canGoBack;
-  byId('forward').disabled = !active.canGoForward;
+  const shownURL = state.settingsOpen ? '' : active.url;
+  if (!addressEdited && address.value !== shownURL) address.value = shownURL;
+  const secure = shownURL.startsWith('https:') && active.committed && !active.error;
+  const connection = byId('connection');
+  connection.disabled = !shownURL;
+  const connectionLabel = secure ? 'Connection information and certificate' : 'Connection information';
+  connection.title = connectionLabel;
+  connection.setAttribute('aria-label', connectionLabel);
+  connection.firstElementChild.textContent = String.fromCodePoint(secure ? 0xe72e : shownURL ? 0xe774 : 0xe721);
+  byId('back').disabled = !state.settingsOpen && !active.canGoBack;
+  byId('forward').disabled = state.settingsOpen || !active.canGoForward;
 
   const reload = byId('reload');
   const label = active.loading ? 'Stop loading' : 'Reload';
-  reload.hidden = !active.url;
+  reload.hidden = !shownURL;
   reload.title = active.loading ? label : label + ' (Ctrl+R)';
   reload.setAttribute('aria-label', label);
   reload.firstElementChild.textContent = String.fromCodePoint(active.loading ? 0xe71a : 0xe72c);
-  byId('loading').hidden = !active.loading;
+  byId('loading').hidden = state.settingsOpen || !active.loading;
 
   const protection = byId('protection');
+  protection.hidden = state.settingsOpen;
   protection.classList.toggle('paused', !active.protected);
   protection.title = active.protected ? 'Paper protection' : 'Ad and tracker blocking paused for this site';
   protection.setAttribute('aria-label', protection.title);
   const badge = byId('blocked-count');
   badge.hidden = !active.blocked || !active.protected;
   badge.textContent = active.blocked > 999 ? '999+' : active.blocked;
-  byId('home').hidden = Boolean(active.url);
-  byId('error').hidden = !active.error;
+  byId('settings').hidden = !state.settingsOpen;
+  searchEngine.value = state.searchEngine;
+  byId('home').hidden = state.settingsOpen || Boolean(active.url);
+  byId('error').hidden = state.settingsOpen || !active.error;
   byId('error-message').textContent = active.error;
+  if (openingSettings) searchEngine.focus();
 }
 
 function focusAddress() {
@@ -116,9 +130,13 @@ function bindSearch(form, input) {
   });
 }
 
-for (const id of ['back', 'forward', 'reload', 'retry']) {
+for (const id of ['back', 'forward', 'reload', 'retry', 'connection', 'close-settings', 'clear-data']) {
   byId(id).addEventListener('click', () => act(id));
 }
+searchEngine.addEventListener('change', () => act('search-engine', searchEngine.value));
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && currentState?.settingsOpen && event.target !== address) act('close-settings');
+});
 byId('new-tab').addEventListener('click', () => act('new'));
 for (const id of ['protection', 'menu']) {
   byId(id).addEventListener('click', () => {
@@ -134,13 +152,13 @@ address.addEventListener('focus', () => address.select());
 address.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') {
     addressEdited = false;
-    address.value = currentState?.active?.url || '';
+    address.value = currentState?.settingsOpen ? '' : currentState?.active?.url || '';
     address.blur();
   }
 });
 address.addEventListener('blur', () => {
   addressEdited = false;
-  address.value = currentState?.active?.url || '';
+  address.value = currentState?.settingsOpen ? '' : currentState?.active?.url || '';
   address.scrollLeft = 0;
 });
 bindSearch(byId('address-form'), address);

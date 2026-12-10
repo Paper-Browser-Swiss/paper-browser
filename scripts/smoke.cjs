@@ -1,9 +1,10 @@
 const assert = require('node:assert/strict');
+const { once } = require('node:events');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const http = require('node:http');
 const { setTimeout: wait } = require('node:timers/promises');
-const { nativeTheme } = require('electron');
+const { app, dialog, Menu, nativeTheme } = require('electron');
 
 async function until(check, label) {
   for (let attempt = 0; attempt < 200; attempt++) {
@@ -50,6 +51,38 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite }) {
     JSON.stringify(url) + '; document.querySelector("#address-form").requestSubmit()');
   const click = (selector) => inspect('document.querySelector(' + JSON.stringify(selector) + ').click()');
   const tabCount = (count) => inspect('document.querySelectorAll(".tab").length === ' + count);
+  const preference = path.join(app.getPath('userData'), 'settings.json');
+  async function openSettings() {
+    const originalPopup = Menu.prototype.popup;
+    let item;
+    Menu.prototype.popup = function () {
+      item = this.items.find(({ label }) => label === 'Settings');
+    };
+    try {
+      await click('#menu');
+      await until(() => item, 'Settings menu item');
+      item.click({}, window, ui);
+      await until(() => inspect('!document.querySelector("#settings").hidden'), 'Settings page');
+    } finally {
+      Menu.prototype.popup = originalPopup;
+    }
+  }
+
+  async function connectionInfo() {
+    const original = dialog.showMessageBox;
+    let message;
+    dialog.showMessageBox = async (_window, options) => {
+      message = options;
+      return { response: 0 };
+    };
+    try {
+      await click('#connection');
+      await until(() => message, 'connection information');
+      return message;
+    } finally {
+      dialog.showMessageBox = original;
+    }
+  }
   const artifacts = path.resolve(__dirname, '..', '..', 'paper-verification');
   await fs.mkdir(artifacts, { recursive: true });
 
@@ -97,6 +130,25 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite }) {
     await click('.tab:last-child .tab-close');
     await until(() => tabCount(1), 'closing a tab by its button');
     assert.equal(activeTab().id, initialTab);
+    assert.equal(await inspect('getComputedStyle(document.querySelector("#home h1")).userSelect'), 'none');
+    assert.equal(await inspect('getComputedStyle(document.querySelector("#home input")).userSelect'), 'text');
+    assert.equal(await inspect('document.querySelector("#home img").draggable'), false);
+
+    await openSettings();
+    assert.equal(await inspect('document.querySelector("#search-engine").value'), 'google');
+    const settingsPreview = await ui.capturePage(undefined, { stayHidden: true });
+    await fs.writeFile(path.join(artifacts, 'paper-settings.png'), settingsPreview.toPNG());
+    await inspect('const select = document.querySelector("#search-engine"); select.value = "duckduckgo"; ' +
+      'select.dispatchEvent(new Event("change", { bubbles: true }));');
+    await until(async () => {
+      const saved = await fs.readFile(preference, 'utf8').catch(() => '{}');
+      return JSON.parse(saved).searchEngine === 'duckduckgo';
+    }, 'search engine preference saved');
+    await click('#close-settings');
+    await until(() => inspect('document.querySelector("#settings").hidden'), 'leaving Settings');
+    await openSettings();
+    assert.equal(await inspect('document.querySelector("#search-engine").value'), 'duckduckgo');
+    await click('#close-settings');
 
     await navigate('file:///C:/Windows/win.ini');
     await until(() => inspect('!document.querySelector("#address-notice").hidden'), 'rejecting a local-file URL');
@@ -106,6 +158,11 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite }) {
     await until(() => activeTab().title === 'Paper smoke page' && !activeTab().loading && activeTab().blocked >= 2,
       'real navigation and third-party blocking');
     assert.equal(activeTab().view.getBounds().y, 76);
+    await openSettings();
+    assert.equal(window.contentView.children.includes(activeTab().view), false);
+    await click('#close-settings');
+    await until(() => window.contentView.children.includes(activeTab().view), 'restoring the page after Settings');
+    assert.match((await connectionInfo()).detail, /HTTP.*unencrypted/);
     assert.equal(received.filter(({ url }) => url.endsWith('.js')).length, 0);
     assert.ok(received.some(({ gpc }) => gpc === '1'));
     assert.equal(await page().executeJavaScript('[typeof window.paper, typeof require, typeof process].join(",")'),
@@ -118,8 +175,9 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite }) {
       'site exception allowing both requests');
     assert.ok(siteExceptions.has('paper.test'));
     assert.equal(activeTab().blocked, 0);
-    const preference = path.join(require('electron').app.getPath('userData'), 'settings.json');
-    assert.deepEqual(JSON.parse(await fs.readFile(preference, 'utf8')).siteExceptions, ['paper.test']);
+    assert.deepEqual(JSON.parse(await fs.readFile(preference, 'utf8')), {
+      searchEngine: 'duckduckgo', siteExceptions: ['paper.test'],
+    });
     toggleSite(activeTab());
     await until(() => !activeTab().loading && activeTab().blocked >= 2, 'site exception being removed');
 
@@ -148,10 +206,31 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite }) {
     await until(() => tabCount(2), 'link opening in a new tab');
     await until(() => activeTab().url === site + '/next' && !activeTab().loading, 'new tab content');
 
-    console.log('Paper smoke checks passed: tabs, both themes, HTTP navigation, redirects, back/forward, download, sandbox boundary, permissions, filter count, GPC and persistent site exception.');
-  } catch (error) {
-    if (activeTab().view) console.error(page().navigationHistory.getAllEntries(), page().navigationHistory.canGoBack());
-    throw error;
+    if (process.env.PAPER_SMOKE_HTTPS_URL) {
+      const url = new URL(process.env.PAPER_SMOKE_HTTPS_URL);
+      assert.equal(url.protocol, 'https:');
+      await click('#new-tab');
+      await until(() => tabCount(3), 'fresh HTTPS tab');
+      await navigate(url.href);
+      await until(() => activeTab().committed && !activeTab().loading &&
+        new URL(activeTab().url).origin === url.origin, 'trusted HTTPS page');
+      const details = await connectionInfo();
+      assert.equal(details.message, url.host);
+      assert.match(details.detail, /Issued by\s+\S/);
+      assert.match(details.detail, /Valid until\s+\d{4}-\d{2}-\d{2}/);
+      assert.match(details.detail, /Protocol\s+(?:TLS|QUIC)/);
+      console.log('Certificate details verified on ' + url.host + '.');
+      await click('.tab.active .tab-close');
+      await until(() => tabCount(2), 'closing the HTTPS tab');
+    }
+
+    await click('.tab.active .tab-close');
+    await until(() => tabCount(1), 'closing the second-to-last tab');
+    const windowClosed = once(window, 'closed').then(() => true);
+    void click('.tab.active .tab-close').catch(() => {});
+    assert.equal(await Promise.race([windowClosed, wait(5000, false, { ref: false })]), true);
+
+    console.log('Paper smoke checks passed: tabs including last-tab exit, settings, search preference, HTTP status, both themes, browsing, downloads and ad and tracker blocking.');
   } finally {
     server.closeAllConnections();
     server.close();

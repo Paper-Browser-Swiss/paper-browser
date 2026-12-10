@@ -1,5 +1,17 @@
 # Paper Windows build record
 
+## 0.1.3 settings and connection information
+
+Built and installed on 10 December 2026 as an update to the per-user Windows x64 installation.
+
+| Artifact | Value |
+| --- | --- |
+| Installer | `Paper-Setup-0.1.3-x64.exe` |
+| Bytes | 124,845,770 |
+| SHA-256 | `fd6ca26004e1a88476d7c9ede12571f094eba28e80e5dea7b64d3721f9a0fcdf` |
+
+All seven unit tests passed. The Chromium smoke test verified opening Settings, saving and reopening a search preference, preserving existing site exceptions, start-page selection behavior, the unencrypted HTTP indicator, closing the last tab, and certificate details from a fresh HTTPS tab on `example.com`. The installed executable matched the packaged executable, Windows registered version 0.1.3, and opening Settings in the installed app showed Google as the default.
+
 ## 0.1.2 edge-aligned tabs
 
 Built and installed on 10 December 2026. The per-user installer updated Paper in place.
