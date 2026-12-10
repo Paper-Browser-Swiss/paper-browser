@@ -86,9 +86,11 @@ function render(state) {
   syncTabs(state);
   const previous = currentState;
   const openingSettings = state.panel === 'settings' && previous?.panel !== 'settings';
-  if (state.activeId !== currentState?.activeId || state.active.url !== currentState?.active.url ||
-      state.panel !== currentState?.panel) {
+  if (state.activeId !== previous?.activeId || state.panel !== previous?.panel ||
+      state.active.addressRevision !== previous?.active.addressRevision) {
     addressEdited = false;
+    lastSuggestionEdit++;
+    renderSuggestions(null);
     byId('address-notice').hidden = true;
   }
   if (!currentState) {
@@ -178,18 +180,25 @@ function selectedCompletion(input) {
     ? inlineEdit : null;
 }
 
+function discardCompletion(input) {
+  const selected = selectedCompletion(input);
+  if (selected) input.value = selected.term;
+  if (inlineEdit?.input === input) inlineEdit = undefined;
+}
+
 function renderSuggestions(state) {
   if (state) {
     const input = byId(state.field);
     const selected = selectedCompletion(input);
-    if (state.edit !== lastSuggestionEdit || (selected?.term || input.value) !== state.term) return;
-    if (!selected && state.selected < 0 && state.completion && document.activeElement === input &&
+    if (state.edit !== lastSuggestionEdit || document.activeElement !== input ||
+        (selected?.term || input.value) !== state.term) return;
+    if (!selected && state.selected < 0 && state.completion &&
         input.selectionStart === input.value.length && input.selectionEnd === input.value.length) {
       input.value = state.completion;
       input.setSelectionRange(state.term.length, input.value.length, 'backward');
       inlineEdit = { input, term: state.term, value: input.value };
     }
-  }
+  } else if (inlineEdit) discardCompletion(inlineEdit.input);
   suggestionState = state;
   for (const input of [address, search]) {
     input.setAttribute('aria-expanded', String(state?.field === input.id));
@@ -215,11 +224,10 @@ function bindSearch(form, input, anchor = form) {
   });
   input.addEventListener('compositionend', () => suggest());
   input.addEventListener('blur', () => {
-    const selected = selectedCompletion(input);
-    if (selected) input.value = selected.term;
-    if (inlineEdit?.input === input) inlineEdit = undefined;
+    discardCompletion(input);
+    const edit = lastSuggestionEdit;
     setTimeout(() => {
-      if (document.activeElement !== input) act('suggest-close', field);
+      if (edit === lastSuggestionEdit && document.activeElement !== input) act('suggest-close', field);
     }, 180);
   });
   input.addEventListener('keydown', (event) => {
@@ -241,12 +249,11 @@ function bindSearch(form, input, anchor = form) {
     } else if (event.key === 'Escape' && hasSuggestions) {
       event.preventDefault();
       event.stopPropagation();
-      if (selected) input.value = selected.term;
-      inlineEdit = undefined;
       act('suggest-close', field);
       renderSuggestions(null);
     } else if (event.key === 'Escape' && input === address) {
       addressEdited = false;
+      address.value = currentState?.panel ? '' : currentState?.active.url || '';
       address.blur();
     }
   });
@@ -264,7 +271,7 @@ function bindSearch(form, input, anchor = form) {
     const currentQuery = query();
     if (suggestionState?.field === field && suggestionState.term === currentQuery.term &&
         (suggestionState.selected >= 0 || selected)) {
-      act('suggest-accept', { ...currentQuery, useCompletion: Boolean(selected) });
+      act('suggest-accept', { ...currentQuery, edit: suggestionState.edit, useCompletion: Boolean(selected), fallback: value });
     } else {
       act('navigate', value);
     }
@@ -294,12 +301,8 @@ address.addEventListener('input', () => {
   addressEdited = true;
   byId('address-notice').hidden = true;
 });
-address.addEventListener('focus', () => address.select());
-address.addEventListener('blur', () => {
-  addressEdited = false;
-  address.value = currentState?.panel ? '' : currentState?.active?.url || '';
-  address.scrollLeft = 0;
-});
+address.addEventListener('focus', () => { if (!addressEdited) address.select(); });
+address.addEventListener('blur', () => { if (!addressEdited) address.scrollLeft = 0; });
 bindSearch(byId('address-form'), address, address.closest('.address'));
 bindSearch(byId('search-form'), search);
 

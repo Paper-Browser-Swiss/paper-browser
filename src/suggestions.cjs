@@ -75,19 +75,21 @@ class Suggestions {
     this.render();
   }
 
-  accept({ field, term, useCompletion } = {}) {
-    if (this.state && this.state.field === field && this.state.term === term) {
+  accept({ field, term, edit, useCompletion } = {}) {
+    if (this.state && this.state.field === field && this.state.term === term && this.state.edit === edit) {
       const { selected, inline } = this.state;
-      this.pick(this.state.token, selected >= 0 ? selected : useCompletion ? inline : -1);
+      return this.pick(this.state.token, selected >= 0 ? selected : useCompletion ? inline : -1);
     }
+    return false;
   }
 
   pick(token, index) {
-    if (this.state?.token !== token || !Number.isInteger(index)) return;
+    if (this.state?.token !== token || !Number.isInteger(index)) return false;
     const item = this.state.items[index];
-    if (!item) return;
+    if (!item) return false;
     this.clear();
     this.onPick(item);
+    return true;
   }
 
   isSender(event) {

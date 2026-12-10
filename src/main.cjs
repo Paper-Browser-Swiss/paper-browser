@@ -102,6 +102,7 @@ function publish() {
     tabs: [...tabs.values()].map(({ id, title, url, favicon }) => ({ id, title, hasPage: Boolean(url), favicon })),
     active: tab && {
       url: tab.url,
+      addressRevision: tab.addressRevision,
       error: tab.error,
       committed: tab.committed,
       loading: tab.loading,
@@ -162,7 +163,7 @@ function selectTab(id, focus = true) {
 
 function addTab(url, activate = true) {
   const tab = { id: nextId++, title: 'New tab', url: '', error: '', loading: false, blocked: 0,
-    committed: false, navigation: 0 };
+    committed: false, navigation: 0, addressRevision: 0 };
   tabs.set(tab.id, tab);
   if (activate) selectTab(tab.id, !url);
   if (url) load(tab, url, activate);
@@ -325,6 +326,7 @@ function createView(tab) {
 
 function load(tab, url, focus = true) {
   if (!tab || !webURL(url) || clearing) return;
+  if (focus && tab.id === activeId) tab.addressRevision++;
   tab.view ??= createView(tab);
   setNavigation(tab, url);
   const page = contents(tab);
@@ -469,6 +471,15 @@ function visit(destination) {
   load(activeTab(), destination.url);
 }
 
+function submitAddress(value) {
+  const destination = typeof value === 'string' && value.length <= 16_384 && resolveAddress(value, settings.searchEngine);
+  if (destination) visit(destination);
+  else {
+    suggestions.clear();
+    window.webContents.send('paper:address-error');
+  }
+}
+
 function openLibraryItem({ kind, id }) {
   if (kind === 'favorite') {
     const item = library.favorites.find((entry) => entry.id === id);
@@ -575,27 +586,28 @@ function perform(action, value) {
     case 'select': selectTab(value); break;
     case 'back':
       if (panel) showPanel('');
-      else if (page?.navigationHistory.canGoBack()) page.navigationHistory.goBack();
+      else if (page?.navigationHistory.canGoBack()) {
+        tab.addressRevision++;
+        page.navigationHistory.goBack();
+      }
       break;
     case 'forward':
-      if (!panel && page?.navigationHistory.canGoForward()) page.navigationHistory.goForward();
+      if (!panel && page?.navigationHistory.canGoForward()) {
+        tab.addressRevision++;
+        page.navigationHistory.goForward();
+      }
       break;
     case 'reload':
       if (panel) break;
       if (tab?.loading) page?.stop();
       else if (tab?.error) load(tab, tab.url);
-      else page?.reload();
-      break;
-    case 'retry': load(tab, tab?.url); break;
-    case 'navigate': {
-      const destination = typeof value === 'string' && value.length <= 16_384 && resolveAddress(value, settings.searchEngine);
-      if (destination) visit(destination);
-      else {
-        suggestions.clear();
-        window.webContents.send('paper:address-error');
+      else if (page) {
+        tab.addressRevision++;
+        page.reload();
       }
       break;
-    }
+    case 'retry': load(tab, tab?.url); break;
+    case 'navigate': submitAddress(value); break;
     case 'focus': focusAddress(); break;
     case 'settings': showPanel('settings'); break;
     case 'history': showPanel('history'); break;
@@ -621,7 +633,9 @@ function perform(action, value) {
       }
       break;
     case 'suggest-step': if (value) suggestions.step(value); break;
-    case 'suggest-accept': if (value) suggestions.accept(value); break;
+    case 'suggest-accept':
+      if (value && !suggestions.accept(value)) submitAddress(value.fallback);
+      break;
     case 'suggest-close': suggestions.clear(value); break;
     case 'show-passwords': passwords.showSaved(); break;
     case 'remove-password': passwords.remove(value); break;

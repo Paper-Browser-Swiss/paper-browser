@@ -2,7 +2,7 @@
 
 ## Browser shell
 
-Paper 0.1.7 uses Electron 45.7.0 and Chromium 156.0.8078.129. Electron supplies the renderer, compositor, JavaScript engine, network stack, storage, and operating-system integration. The browser interface uses local HTML, CSS, and JavaScript.
+Paper 0.1.8 uses Electron 45.7.0 and Chromium 156.0.8078.129. Electron supplies the renderer, compositor, JavaScript engine, network stack, storage, and operating-system integration. The browser interface uses local HTML, CSS, and JavaScript.
 
 - `src/main.cjs` owns the window, tab lifecycle, navigation, shortcuts, and menus. A tab allocates a `WebContentsView` when first navigated. Only the active page view is attached to the window.
 - `src/ui/` contains the toolbar, start page, and error screen. `src/preload.cjs` exposes a small IPC bridge. The main process verifies the sender, frame, and URL before accepting actions. A Content Security Policy and a dedicated session keep the interface local.
@@ -40,6 +40,8 @@ Sites and resources allowed by the filter use Chromium's normal cookie rules and
 Paper stores submitted search terms, their last-use times, and explicitly saved favorite URLs and titles in `library.json` in the local Windows profile. It remembers up to 300 distinct queries and 300 recently visited origins. The origin records contain the scheme, hostname, port if present, and last-use time. Individual searches can be removed from Search history. Clearing the history or browsing data clears the queries and origin records while preserving favorites.
 
 The main process ranks matches by title, URL, or query. Both inputs show up to six local matches and prefer a matching website for inline completion. A saved exact YouTube search can also suggest `youtube.com`. The renderer sets the input selection to the suffix so typing replaces it, following the Chromium omnibox interaction. A trusted view displays the dropdown over the page and keeps keyboard navigation in the input. [Chromium omnibox](https://chromium.googlesource.com/chromium/src/%2B/4e4cb2d/chrome/browser/ui/views/omnibox/omnibox_view_views.cc) · [Electron view stacking](https://www.electronjs.org/docs/latest/api/view#viewaddchildviewview-index).
+
+The text the user typed stays in the field when a suggestion closes or focus moves away. While the address is being edited, page-driven URL updates leave the draft in place. Tab or panel changes and explicit browser navigation reset the address draft. When Enter races with a closing suggestion list, Paper submits the displayed input.
 
 ## Password storage and autofill
 

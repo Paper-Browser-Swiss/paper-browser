@@ -51,7 +51,8 @@ async function runLibraryChecks({ window, activeTab, site, until, click, inspect
   const submissions = [];
   const videoNavigations = [];
   // This is the final feature check. Keep synthetic searches in the test process.
-  pageSession.webRequest.onBeforeRequest({ urls: ['https://duckduckgo.com/*', 'https://www.youtube.com/*'] }, ({ url }, respond) => {
+  const urls = ['https://duckduckgo.com/*', 'https://www.youtube.com/*', 'https://youtube.com/*'];
+  pageSession.webRequest.onBeforeRequest({ urls }, ({ url }, respond) => {
     const target = new URL(url);
     if (target.hostname === 'duckduckgo.com') submissions.push(target.searchParams.get('q'));
     else videoNavigations.push(target.href);
@@ -108,6 +109,12 @@ async function runLibraryChecks({ window, activeTab, site, until, click, inspect
   await addressPopup.webContents.executeJavaScript('document.querySelector("button").click()');
   await until(() => activeTab().url === first.url && activeTab().committed, 'favorite selected by click');
 
+  await type('address', 'y', true);
+  assert.equal(await activeTab().view.webContents.executeJavaScript('history.replaceState(null, "", "#address-update"); location.href'),
+    first.url + '#address-update');
+  await until(() => activeTab().url === first.url + '#address-update', 'background address update');
+  assert.deepEqual(await selection('address'), ['y', 1, 1]);
+
   await type('address', 'blue folded paper');
   assert.deepEqual(submissions, []);
   await submit('address');
@@ -130,6 +137,18 @@ async function runLibraryChecks({ window, activeTab, site, until, click, inspect
   await type('address', 'youtube');
   await submit('address');
   await until(() => submissions.includes('youtube'), 'saved YouTube search');
+  await click('#new-tab');
+  await until(() => inspect('!document.querySelector("#home").hidden'), 'start page for a one-letter draft');
+  for (const field of ['search', 'address']) {
+    await type(field, 'y', true);
+    await popupContaining('youtube.com');
+    assert.deepEqual(await selection(field), ['youtube.com', 1, 11]);
+    await inspect('document.querySelector("#menu").focus()');
+    assert.equal((await selection(field))[0], 'y', 'keep the typed letter when focus leaves ' + field);
+  }
+  await click('.tab.active .tab-close');
+  await until(() => inspect('document.querySelectorAll(".tab").length === 4'), 'closed one-letter draft tab');
+
   await type('address', 'y', true);
   await popupContaining('youtube.com');
   assert.deepEqual(await selection('address'), ['youtube.com', 1, 11]);
@@ -145,6 +164,11 @@ async function runLibraryChecks({ window, activeTab, site, until, click, inspect
   await popupContaining('youtube.com');
   await submit('address');
   await until(() => videoNavigations.includes('https://www.youtube.com/'), 'accepted inline site address');
+  await type('address', 'y', true);
+  await popupContaining('youtube.com');
+  await inspect(`window.paper.action('suggest-close', 'address');
+    document.querySelector('#address-form').requestSubmit();`);
+  await until(() => videoNavigations.includes('https://youtube.com/'), 'submitted the displayed address as suggestions closed');
 
   await menuItem('Search history');
   await until(() => inspect('!document.querySelector("#history").hidden'), 'reopened search history');

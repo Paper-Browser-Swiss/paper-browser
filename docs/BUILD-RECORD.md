@@ -1,5 +1,17 @@
 # Paper Windows build record
 
+## 0.1.8 preserve typed search text
+
+Built and installed on 10 December 2026 as an update to the per-user Windows x64 installation.
+
+| Artifact | Value |
+| --- | --- |
+| Installer | `Paper-Setup-0.1.8-x64.exe` |
+| Bytes | 125,860,265 |
+| SHA-256 | `32f8bd082eb04b8e75860fc1a71ad72c841f4346702d382aa662e7ddf60bda13` |
+
+All 12 unit tests passed. Chromium smoke checks covered preserving `y` in both fields when focus moves away, retaining a draft when the webpage changes its URL, typing over the selected completion, and submitting while the suggestions close. The installed executable and app archive matched the build, and the installed Paper window opened.
+
 ## 0.1.7 video fullscreen, inline autocomplete, and ad blocking
 
 Built and installed on 10 December 2026 as an update to the per-user Windows x64 installation.

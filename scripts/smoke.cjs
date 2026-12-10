@@ -172,10 +172,21 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite }) {
     await until(() => page().executeJavaScript('getComputedStyle(document.querySelector("#ad-slot")).display === "none"'),
       'cosmetic blocking of an ad slot');
     window.show();
+    window.focus();
+    await until(() => window.isFocused(), 'focused video test window');
     page().focus();
-    await page().executeJavaScript('document.querySelector("#video").dispatchEvent(new MouseEvent("dblclick"))', true);
-    await until(async () => window.isFullScreen() && activeTab().view.getBounds().y === 0 &&
-      await page().executeJavaScript('document.fullscreenElement?.id === "video"'), 'video double-click fullscreen');
+    assert.equal(await page().executeJavaScript(`document.querySelector('#video').dispatchEvent(new MouseEvent('dblclick'));
+      typeof window.fullscreenAttempt;`, true), 'object', 'the fixture received the double-click');
+    try {
+      await until(async () => window.isFullScreen() && activeTab().view.getBounds().y === 0 &&
+        await page().executeJavaScript('document.fullscreenElement?.id === "video"'), 'video double-click fullscreen');
+    } catch (error) {
+      console.log('Fullscreen diagnostics', window.isFullScreen(), activeTab().view.getBounds(), await page().executeJavaScript(`[
+        !!window.fullscreenAttempt, document.fullscreenElement?.id,
+        document.hasFocus(), navigator.userActivation.isActive
+      ]`));
+      throw error;
+    }
     page().sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
     page().sendInputEvent({ type: 'keyUp', keyCode: 'Escape' });
     await until(() => !window.isFullScreen() && activeTab().view.getBounds().y === 76, 'restored browser toolbar');
