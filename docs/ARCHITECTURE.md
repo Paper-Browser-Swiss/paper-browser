@@ -2,7 +2,7 @@
 
 ## Browser shell
 
-Paper 0.2.5 uses Electron 45.7.0 and Chromium 156.0.8078.129. Electron supplies the renderer, compositor, JavaScript engine, network stack, storage, and operating-system integration. The browser interface uses local HTML, CSS, JavaScript, and a bundled font.
+Paper 0.2.6 uses Electron 45.7.0 and Chromium 156.0.8078.129. Electron supplies the renderer, compositor, JavaScript engine, network stack, storage, and operating-system integration. The browser interface uses local HTML, CSS, JavaScript, and a bundled font.
 
 - `src/main.cjs` owns application startup, sessions, and routing for trusted IPC. `src/browser-window.cjs` owns each window’s tabs, navigation, shortcuts, and menus. A tab allocates a `WebContentsView` when first navigated. Only the active page view is attached to each window.
 - `src/ui/` contains the toolbar, start page, and error screen. `src/preload.cjs` exposes a small IPC bridge. The main process verifies the sender, frame, and URL before accepting actions. A Content Security Policy and a dedicated session keep the interface local.
@@ -43,7 +43,15 @@ The main process ranks matches by title, URL, or query. Both inputs show up to s
 
 Clicking the empty address bar, pressing Ctrl+L into an empty bar, or pressing Down while it is empty requests up to six suggestions from the local library. These combine recent searches, recently visited site origins, and favorites. The address stays blank until the user types or accepts a row. An empty library keeps the popup closed, including in private windows, which use their own empty library.
 
-The text the user typed stays in the field when a suggestion closes or focus moves away. While the address is being edited, page-driven URL updates leave the draft in place. Tab or panel changes and explicit browser navigation reset the address draft. When Enter races with a closing suggestion list, Paper submits any text still displayed in the input.
+Paper focuses the address field when a window opens to a blank tab. The text the user typed stays in the field when a suggestion closes or focus moves away. While the address is being edited, page-driven URL updates leave the draft in place. Tab or panel changes and explicit browser navigation reset the address draft. When Enter arrives before the renderer displays a completion, the main process can accept the corresponding suggestion using the field, query, and edit number. Otherwise it can submit the text the user entered.
+
+The address bar star saves or removes from the same local bookmark library used by the start page, bookmarks bar, and manager. The toolbar menus use a trusted in-window view. They pass display data and action indexes to that view. Main-process callbacks stay bound to the current menu and session.
+
+## Chrome Web Store
+
+The Extensions panel opens the official store in a tab. Paper offers its own install action on an exact HTTPS store listing in a regular window. The main process downloads that ID from Google using a bounded HTTPS request. It verifies the CRX3 developer signature, the matching extension ID, and Chrome Web Store publisher signature against Chromium’s production key hash before opening the archive. Archive extraction limits file counts and total size and accepts regular files and directories inside a dedicated profile directory. The manifest’s developer key preserves the store ID when Electron loads the unpacked extension. [Chromium CRX3 format](https://chromium.googlesource.com/chromium/src/+/main/components/crx_file/crx3.proto) · [Chromium signature verifier](https://chromium.googlesource.com/chromium/src/+/refs/heads/main/components/crx_file/crx_verifier.cc)
+
+Paper shows the signed manifest’s requested access before it loads the extension. Installed paths persist in the normal profile and load at startup with file access disabled. Removing a store extension deletes its managed files. The Extensions panel also accepts an existing unpacked directory. Store extensions can be refreshed manually by removing and reinstalling them. Available APIs come from Electron. [Electron extension support](https://www.electronjs.org/docs/latest/api/extensions)
 
 ## Password storage and autofill
 
@@ -62,5 +70,7 @@ The smoke test checks a same-origin fixture icon in the tab strip and on a saved
 Set `PAPER_SMOKE_PASSWORDS=1` to run the password checks with synthetic logins. This extension uses OpenSSL from Git for Windows or the executable on PATH to generate a loopback certificate. Its exact fingerprint is trusted only in the isolated test session. Tests cover confirmation, encryption, explicit fill, origin and port isolation, unsafe forms, and removal.
 
 Library smoke checks use an isolated profile and intercept synthetic searches before they leave the app. They exercise favorites, query history, empty address suggestions, inline selection, typing over the suffix, accepting a completion, keyboard and mouse selection, and clearing history. Appearance smoke checks verify that the bundled font loads in the browser interface, suggestions, and dialogs. Set `PAPER_SMOKE_LIBRARY_PREVIEW=1` to briefly show the isolated start page and suggestion panel for visual inspection.
+
+Set `PAPER_SMOKE_WEB_STORE_ID` to a public extension ID to exercise the live Chrome Web Store listing, signed package download, permission prompt, installation, and removal in an isolated profile.
 
 The smoke suite checks entering video fullscreen and restoring the toolbar with Esc. Set `PAPER_SMOKE_VIDEO_FIXTURE=1` to check the video preload and site exception with synthetic player data served over loopback HTTPS. Set `PAPER_SMOKE_YOUTUBE_URL` to a public YouTube watch URL to also try live playback and double-click fullscreen.

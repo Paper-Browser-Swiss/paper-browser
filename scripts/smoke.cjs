@@ -4,8 +4,9 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const http = require('node:http');
 const { setTimeout: wait } = require('node:timers/promises');
-const { app, BrowserWindow, Menu } = require('electron');
+const { app, BrowserWindow } = require('electron');
 const { dialogChecks } = require('./dialog-smoke.cjs');
+const { toolbarMenuChecks } = require('./toolbar-menu-smoke.cjs');
 
 async function until(check, label) {
   for (let attempt = 0; attempt < 200; attempt++) {
@@ -63,19 +64,10 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
   const tabCount = (count) => inspect('document.querySelectorAll(".tab").length === ' + count);
   const preference = path.join(app.getPath('userData'), 'settings.json');
   const panels = dialogChecks(window, until);
+  const menu = toolbarMenuChecks(window, until, click);
   async function menuItem(label) {
-    const originalPopup = Menu.prototype.popup;
-    let item;
-    Menu.prototype.popup = function () {
-      item = this.items.find((entry) => entry.label === label);
-    };
-    try {
-      await click('#menu');
-      await until(() => item, label + ' menu item');
-      item.click({}, window, ui);
-    } finally {
-      Menu.prototype.popup = originalPopup;
-    }
+    await menu.open();
+    await menu.select(label);
   }
 
   async function openSettings() {
@@ -284,9 +276,13 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
     const { runLibraryChecks } = require('./library-smoke.cjs');
     const { expandedChecks } = require('./expanded-smoke.cjs');
     await expandedChecks({ services, window, activeTab, inspect, site, until, click, tabCount });
-    await runLibraryChecks({ window, activeTab, site, until, click, inspect, artifacts });
+    await runLibraryChecks({ window, activeTab, site, until, click, inspect, artifacts, services });
     const { runThemeChecks } = require('./theme-smoke.cjs');
     await runThemeChecks({ window, services, inspect, click, openSettings, menuItem, panels, until, tabCount, preference, artifacts });
+    if (process.env.PAPER_SMOKE_WEB_STORE_ID) {
+      const { runWebStoreChecks } = require('./web-store-smoke.cjs');
+      await runWebStoreChecks({ services, until, id: process.env.PAPER_SMOKE_WEB_STORE_ID });
+    }
 
     await click('.tab.active .tab-close');
     await until(() => tabCount(1), 'closing the second-to-last tab');

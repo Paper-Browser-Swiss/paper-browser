@@ -115,6 +115,9 @@
       else if (document.activeElement !== control) control.value = state.options[control.dataset.setting] || '';
     }
     const bar = byId('bookmark-bar');
+    const toggleBar = byId('bookmark-toolbar-toggle');
+    toggleBar.textContent = state.toolbarBookmarks ? 'Hide bookmarks bar' : 'Show bookmarks bar';
+    toggleBar.setAttribute('aria-pressed', String(state.toolbarBookmarks));
     bar.hidden = !state.toolbarBookmarks || !state.favorites.length;
     if (!bar.hidden && (state.libraryRevision !== previous?.libraryRevision || previous?.toolbarBookmarks !== state.toolbarBookmarks)) {
       bar.replaceChildren(...state.favorites.slice(0, 30).map(({ id, title }) => button(title, () => act('open-favorite', id))));

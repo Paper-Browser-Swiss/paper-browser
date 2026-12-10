@@ -1,5 +1,18 @@
 # Paper Windows build record
 
+## 0.2.6 startup autocomplete, bookmarks, and the Chrome Web Store
+
+Built and installed on 11 December 2026 as a per-user Windows x64 update.
+
+| Artifact | Value |
+| --- | --- |
+| Installer | `Paper-Setup-0.2.6-x64.exe` |
+| Bytes | 126,622,199 |
+| SHA-256 | `edf989922fc19302f23db0fc3faca54aaee5956353fca965b0b886eb434df476` |
+| Update assets | `paper-update.json` and `paper-update.sig` |
+
+All 21 unit tests and the Chromium smoke suite passed. Checks confirmed startup address focus, immediate Enter on a remembered YouTube prefix, bookmark creation from the address bar, bookmarks bar toggling, and menus within the window. The live Store test verified the official signed uBlock Origin Lite package, showed its requested access, installed it into the isolated profile, and removed the extension and its files. Reused package bytes with the wrong ID or altered archive contents were rejected. Electron emitted background-script fetch warnings for the test extension, so this check establishes the installation flow. The installed executable and app archive matched the build, and Paper reopened.
+
 ## 0.2.5 address bar spacing
 
 Built and installed on 11 December 2026 as a per-user Windows x64 update.

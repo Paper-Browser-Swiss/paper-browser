@@ -17,9 +17,11 @@ const { PDF_LIMIT } = require('./documents.cjs');
 const { chooseText, saveText, readBookmarks, writeBookmarks, readLogins } = require('./transfer.cjs');
 const { safeSelector } = require('./protection.cjs');
 const { Favicons } = require('./favicons.cjs');
+const { WEB_STORE, storeExtensionId, stageStoreExtension, removeStoreDirectory } = require('./web-store.cjs');
 
 const TAB_ROW_HEIGHT = 34;
 const CHROME_HEIGHT = 76;
+const storeInstalls = new Set();
 const uiPath = path.join(__dirname, 'ui', 'index.html');
 const uiURL = pathToFileURL(uiPath).href;
 const uiRoot = pathToFileURL(path.dirname(uiPath) + path.sep).href;
@@ -55,6 +57,7 @@ async function createBrowserWindow(services, options = {}) {
   let closing = false;
   let browserFullscreen = false;
   let find;
+  let bookmarkBarVisible = false;
   let passwordSuggestion;
   const closedTabs = [];
   const tabs = new Map();
@@ -88,6 +91,7 @@ async function createBrowserWindow(services, options = {}) {
     const tab = activeTab();
     if (!tab) return;
     const page = contents(tab);
+    const storeId = !privateMode && !panel && tab.committed && !tab.error && storeExtensionId(tab.url);
     window.webContents.send('paper:state', {
       windowId: window.id,
       activeId,
@@ -121,6 +125,8 @@ async function createBrowserWindow(services, options = {}) {
       extensions: panel === 'extensions' && !privateMode ? browsing.extensions.getAllExtensions().map(({ id, name, version }) => ({ id, name, version })) : [],
       active: tab && {
         url: tab.url,
+        bookmarked: !privateMode && tab.committed && library.favorites.some(({ url }) => url === tab.url),
+        storeInstallable: Boolean(storeId && !storeInstalls.has(storeId) && !browsing.extensions.getExtension(storeId)),
         document: tab.url === tab.documentURL ? tab.documentTitle : '',
         addressRevision: tab.addressRevision,
         error: tab.error,
@@ -132,7 +138,11 @@ async function createBrowserWindow(services, options = {}) {
         canGoForward: page?.navigationHistory.canGoForward(),
       },
     });
-    if (settings.toolbarBookmarks) layout();
+    const showBookmarkBar = !privateMode && Boolean(settings.toolbarBookmarks && library.favorites.length);
+    if (showBookmarkBar !== bookmarkBarVisible) {
+      bookmarkBarVisible = showBookmarkBar;
+      layout();
+    }
     if (!privateMode) services.changed();
   }
 
@@ -598,10 +608,18 @@ async function createBrowserWindow(services, options = {}) {
   }
 
   function showMenu(items, position) {
-    suggestions.clear();
-    const [width] = window.getContentSize();
-    const x = Number.isFinite(position) ? Math.max(0, Math.min(width - 1, Math.round(position))) : 0;
-    Menu.buildFromTemplate(items).popup({ window, x, y: CHROME_HEIGHT - 2 });
+    const actions = [];
+    const describe = (entries) => entries.map(({ label, type, enabled, accelerator, checked, click, submenu }) => ({
+      label, type, enabled: enabled !== false, accelerator, checked,
+      children: submenu && describe(submenu),
+      action: enabled !== false && click ? actions.push(click) - 1 : undefined,
+    }));
+    const menu = describe(items);
+    const right = Number.isFinite(position) ? Math.max(8, Math.round(position)) : 8;
+    void dialogs.show({ title: 'Paper menu', menu, right, buttons: Array(actions.length + 1).fill(''),
+      cancelId: actions.length }).then(({ response }) => {
+      if (!closing) actions[response]?.();
+    });
   }
 
   async function paperMenu(position) {
@@ -617,13 +635,12 @@ async function createBrowserWindow(services, options = {}) {
       { label: 'Settings', accelerator: 'Ctrl+,', click: () => showPanel('settings') },
       { label: 'Search history', enabled: !privateMode, accelerator: 'Ctrl+H', click: () => showPanel('history') },
       { label: 'Downloads', enabled: !privateMode, accelerator: 'Ctrl+J', click: () => showPanel('downloads') },
-      { label: 'Bookmarks', enabled: !privateMode, click: () => showPanel('bookmarks') },
+      { label: 'Bookmarks', accelerator: 'Ctrl+Shift+O', enabled: !privateMode, click: () => showPanel('bookmarks') },
+      { label: 'Show bookmarks bar', accelerator: 'Ctrl+Shift+B', type: 'checkbox', checked: Boolean(settings.toolbarBookmarks),
+        enabled: !privateMode, click: () => perform('toggle-bookmarks-bar') },
       favorite
-        ? { label: 'Remove from favorites', click: () => {
-          const error = updateLibrary(() => library.removeFavorite(favorite.id));
-          if (error) notice(error);
-        } }
-        : { label: 'Add to favorites', accelerator: 'Ctrl+D', enabled: !privateMode && !panel && Boolean(tab?.committed),
+        ? { label: 'Remove bookmark', enabled: !panel, click: () => toggleBookmark(tab) }
+        : { label: 'Bookmark this page', accelerator: 'Ctrl+D', enabled: !privateMode && !panel && Boolean(tab?.committed),
           click: () => favoritePage(tab) },
       passwordMenu,
       { label: 'Page', submenu: [
@@ -687,7 +704,15 @@ async function createBrowserWindow(services, options = {}) {
     if (privateMode) return;
     if (panel || tab !== activeTab() || !tab?.committed) return;
     const error = updateLibrary(() => library.saveFavorite({ url: tab.url, title: tab.title }, tab.favicon));
-    notice(error || 'Added to favorites.');
+    notice(error || 'Bookmark added.');
+  }
+
+  function toggleBookmark(tab) {
+    if (privateMode || panel || !tab?.committed || !webURL(tab.url)) return;
+    const bookmark = library.favorites.find(({ url }) => url === tab.url);
+    if (!bookmark) return favoritePage(tab);
+    const error = updateLibrary(() => library.removeFavorite(bookmark.id));
+    notice(error || 'Bookmark removed.');
   }
 
   function visit(destination) {
@@ -763,7 +788,7 @@ async function createBrowserWindow(services, options = {}) {
   }
 
   function changeOption({ name, value } = {}) {
-    if (privateMode || panel !== 'settings') return;
+    if (privateMode || (panel !== 'settings' && name !== 'toolbarBookmarks')) return;
     const valid = validateSetting(name, value);
     if (valid === undefined) { notice('Enter a valid value for this setting.'); publish(); return; }
     const next = { ...settings, [name]: valid };
@@ -812,11 +837,59 @@ async function createBrowserWindow(services, options = {}) {
     } else {
       const extension = typeof id === 'string' && browsing.extensions.getExtension(id);
       if (!extension) return;
+      const paths = (settings.extensions || []).filter((directory) => directory !== extension.path);
+      saveSettings(settingsPath, { ...settings, extensions: paths });
       browsing.extensions.removeExtension(id);
-      settings.extensions = (settings.extensions || []).filter((directory) => directory !== extension.path);
+      settings.extensions = paths;
+      services.publishAll();
+      await removeStoreDirectory(path.join(app.getPath('userData'), 'store-extensions'), extension.path);
+      return;
     }
     saveSettings(settingsPath, settings);
     services.publishAll();
+  }
+
+  async function installStoreExtension(tab) {
+    if (privateMode || panel || !tab?.committed || tab.error) return;
+    const id = storeExtensionId(tab.url);
+    if (!id || storeInstalls.has(id) || browsing.extensions.getExtension(id)) return;
+    const stillOnListing = () => !closing && !panel && activeTab() === tab && tab.committed && storeExtensionId(tab.url) === id;
+    const root = path.join(app.getPath('userData'), 'store-extensions');
+    const list = (entries) => entries.length ? entries.slice(0, 12).map((entry) => entry.slice(0, 250))
+      .concat(entries.length > 12 ? [`and ${entries.length - 12} more`] : []).join('\n') : 'None listed';
+    let staged;
+    let retained = false;
+    storeInstalls.add(id);
+    services.publishAll();
+    notice('Verifying the Chrome Web Store download…');
+    try {
+      staged = await stageStoreExtension(root, id, process.versions.chrome);
+      if (!stillOnListing()) return;
+      const rows = [['Version', staged.version], ['Requested access', list(staged.access)]];
+      if (staged.optional.length) rows.push(['Optional access', list(staged.optional)]);
+      const { response } = await dialogs.show({ title: 'Install extension', message: staged.name, rows,
+        detail: 'Extensions can read or change pages covered by their permissions.',
+        buttons: ['Cancel', 'Install extension'], cancelId: 0 });
+      if (response !== 1 || !stillOnListing() || browsing.extensions.getExtension(id)) return;
+      if (settings.extensions?.length >= 50) throw new Error('Remove an extension before installing another.');
+      const extension = await browsing.extensions.loadExtension(staged.directory, { allowFileAccess: false });
+      try {
+        if (extension.id !== id || !stillOnListing()) throw new Error('The extension or active listing changed.');
+        const paths = [...(settings.extensions || []), staged.directory];
+        if (paths.length > 50) throw new Error('Remove an extension before installing another.');
+        saveSettings(settingsPath, { ...settings, extensions: paths });
+        settings.extensions = paths;
+      } catch (error) {
+        browsing.extensions.removeExtension(extension.id);
+        throw error;
+      }
+      retained = true;
+      notice('Extension installed.');
+    } finally {
+      storeInstalls.delete(id);
+      services.publishAll();
+      if (staged && !retained) await removeStoreDirectory(root, staged.directory);
+    }
   }
 
   async function hideElement(tab) {
@@ -1027,7 +1100,11 @@ async function createBrowserWindow(services, options = {}) {
       case 'downloads': if (!privateMode) showPanel('downloads'); break;
       case 'download-action': if (!privateMode && panel === 'downloads') services.downloads.act(value?.id, value?.command); break;
       case 'books': if (!privateMode) showPanel('bookmarks'); break;
+      case 'toggle-bookmark': toggleBookmark(tab); break;
+      case 'toggle-bookmarks-bar': changeOption({ name: 'toolbarBookmarks', value: !settings.toolbarBookmarks }); break;
       case 'extensions': if (!privateMode) showPanel('extensions'); break;
+      case 'open-web-store': if (!privateMode && panel === 'extensions') addTab(WEB_STORE + '/'); break;
+      case 'install-store-extension': void installStoreExtension(tab).catch((error) => notice(error.message)); break;
       case 'close-panel': if (panel === value) showPanel(''); break;
       case 'setting': changeOption(value); break;
       case 'filter-import': case 'filter-update': void protectionAction(action).catch((error) => notice(error.message)); break;
@@ -1129,7 +1206,8 @@ async function createBrowserWindow(services, options = {}) {
       action = { n: 'new-window', l: 'focus', t: 'new', w: 'close', r: 'reload', d: 'favorite-page', h: 'history',
         ',': 'settings', f: 'find', j: 'downloads', p: 'print', o: 'open-pdf', '+': 'zoom-in', '=': 'zoom-in', '-': 'zoom-out', '0': 'zoom-reset' }[key];
       }
-    else if (input.control && input.shift && !input.alt) action = { n: 'private-window', t: 'reopen', i: 'devtools', '+': 'zoom-in' }[key];
+    else if (input.control && input.shift && !input.alt) action = { n: 'private-window', t: 'reopen', i: 'devtools',
+      b: 'toggle-bookmarks-bar', o: 'books', '+': 'zoom-in' }[key];
       else if (input.alt && !input.control) action = { arrowleft: 'back', arrowright: 'forward' }[key];
       else if (key === 'f5') action = 'reload';
     else if (key === 'f11') action = 'fullscreen';
@@ -1195,7 +1273,7 @@ async function createBrowserWindow(services, options = {}) {
   window.on('resize', layout);
   window.on('enter-full-screen', layout);
   window.on('leave-full-screen', () => { browserFullscreen = false; layout(); });
-  window.on('blur', () => suggestions.clear());
+  window.on('blur', () => { suggestions.clear(); dialogs.dismissMenu(); });
   window.on('close', () => {
     closing = true;
     dialogs.dispose();
@@ -1247,7 +1325,10 @@ async function createBrowserWindow(services, options = {}) {
   for (const url of initialTabs.length ? initialTabs : ['']) addTab(webURL(url)?.href, false);
   activeId = [...tabs.keys()][Math.max(0, Math.min(activeIndex, tabs.size - 1))];
   showActivePage();
-  if (!hidden) window.once('ready-to-show', () => window.show());
+  if (!hidden) window.once('ready-to-show', () => {
+    window.show();
+    if (!activeTab()?.url) focusAddress();
+  });
   await window.loadFile(uiPath);
   publish();
   return api;

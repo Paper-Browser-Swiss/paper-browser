@@ -10,6 +10,7 @@ const { addressTarget, resolveAddress, webURL } = require('../src/urls.cjs');
 const { readSettings, saveSettings } = require('../src/settings.cjs');
 const { passwordOrigin, validLogin } = require('../src/password-vault.cjs');
 const { Library } = require('../src/library.cjs');
+const { storeExtensionId, verifyCRX } = require('../src/web-store.cjs');
 const { faviconCandidates } = require('../src/favicons.cjs');
 const { shouldBlock, siteKey, loadFilterSources } = require('../src/privacy.cjs');
 const { SessionState } = require('../src/session-state.cjs');
@@ -103,6 +104,16 @@ test('local site completions keep only the origin and support a previous YouTube
   assert.equal(reopened.resolveSite('https://www.youtube.com'), null);
   assert.deepEqual(reopened.recentSuggestions().map(({ kind }) => kind), ['favorite']);
   assert.deepEqual(new Library(null).recentSuggestions(), []);
+});
+
+test('extension install requires a real store listing and a signed package', () => {
+  const id = 'ddkjiahejlhfcafbddmgiahcphecmpfh';
+  assert.equal(storeExtensionId(`https://chromewebstore.google.com/detail/example/${id}?hl=en`), id);
+  assert.equal(storeExtensionId(`https://chromewebstore.google.com/detail/${id}`), id);
+  assert.equal(storeExtensionId(`https://example.org/detail/${id}`), '');
+  assert.equal(storeExtensionId(`http://chromewebstore.google.com/detail/${id}`), '');
+  assert.equal(storeExtensionId(`https://chromewebstore.google.com:4430/detail/${id}`), '');
+  assert.throws(() => verifyCRX(Buffer.from('Cr24\x03\0\0\0\x04\0\0\0\x0a\x15\0\0\0'), id), /Truncated extension header/);
 });
 
 test('legacy site exceptions survive adding or updating the search preference', (test) => {

@@ -82,6 +82,10 @@ class Dialogs {
     if (this.ready && this.current) this.view.webContents.focus();
   }
 
+  dismissMenu() {
+    if (this.current?.menu) this.finish(this.current.cancelId, false);
+  }
+
   finish(response, restoreFocus = true) {
     if (!this.current) return;
     const { resolve, previousFocus } = this.current;

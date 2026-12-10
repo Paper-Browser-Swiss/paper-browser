@@ -138,6 +138,15 @@ function render(state) {
   reload.firstElementChild.textContent = String.fromCodePoint(active.loading ? 0xe71a : 0xe72c);
   byId('loading').hidden = Boolean(state.panel) || !active.loading;
 
+  const bookmark = byId('bookmark');
+  const bookmarkLabel = active.bookmarked ? 'Remove bookmark' : 'Bookmark this page';
+  bookmark.hidden = Boolean(state.panel || state.privateMode || !active.committed || !active.url || active.document || active.error);
+  bookmark.title = bookmarkLabel;
+  bookmark.setAttribute('aria-label', bookmarkLabel);
+  bookmark.setAttribute('aria-pressed', String(Boolean(active.bookmarked)));
+  bookmark.firstElementChild.textContent = String.fromCodePoint(active.bookmarked ? 0xe735 : 0xe734);
+  byId('install-store-extension').hidden = !active.storeInstallable;
+
   const protection = byId('protection');
   protection.hidden = Boolean(state.panel);
   protection.classList.toggle('paused', !active.protected);
@@ -224,8 +233,10 @@ function renderSuggestions(state) {
 
 function bindSearch(form, input, anchor = form) {
   const field = input.id;
+  let completionRequested = false;
   const query = () => ({ field, term: selectedCompletion(input)?.term || input.value });
   function suggest(complete = false) {
+    completionRequested = complete;
     const { x, top, bottom, width } = anchor.getBoundingClientRect();
     act('suggest', { ...query(), edit: ++lastSuggestionEdit, complete, anchor: { x, top, bottom, width } });
   }
@@ -236,7 +247,7 @@ function bindSearch(form, input, anchor = form) {
     input.addEventListener('click', suggestRecent);
     window.paper.onFocusAddress((showRecent) => {
       input.focus();
-      input.select();
+      if (showRecent || !addressEdited) input.select();
       if (showRecent) suggestRecent();
     });
   }
@@ -250,6 +261,7 @@ function bindSearch(form, input, anchor = form) {
   });
   input.addEventListener('compositionend', () => suggest());
   input.addEventListener('blur', () => {
+    completionRequested = false;
     discardCompletion(input);
     const edit = lastSuggestionEdit;
     setTimeout(() => {
@@ -258,12 +270,18 @@ function bindSearch(form, input, anchor = form) {
   });
   input.addEventListener('keydown', (event) => {
     if (event.isComposing) return;
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      form.requestSubmit();
+      return;
+    }
     const selected = selectedCompletion(input);
     const hasSuggestions = suggestionState?.field === field && suggestionState.term === query().term;
     if (selected && !event.shiftKey && !event.ctrlKey && !event.altKey && ['Tab', 'ArrowRight', 'End'].includes(event.key)) {
       event.preventDefault();
       input.setSelectionRange(input.value.length, input.value.length);
       inlineEdit = undefined;
+      completionRequested = false;
       act('suggest-close', field);
       renderSuggestions(null);
     } else if (hasSuggestions && ['ArrowDown', 'ArrowUp'].includes(event.key)) {
@@ -278,6 +296,7 @@ function bindSearch(form, input, anchor = form) {
     } else if (event.key === 'Escape' && hasSuggestions) {
       event.preventDefault();
       event.stopPropagation();
+      completionRequested = false;
       act('suggest-close', field);
       renderSuggestions(null);
     } else if (event.key === 'Escape' && input === address) {
@@ -302,9 +321,13 @@ function bindSearch(form, input, anchor = form) {
     addressEdited = false;
     if (choosingSuggestion) {
       act('suggest-accept', { ...currentQuery, edit: suggestionState.edit, useCompletion: Boolean(selected), fallback: value });
+    } else if (!suggestionState && completionRequested && input.selectionStart === input.value.length &&
+        input.selectionEnd === input.value.length) {
+      act('suggest-accept', { ...currentQuery, edit: lastSuggestionEdit, useCompletion: true, fallback: value });
     } else {
       act('navigate', value);
     }
+    completionRequested = false;
     inlineEdit = undefined;
     input.blur();
     renderSuggestions(null);
@@ -316,6 +339,7 @@ for (const id of ['back', 'forward', 'reload', 'retry', 'connection', 'close-set
   byId(id).addEventListener('click', () => act(id));
 }
 searchEngine.addEventListener('change', () => act('search-engine', searchEngine.value));
+byId('bookmark').addEventListener('click', () => act('toggle-bookmark'));
 managePasswords.addEventListener('click', () => showPasswords(passwordPanel.hidden));
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && currentState?.panel && event.target !== address) act('close-' + currentState.panel);
@@ -323,7 +347,7 @@ document.addEventListener('keydown', (event) => {
 byId('new-tab').addEventListener('click', () => act('new'));
 for (const id of ['protection', 'menu']) {
   byId(id).addEventListener('click', () => {
-    act(id, byId(id).getBoundingClientRect().left);
+    act(id, window.innerWidth - byId(id).getBoundingClientRect().right);
   });
 }
 

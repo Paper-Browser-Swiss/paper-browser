@@ -39,6 +39,10 @@
           </button>
           <input type="text" id="address" aria-label="Address and search bar" role="combobox" aria-autocomplete="list" aria-expanded="false" placeholder="Search or enter a website" spellcheck="false" autocomplete="off" maxlength="16384">
         </form>
+        <button class="icon-button" id="install-store-extension" type="button" data-action="install-store-extension" hidden>Install extension</button>
+        <button class="icon-button" id="bookmark" type="button" title="Bookmark this page" aria-label="Bookmark this page" aria-pressed="false" hidden>
+          <span class="glyph" aria-hidden="true">&#xE734;</span>
+        </button>
         <button class="icon-button protection" id="protection" type="button" title="Paper protection" aria-label="Paper protection" aria-haspopup="menu">
           <span class="glyph" aria-hidden="true">&#xEA18;</span><span id="blocked-count" aria-hidden="true" hidden></span>
         </button>
@@ -108,6 +112,7 @@
       <h1>Bookmarks</h1>
     </div><div class="tool-actions">
       <button id="bookmark-add" class="settings-button" type="button">Add bookmark</button>
+      <button id="bookmark-toolbar-toggle" class="settings-button" type="button" data-action="toggle-bookmarks-bar" aria-pressed="false">Show bookmarks bar</button>
       <button class="settings-button" type="button" data-action="import-bookmarks">Import bookmarks</button>
       <button class="settings-button" type="button" data-action="export-bookmarks">Export bookmarks</button>
     </div><div id="bookmark-manager"></div></div>
@@ -116,7 +121,10 @@
     <div class="settings-panel"><div class="settings-heading">
       <button class="icon-button" type="button" aria-label="Close extensions" data-close-panel="extensions">‹</button>
       <h1>Extensions</h1>
-    </div><button class="settings-button" type="button" data-action="add-extension">Load unpacked extension</button>
+    </div><div class="tool-actions">
+      <button class="settings-button" type="button" data-action="open-web-store">Open Chrome Web Store</button>
+      <button class="settings-button" type="button" data-action="add-extension">Load unpacked extension</button>
+    </div><p>On a store listing, select <strong>Install extension</strong> in Paper’s address bar.</p>
     <ul id="extension-list" class="history-list"></ul></div>
   </main>
   <main id="autofill" class="settings" aria-label="Autofill" hidden>

@@ -12,9 +12,10 @@ Paper is a small Windows browser built on Chromium via Electron. It has visible 
 - Closing the last tab closes Paper.
 - Select the lock in the address field to view the HTTPS certificate issuer, subject, validity, and connection details. For HTTP sites, the connection panel identifies the page as unencrypted. Connection details and **⋯ → About Paper** display inside the browser window.
 - Select the shield to see how many requests Paper blocked on the current page. Its checkbox pauses or resumes blocking for that site.
-- Use **⋯ → Add to favorites** to save a page. Favorites appear on the start page, where you can add, edit, or remove them.
+- Select the star in the address bar to save or remove a bookmark. Open **⋯ → Bookmarks** to organize, import, and export bookmarks. Bookmarks also appear as favorites on the start page. Use **Ctrl+Shift+B** to toggle the bookmarks bar.
 - Click the empty address bar to see recent searches, visited sites, and favorites from this device. Use the arrow keys and Enter to open a suggestion, or click it.
 - As you type in either search field, Paper can complete a visited website, favorite, or previous search. The suggested text is selected in blue so you can type over it. Press Enter to accept, or use the arrow keys to choose another match.
+- Open **⋯ → Extensions → Open Chrome Web Store**. On an extension listing, select **Install extension** in Paper’s address bar and review the requested access. The installed extension uses the Chrome extension APIs Electron supports. [Electron extension compatibility](https://www.electronjs.org/docs/latest/api/extensions)
 - Open **⋯ → Search history** to repeat or remove a search. **Clear search history** also clears the visited sites used for suggestions.
 - Double-click a video player that supports fullscreen. Press Esc to return to the browser.
 - Select **Clear browsing data** in Settings to close open tabs and erase search history, visited-site suggestions, cookies, site storage, and cached data.
@@ -30,7 +31,9 @@ Paper fills visible top-level sign-in forms whose controls submit by POST to the
 | Ctrl+L | Focus the address bar and show recent suggestions if it is empty |
 | Ctrl+T | Open a tab |
 | Ctrl+W | Close the active tab |
-| Ctrl+D | Add the current page to favorites |
+| Ctrl+D | Bookmark the current page |
+| Ctrl+Shift+B | Toggle the bookmarks bar |
+| Ctrl+Shift+O | Open Bookmarks |
 | Ctrl+H | Open search history |
 | Ctrl+, | Open Settings |
 | Ctrl+Tab / Ctrl+Shift+Tab | Switch tabs |
@@ -54,6 +57,6 @@ npm run test:smoke
 npm run dist
 ```
 
-The installer is written to `dist/Paper-Setup-0.2.5-x64.exe`. It installs for the current Windows user. To remove it, open **Settings → Apps → Installed apps → Paper**. The development and build commands compile the checked-in filter lists before launching or packaging.
+The installer is written to `dist/Paper-Setup-0.2.6-x64.exe`. It installs for the current Windows user. To remove it, open **Settings → Apps → Installed apps → Paper**. The development and build commands compile the checked-in filter lists before launching or packaging.
 
 See the [Paper 0.2 feature and release guide](docs/PAPER-0.2.md), [architecture and privacy](docs/ARCHITECTURE.md), [design and assets](docs/DESIGN.md), [third-party notices](docs/THIRD-PARTY.md), and the [Windows build and verification record](docs/BUILD-RECORD.md).

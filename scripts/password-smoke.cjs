@@ -4,7 +4,8 @@ const { X509Certificate } = require('node:crypto');
 const fs = require('node:fs/promises');
 const https = require('node:https');
 const path = require('node:path');
-const { app, Menu } = require('electron');
+const { app } = require('electron');
+const { toolbarMenuChecks } = require('./toolbar-menu-smoke.cjs');
 const { dialogChecks } = require('./dialog-smoke.cjs');
 
 const hosts = ['login.paper.test', 'other.paper.test'];
@@ -67,22 +68,17 @@ async function runPasswordChecks({ window, activeTab, until, click, navigate, in
     return server.address().port;
   };
 
-  const getMenu = async () => {
-    const original = Menu.prototype.popup;
-    let item;
-    Menu.prototype.popup = function () {
-      item = this.items.find(({ label }) => label === 'Passwords');
-    };
-    try {
-      await click('#menu');
-      await until(() => item, 'Passwords menu');
-      return item;
-    } finally {
-      Menu.prototype.popup = original;
-    }
+  const menu = toolbarMenuChecks(window, until, click);
+  const passwordOptions = async () => {
+    await menu.open();
+    await menu.select('Passwords');
+    return menu.labels();
   };
-  const choose = (item) => item.click({}, window, window.webContents);
-  const accountItems = (item) => item.submenu.items.filter(({ label }) => label.startsWith('Fill '));
+  const accountItems = (labels) => labels.filter((label) => label.startsWith('Fill '));
+  const checkNoAccounts = async () => {
+    assert.deepEqual(accountItems(await passwordOptions()), []);
+    await menu.dismiss();
+  };
   const navigateTo = async (url) => {
     await navigate(url);
     await until(() => activeTab()?.url === url && activeTab().committed && !activeTab().loading, 'fixture navigation');
@@ -94,14 +90,16 @@ async function runPasswordChecks({ window, activeTab, until, click, navigate, in
   const panels = dialogChecks(window, until);
   async function rejectedFill(url) {
     await navigateTo(url);
-    const [account] = accountItems(await getMenu());
-    choose(account);
+    const [account] = accountItems(await passwordOptions());
+    await menu.select(account);
     assert.equal((await panels.waitForDialog('Paper passwords')).message, 'Paper couldn’t fill this login.');
     await panels.respond('Done');
   }
 
   try {
-    assert.equal((await getMenu()).enabled, false);
+    await menu.open();
+    assert.equal(await menu.enabled('Passwords'), false);
+    await menu.dismiss();
     const port = await serve();
     const otherPort = await serve();
     origin = 'https://' + hosts[0] + ':' + port;
@@ -114,9 +112,9 @@ async function runPasswordChecks({ window, activeTab, until, click, navigate, in
     assert.deepEqual(await fields(), ['', '']);
     await pageJS('document.querySelector("#user").value = ' + JSON.stringify(username) + ';' +
       'document.querySelector("#pass").value = ' + JSON.stringify(password) + ';');
-    const saveItem = () => getMenu().then((item) => item.submenu.items.find(({ label }) => label.startsWith('Save login')));
+    const save = async () => menu.select((await passwordOptions()).find((label) => label.startsWith('Save login')));
 
-    choose(await saveItem());
+    await save();
     const shown = await panels.waitForDialog('Save login');
     assert.match(shown.detail, /login\.paper\.test/);
     assert.ok(!shown.detail.includes(password));
@@ -124,7 +122,7 @@ async function runPasswordChecks({ window, activeTab, until, click, navigate, in
     await panels.respond('Cancel');
     await assert.rejects(fs.access(vaultPath), { code: 'ENOENT' });
 
-    choose(await saveItem());
+    await save();
     await panels.waitForDialog('Save login');
     await panels.respond('Save');
     let encrypted;
@@ -137,19 +135,23 @@ async function runPasswordChecks({ window, activeTab, until, click, navigate, in
 
     await navigateTo(origin + '/login?opened=again');
     assert.deepEqual(await fields(), ['', '']);
-    const [saved] = accountItems(await getMenu());
-    assert.ok(saved.label.includes(username));
-    choose(saved);
+    const [saved] = accountItems(await passwordOptions());
+    assert.ok(saved.includes(username));
+    const [oldToken, oldAction] = await menu.execute(`[
+      current.token, menuLevels.at(-1).entries.find(({ label }) => label.startsWith('Fill ')).action
+    ]`);
+    await menu.select(saved);
     await until(async () => (await fields())[1] === password, 'explicit autofill');
     assert.deepEqual(await fields(), [username, password]);
     assert.equal(submissions, 0);
 
     await navigateTo('https://' + hosts[1] + ':' + port + '/login');
-    assert.equal(accountItems(await getMenu()).length, 0);
-    choose(saved);
+    assert.deepEqual(accountItems(await passwordOptions()), []);
+    await menu.execute('window.paperDialog.finish(' + oldToken + ', ' + oldAction + ')');
+    await menu.dismiss();
     assert.deepEqual(await fields(), ['', '']);
     await navigateTo('https://' + hosts[0] + ':' + otherPort + '/login');
-    assert.equal(accountItems(await getMenu()).length, 0);
+    await checkNoAccounts();
 
     for (const page of ['/foreign', '/blob', '/override', '/get', '/hidden', '/signup']) {
       await rejectedFill(origin + page);
@@ -169,7 +171,7 @@ async function runPasswordChecks({ window, activeTab, until, click, navigate, in
     await until(() => inspect('document.querySelectorAll("#password-list li").length === 0'), 'saved login removed');
     await click('#close-settings');
     await navigateTo(origin + '/login');
-    assert.equal(accountItems(await getMenu()).length, 0);
+    await checkNoAccounts();
 
     await pageJS('document.querySelector("#user").value = "prompt.fixture";' +
       'document.querySelector("#pass").value = "synthetic prompt password";' +

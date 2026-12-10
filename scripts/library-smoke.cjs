@@ -2,11 +2,13 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { setTimeout: settle } = require('node:timers/promises');
-const { app, Menu } = require('electron');
+const { app } = require('electron');
 const { dialogChecks } = require('./dialog-smoke.cjs');
+const { toolbarMenuChecks } = require('./toolbar-menu-smoke.cjs');
 
-async function runLibraryChecks({ window, activeTab, site, until, click, inspect, artifacts }) {
+async function runLibraryChecks({ window, activeTab, site, until, click, inspect, artifacts, services }) {
   const panels = dialogChecks(window, until);
+  const menu = toolbarMenuChecks(window, until, click);
   const file = path.join(app.getPath('userData'), 'library.json');
   const readLibrary = () => fs.readFile(file, 'utf8').then(JSON.parse);
   const suggestionsView = () => window.contentView.children.find((view) =>
@@ -25,18 +27,8 @@ async function runLibraryChecks({ window, activeTab, site, until, click, inspect
   const submit = (field) => inspect('document.getElementById(' + JSON.stringify(field) + ').form.requestSubmit()');
 
   async function menuItem(label) {
-    const original = Menu.prototype.popup;
-    let chosen;
-    Menu.prototype.popup = function () {
-      chosen = this.items.find((item) => item.label === label);
-    };
-    try {
-      await click('#menu');
-      await until(() => chosen, label + ' menu item');
-      chosen.click({}, window, window.webContents);
-    } finally {
-      Menu.prototype.popup = original;
-    }
+    await menu.open();
+    await menu.select(label);
   }
 
   async function popupContaining(value) {
@@ -63,9 +55,16 @@ async function runLibraryChecks({ window, activeTab, site, until, click, inspect
   await submit('address');
   await until(() => activeTab().url === site + '/next' && activeTab().title === 'Paper second page' &&
     !activeTab().loading, 'local favorite fixture');
-  await menuItem('Add to favorites');
+  await click('#bookmark');
   await until(async () => (await readLibrary().catch(() => ({ favorites: [] }))).favorites.length === 1,
     'saved current page');
+  await until(() => inspect('document.querySelector("#bookmark").getAttribute("aria-pressed") === "true"'), 'marked bookmark star');
+  await menuItem('Show bookmarks bar');
+  await until(() => inspect('!document.querySelector("#bookmark-bar").hidden'), 'visible bookmarks bar');
+  assert.equal(activeTab().view.getBounds().y, 110);
+  await menuItem('Show bookmarks bar');
+  await until(() => inspect('document.querySelector("#bookmark-bar").hidden'), 'hidden bookmarks bar');
+  assert.equal(activeTab().view.getBounds().y, 76);
   const first = (await readLibrary()).favorites[0];
   assert.equal(first.url, activeTab().url);
   assert.deepEqual((await readLibrary()).history, []);
@@ -137,6 +136,24 @@ async function runLibraryChecks({ window, activeTab, site, until, click, inspect
   await type('address', 'youtube');
   await submit('address');
   await until(() => submissions.includes('youtube'), 'saved YouTube search');
+  const fresh = await services.open();
+  try {
+    const chrome = fresh.window.webContents;
+    await until(() => fresh.window.isVisible() && chrome.executeJavaScript('document.activeElement.id === "address"'),
+      'focused address bar on startup');
+    fresh.window.focus();
+    await until(() => fresh.window.isFocused(), 'focused startup test window');
+    await chrome.executeJavaScript(`(() => {
+      const input = document.querySelector('#address');
+      input.value = 'y';
+      input.setSelectionRange(1, 1);
+      input.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: 'y' }));
+      input.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'Enter' }));
+    })()`);
+    await until(() => videoNavigations.length === 1 && videoNavigations[0] === 'https://www.youtube.com/',
+      'Enter directly after typing a remembered YouTube prefix on startup');
+    videoNavigations.length = 0;
+  } finally { fresh.window.close(); }
   await click('#new-tab');
   await until(() => inspect('!document.querySelector("#home").hidden'), 'start page for a one-letter draft');
   for (const field of ['search', 'address']) {
