@@ -1,5 +1,17 @@
 # Paper Windows build record
 
+## 0.1.6 site icons and in-window dialogs
+
+Built and installed on 10 December 2026 as an update to the per-user Windows x64 installation.
+
+| Artifact | Value |
+| --- | --- |
+| Installer | `Paper-Setup-0.1.6-x64.exe` |
+| Bytes | 124,861,601 |
+| SHA-256 | `97d7084078712d4e7647556bfe133bdb9393e94f10ccedfdc3320fa63ec37bad` |
+
+All eleven unit tests passed. The Chromium tests verified SVG icon rendering in tabs and saved favorites, a live GitHub favicon and certificate, and in-window presentation for About Paper and connection details. They also exercised password and history confirmations through the in-window controls. About Paper was visually checked over the active page. The installed executable and app archive matched the build, and Paper launched successfully.
+
 ## 0.1.5 search history, favorites, and suggestions
 
 Built and installed on 10 December 2026 as an update to the per-user Windows x64 installation.

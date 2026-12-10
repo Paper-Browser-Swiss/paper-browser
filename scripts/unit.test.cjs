@@ -9,6 +9,7 @@ const { addressTarget, resolveAddress, webURL } = require('../src/urls.cjs');
 const { readSettings, saveSettings } = require('../src/settings.cjs');
 const { passwordOrigin, validLogin } = require('../src/password-vault.cjs');
 const { Library } = require('../src/library.cjs');
+const { faviconCandidates } = require('../src/favicons.cjs');
 const { shouldBlock, siteKey, loadFilterSources } = require('../src/privacy.cjs');
 
 test('the address bar uses HTTPS by default and recognizes explicit HTTP', () => {
@@ -99,6 +100,17 @@ test('saved logins use exact HTTPS origins and reject malformed credential data'
   assert.equal(validLogin({ username: '', password: 'synthetic' }), true);
   assert.equal(validLogin({ username: '', password: '' }), false);
   assert.equal(validLogin({ username: '', password: 'x'.repeat(4097) }), false);
+});
+
+test('favicon candidates use inline images and same-origin web addresses with a local fallback', () => {
+  const inline = 'data:image/svg+xml,%3Csvg%3E%3C%2Fsvg%3E';
+  assert.deepEqual(faviconCandidates('https://example.org:444/page', [
+    'https://elsewhere.test/icon.svg', '/icon.svg', '/icon.svg', 'https://example.org/icon.png',
+    'http://example.org:444/icon.png', inline, 'https://user@example.org:444/private', 'file:///C:/icon.ico',
+  ]), [
+    'https://example.org:444/icon.svg', inline, 'https://example.org:444/favicon.ico',
+  ]);
+  assert.deepEqual(faviconCandidates('https://example.org/', []), ['https://example.org/favicon.ico']);
 });
 
 test('private registries, ordinary registries and local addresses have distinct site keys', () => {

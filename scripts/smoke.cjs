@@ -4,7 +4,8 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const http = require('node:http');
 const { setTimeout: wait } = require('node:timers/promises');
-const { app, dialog, Menu, nativeTheme } = require('electron');
+const { app, BrowserWindow, Menu, nativeTheme } = require('electron');
+const { dialogChecks } = require('./dialog-smoke.cjs');
 
 async function until(check, label) {
   for (let attempt = 0; attempt < 200; attempt++) {
@@ -19,10 +20,14 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite }) {
   const ui = window.webContents;
   let port;
   const server = http.createServer((request, response) => {
-    received.push({ host: request.headers.host, url: request.url, gpc: request.headers['sec-gpc'] });
+    received.push({ host: request.headers.host, url: request.url, gpc: request.headers['sec-gpc'],
+      cookie: request.headers.cookie });
     response.setHeader('Cache-Control', 'no-store');
     const nested = request.url === '/next';
-    if (request.url.endsWith('.js')) {
+    if (request.url === '/site-icon.svg' || request.url === '/favicon.ico') {
+      response.setHeader('Content-Type', 'image/svg+xml');
+      response.end('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" fill="#615df5"/></svg>');
+    } else if (request.url.endsWith('.js')) {
       response.setHeader('Content-Type', 'text/javascript');
       response.end('document.body.dataset.thirdParty = "loaded";');
     } else if (request.url === '/download') {
@@ -34,8 +39,9 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite }) {
       response.end();
     } else {
       response.setHeader('Content-Type', 'text/html');
+      response.setHeader('Set-Cookie', 'paper-fixture=not-a-secret; Path=/');
       response.end('<!doctype html><title>' + (nested ? 'Paper second page' : 'Paper smoke page') +
-        '</title><body><a id="next" href="/redirect">Next</a>' +
+        '</title><link rel="icon" type="image/svg+xml" href="/site-icon.svg"><body><a id="next" href="/redirect">Next</a>' +
         '<a id="tab" target="_blank" href="/next">New tab</a>' +
         '<a id="download" href="/download">Download</a>' +
         (nested ? '' : '<script src="http://360tag.net:' + port + '/analytics.js"></script>' +
@@ -52,36 +58,34 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite }) {
   const click = (selector) => inspect('document.querySelector(' + JSON.stringify(selector) + ').click()');
   const tabCount = (count) => inspect('document.querySelectorAll(".tab").length === ' + count);
   const preference = path.join(app.getPath('userData'), 'settings.json');
-  async function openSettings() {
+  const panels = dialogChecks(window, until);
+  async function menuItem(label) {
     const originalPopup = Menu.prototype.popup;
     let item;
     Menu.prototype.popup = function () {
-      item = this.items.find(({ label }) => label === 'Settings');
+      item = this.items.find((entry) => entry.label === label);
     };
     try {
       await click('#menu');
-      await until(() => item, 'Settings menu item');
+      await until(() => item, label + ' menu item');
       item.click({}, window, ui);
-      await until(() => inspect('!document.querySelector("#settings").hidden'), 'Settings page');
     } finally {
       Menu.prototype.popup = originalPopup;
     }
   }
 
+  async function openSettings() {
+    await menuItem('Settings');
+    await until(() => inspect('!document.querySelector("#settings").hidden'), 'Settings page');
+  }
+
   async function connectionInfo() {
-    const original = dialog.showMessageBox;
-    let message;
-    dialog.showMessageBox = async (_window, options) => {
-      message = options;
-      return { response: 0 };
-    };
-    try {
-      await click('#connection');
-      await until(() => message, 'connection information');
-      return message;
-    } finally {
-      dialog.showMessageBox = original;
-    }
+    await click('#connection');
+    const info = await panels.waitForDialog('Connection information');
+    assert.equal(BrowserWindow.getAllWindows().length, 1);
+    assert.ok(window.contentView.children.includes(activeTab().view));
+    await panels.respond('Done');
+    return info;
   }
   const artifacts = path.resolve(__dirname, '..', '..', 'paper-verification');
   await fs.mkdir(artifacts, { recursive: true });
@@ -157,7 +161,23 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite }) {
     await navigate(site);
     await until(() => activeTab().title === 'Paper smoke page' && !activeTab().loading && activeTab().blocked >= 2,
       'real navigation and third-party blocking');
+    await until(() => inspect('document.querySelector(".tab.active img")?.naturalWidth === 32'), 'rendered tab favicon');
+    assert.ok(received.some(({ url }) => url === '/site-icon.svg'));
+    assert.ok(received.filter(({ url }) => url === '/site-icon.svg').every(({ cookie }) => cookie === undefined));
     assert.equal(activeTab().view.getBounds().y, 76);
+    const preview = process.env.PAPER_SMOKE_DIALOG_PREVIEW === '1';
+    if (preview) {
+      window.setTitle('Paper in-window dialog preview');
+      window.show();
+    }
+    await menuItem('About Paper');
+    const about = await panels.waitForDialog('About Paper');
+    assert.equal(about.rows.Paper, app.getVersion());
+    assert.equal(about.rows.Chromium, process.versions.chrome);
+    assert.equal(BrowserWindow.getAllWindows().length, 1);
+    if (preview) await wait(22_000);
+    await panels.respond('Done');
+    if (preview) window.hide();
     await openSettings();
     assert.equal(window.contentView.children.includes(activeTab().view), false);
     await click('#close-settings');
@@ -221,9 +241,12 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite }) {
         new URL(activeTab().url).origin === url.origin, 'trusted HTTPS page');
       const details = await connectionInfo();
       assert.equal(details.message, url.host);
-      assert.match(details.detail, /Issued by\s+\S/);
-      assert.match(details.detail, /Valid until\s+\d{4}-\d{2}-\d{2}/);
-      assert.match(details.detail, /Protocol\s+(?:TLS|QUIC)/);
+      assert.ok(details.rows['Issued by']);
+      assert.match(details.rows['Valid until'], /^\d{4}-\d{2}-\d{2}/);
+      assert.match(details.rows.Protocol, /^(?:TLS|QUIC)/);
+      if (process.env.PAPER_SMOKE_EXPECT_FAVICON === '1') {
+        await until(() => inspect('document.querySelector(".tab.active img")?.naturalWidth === 32'), 'live website favicon');
+      }
       console.log('Certificate details verified on ' + url.host + '.');
       await click('.tab.active .tab-close');
       await until(() => tabCount(2), 'closing the HTTPS tab');

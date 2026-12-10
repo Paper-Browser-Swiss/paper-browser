@@ -4,7 +4,8 @@ const { X509Certificate } = require('node:crypto');
 const fs = require('node:fs/promises');
 const https = require('node:https');
 const path = require('node:path');
-const { app, dialog, Menu } = require('electron');
+const { app, Menu } = require('electron');
+const { dialogChecks } = require('./dialog-smoke.cjs');
 
 const hosts = ['login.paper.test', 'other.paper.test'];
 
@@ -89,19 +90,13 @@ async function runPasswordChecks({ window, activeTab, until, click, navigate, in
   const username = 'fixture.account@example.test';
   const password = 'Paper fixture - \u00E9 and "quotes"';
   const fields = () => pageJS('[document.querySelector("#user").value, document.querySelector("#pass").value]');
-  const originalDialog = dialog.showMessageBox;
-  let shown;
-  let response = 0;
-  dialog.showMessageBox = async (_window, options) => {
-    shown = options;
-    return { response };
-  };
+  const panels = dialogChecks(window, until);
   async function rejectedFill(url) {
     await navigateTo(url);
-    shown = null;
     const [account] = accountItems(await getMenu());
     choose(account);
-    await until(() => shown?.message === 'Paper couldn’t fill this login.', 'unsafe form refused');
+    assert.equal((await panels.waitForDialog('Paper passwords')).message, 'Paper couldn’t fill this login.');
+    await panels.respond('Done');
   }
 
   try {
@@ -121,15 +116,16 @@ async function runPasswordChecks({ window, activeTab, until, click, navigate, in
     const saveItem = () => getMenu().then((item) => item.submenu.items.find(({ label }) => label.startsWith('Save login')));
 
     choose(await saveItem());
-    await until(() => shown?.title === 'Save login', 'explicit save confirmation');
+    const shown = await panels.waitForDialog('Save login');
     assert.match(shown.detail, /login\.paper\.test/);
     assert.ok(!shown.detail.includes(password));
-    assert.equal(shown.defaultId, 0);
+    assert.equal(shown.focused, 'Cancel');
+    await panels.respond('Cancel');
     await assert.rejects(fs.access(vaultPath), { code: 'ENOENT' });
 
-    shown = null;
-    response = 1;
     choose(await saveItem());
+    await panels.waitForDialog('Save login');
+    await panels.respond('Save');
     let encrypted;
     await until(async () => {
       encrypted = await fs.readFile(vaultPath).catch(() => null);
@@ -167,6 +163,8 @@ async function runPasswordChecks({ window, activeTab, until, click, navigate, in
     await until(() => inspect('document.querySelectorAll("#password-list li").length === 1'), 'saved login listed');
     assert.ok(!(await inspect('document.querySelector("#password-list").textContent')).includes(password));
     await click('#password-list button');
+    await panels.waitForDialog('Remove saved login');
+    await panels.respond('Remove');
     await until(() => inspect('document.querySelectorAll("#password-list li").length === 0'), 'saved login removed');
     await click('#close-settings');
     await navigateTo(origin + '/login');
@@ -174,7 +172,6 @@ async function runPasswordChecks({ window, activeTab, until, click, navigate, in
 
     console.log('Password smoke checks passed: Windows encryption, save confirmation, explicit fill, isolation, form checks and removal.');
   } finally {
-    dialog.showMessageBox = originalDialog;
     browsing.setCertificateVerifyProc(null);
     for (const server of servers) {
       server.closeAllConnections();

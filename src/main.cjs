@@ -9,11 +9,13 @@ const { FiltersEngine } = require('@ghostery/adblocker');
 const { configureSession, siteKey } = require('./privacy.cjs');
 const { resolveAddress, searchTarget, webURL, SEARCH_ENGINES, isSearchEngine } = require('./urls.cjs');
 const { readSettings, saveSettings } = require('./settings.cjs');
-const { observePageCertificate, readPageCertificate, certificateDetail } = require('./certificate.cjs');
+const { observePageCertificate, readPageCertificate, certificateRows } = require('./certificate.cjs');
 const { PasswordVault, passwordOrigin } = require('./password-vault.cjs');
 const { Passwords } = require('./passwords.cjs');
 const { Library } = require('./library.cjs');
 const { Suggestions } = require('./suggestions.cjs');
+const { Dialogs } = require('./dialogs.cjs');
+const { Favicons } = require('./favicons.cjs');
 
 const TAB_ROW_HEIGHT = 34;
 const CHROME_HEIGHT = 76;
@@ -47,6 +49,8 @@ let settings;
 let passwords;
 let library;
 let suggestions;
+let dialogs;
+let favicons;
 let panel = '';
 let connectionDialogOpen = false;
 let activeId;
@@ -93,7 +97,7 @@ function publish() {
     searchHistory: panel === 'history' ? library.history : [],
     searchEngine: settings.searchEngine,
     searchEngines,
-    tabs: [...tabs.values()].map(({ id, title, url }) => ({ id, title, hasPage: Boolean(url) })),
+    tabs: [...tabs.values()].map(({ id, title, url, favicon }) => ({ id, title, hasPage: Boolean(url), favicon })),
     active: tab && {
       url: tab.url,
       error: tab.error,
@@ -108,6 +112,7 @@ function publish() {
 }
 
 function layout() {
+  dialogs?.layout();
   if (!window || !attached) return;
   const [width, height] = window.getContentSize();
   const y = activeTab()?.fullscreen ? 0 : CHROME_HEIGHT;
@@ -124,6 +129,7 @@ function showActivePage() {
   if (view) {
     window.contentView.addChildView(view);
     layout();
+    dialogs.raise();
   }
 }
 
@@ -207,8 +213,28 @@ function setNavigation(tab, url, reset = true) {
     tab.navigation++;
     tab.blocked = 0;
     tab.title = target.hostname;
+    tab.faviconSource = undefined;
+    tab.favicon = favicons.get(target.origin) ||
+      library.favorites.find((entry) => entry.icon && new URL(entry.url).origin === target.origin)?.icon;
   }
   if (tab.id === activeId) showActivePage();
+  publish();
+}
+
+async function refreshTabFavicon(tab, declared = []) {
+  if (!tab.committed || tab.error || tab.faviconSource === 'page' || (tab.faviconSource && !declared.length)) return;
+  tab.faviconSource = declared.length ? 'page' : 'fallback';
+  const source = tab.faviconSource;
+  const navigation = tab.navigation;
+  const url = tab.url;
+  const icon = await favicons.load(url, declared);
+  if (!icon || !tabs.has(tab.id) || tab.navigation !== navigation || tab.faviconSource !== source || tab.error) return;
+  tab.favicon = icon;
+  try {
+    library.setFavoriteIcon(new URL(url).origin, icon);
+  } catch {
+    // A local favorites write failure does not affect the page icon.
+  }
   publish();
 }
 
@@ -220,7 +246,7 @@ function createView(tab) {
   guests.set(page.id, tab);
   page.setWindowOpenHandler(({ url, disposition }) => {
     if (webURL(url) && ['foreground-tab', 'background-tab'].includes(disposition)) {
-      addTab(url, disposition !== 'background-tab' && tab.id === activeId);
+      addTab(url, disposition !== 'background-tab' && tab.id === activeId && !dialogs.isOpen);
     }
     return { action: 'deny' };
   });
@@ -246,6 +272,7 @@ function createView(tab) {
   });
   page.on('did-stop-loading', () => {
     tab.loading = false;
+    if (!tab.favicon) refreshTabFavicon(tab);
     publish();
   });
   page.on('did-fail-load', (_event, code, description, url, isMainFrame) => {
@@ -256,6 +283,7 @@ function createView(tab) {
     if (title?.trim()) tab.title = title.trim().slice(0, 256);
     publish();
   });
+  page.on('page-favicon-updated', (_event, icons) => refreshTabFavicon(tab, icons));
   page.on('enter-html-full-screen', () => {
     suggestions.clear();
     tab.fullscreen = true;
@@ -313,7 +341,7 @@ function toggleSite(tab) {
   } catch {
     if (siteExceptions.has(key)) siteExceptions.delete(key);
     else siteExceptions.add(key);
-    dialog.showErrorBox('Privacy setting', 'Paper couldn’t save this site’s preference.');
+    notice('Paper couldn’t save this site’s protection preference.');
     return;
   }
   load(tab, tab.url, false);
@@ -358,11 +386,13 @@ async function paperMenu(position) {
     passwordMenu,
     { type: 'separator' },
     { label: 'Copy page address', enabled: Boolean(tab?.url), click: () => clipboard.writeText(tab.url) },
-    { label: 'About Paper', click: () => dialog.showMessageBox(window, {
-      type: 'info',
+    { label: 'About Paper', click: () => dialogs.show({
       title: 'About Paper',
-      message: 'Paper ' + app.getVersion(),
-      detail: 'Chromium ' + process.versions.chrome + '  •  Electron ' + process.versions.electron,
+      rows: [
+        ['Paper', app.getVersion()],
+        ['Chromium', process.versions.chrome],
+        ['Electron', process.versions.electron],
+      ],
     }) },
   ], position);
 }
@@ -397,7 +427,7 @@ function updateLibrary(operation) {
 
 function favoritePage(tab) {
   if (panel || tab !== activeTab() || !tab?.committed) return;
-  const error = updateLibrary(() => library.saveFavorite({ url: tab.url, title: tab.title }));
+  const error = updateLibrary(() => library.saveFavorite({ url: tab.url, title: tab.title }, tab.favicon));
   notice(error || 'Added to favorites.');
 }
 
@@ -427,8 +457,7 @@ function openLibraryItem({ kind, id }) {
 
 async function clearSearchHistory() {
   try {
-    const { response } = await dialog.showMessageBox(window, {
-      type: 'warning',
+    const { response } = await dialogs.show({
       title: 'Clear search history',
       message: 'Clear all saved searches?',
       buttons: ['Cancel', 'Clear history'],
@@ -450,7 +479,7 @@ function changeSearchEngine(engine) {
     saveSettings(settingsPath, { ...settings, searchEngine: engine });
     settings.searchEngine = engine;
   } catch {
-    dialog.showErrorBox('Search engine', 'Paper couldn’t save your search preference.');
+    notice('Paper couldn’t save your search preference.');
   }
   publish();
 }
@@ -461,6 +490,7 @@ async function showConnectionInfo(tab) {
   connectionDialogOpen = true;
   try {
     let detail;
+    let rows;
     if (url.protocol === 'http:') {
       detail = 'This page uses HTTP. The connection is unencrypted, so there is no certificate.';
     } else if (!tab.committed) {
@@ -469,25 +499,19 @@ async function showConnectionInfo(tab) {
       const navigation = tab.navigation;
       const certificate = await readPageCertificate(contents(tab), url.origin);
       if (panel || tab !== activeTab() || navigation !== tab.navigation || tab.error) return;
-      detail = certificate ? certificateDetail(certificate) : 'Chromium did not provide certificate details for this page.';
+      if (certificate) rows = certificateRows(certificate);
+      else detail = 'Chromium did not provide certificate details for this page.';
     }
-    if (window && !window.isDestroyed()) {
-      await dialog.showMessageBox(window, {
-        type: 'info', title: 'Connection information', message: url.host, detail,
-      });
-    }
+    await dialogs.show({ title: 'Connection information', message: url.host, detail, rows });
   } catch {
-    if (window && !window.isDestroyed()) {
-      dialog.showErrorBox('Connection information', 'Paper couldn’t show the connection details.');
-    }
+    notice('Paper couldn’t show the connection details.');
   } finally {
     connectionDialogOpen = false;
   }
 }
 
 async function clearBrowsingData() {
-  const result = await dialog.showMessageBox(window, {
-    type: 'warning',
+  const result = await dialogs.show({
     title: 'Clear browsing data',
     message: 'Clear Paper’s browsing data?',
     detail: 'Open tabs will close. Search history, cookies, cache, and site storage will be cleared.',
@@ -504,7 +528,7 @@ async function clearBrowsingData() {
     library.clearHistory();
     publish();
   } catch {
-    dialog.showErrorBox('Browsing data', 'Paper couldn’t clear all browsing data.');
+    notice('Paper couldn’t clear all browsing data.');
   } finally {
     clearing = false;
   }
@@ -512,6 +536,10 @@ async function clearBrowsingData() {
 
 function perform(action, value) {
   if (!window || window.isDestroyed()) return;
+  if (dialogs.isOpen) {
+    dialogs.focus();
+    return;
+  }
   const tab = activeTab();
   const page = contents(tab);
   switch (action) {
@@ -579,6 +607,11 @@ function perform(action, value) {
 function installShortcuts(page) {
   page.on('before-input-event', (event, input) => {
     if (input.type !== 'keyDown') return;
+    if (dialogs.isOpen) {
+      event.preventDefault();
+      dialogs.focus();
+      return;
+    }
     const key = input.key.toLowerCase();
     let action;
     if (input.control && !input.alt && !input.shift) {
@@ -612,6 +645,7 @@ async function start() {
     getWindow: () => window,
     currentPage: passwordPage,
     settingsVisible: () => panel === 'settings' && Boolean(window && !window.isDestroyed()),
+    showDialog: (options) => dialogs.show(options),
   });
   browsing = session.fromPartition('persist:paper-web');
   configureSession(browsing, engine, guests, settings.siteExceptions, (tab) => {
@@ -628,6 +662,13 @@ async function start() {
   );
   chromeSession.setPermissionCheckHandler(() => false);
   chromeSession.setPermissionRequestHandler((_page, _permission, decide) => decide(false));
+  const iconSession = session.fromPartition('paper-icons');
+  iconSession.webRequest.onBeforeRequest({ urls: ['<all_urls>'] }, ({ url }, respond) =>
+    respond({ cancel: !(url.startsWith(uiRoot) || url.startsWith('data:')) }),
+  );
+  iconSession.setPermissionCheckHandler(() => false);
+  iconSession.setPermissionRequestHandler((_page, _permission, decide) => decide(false));
+  favicons = new Favicons(browsing, { ...tabSettings, session: iconSession });
 
   const overlay = () => ({
     color: '#00000000',
@@ -650,6 +691,7 @@ async function start() {
   });
   window.setMenu(null);
   suggestions = new Suggestions(window, { ...tabSettings, session: chromeSession }, openLibraryItem);
+  dialogs = new Dialogs(window, { ...tabSettings, session: chromeSession }, TAB_ROW_HEIGHT, () => suggestions.clear());
   nativeTheme.on('updated', () => {
     if (window && !window.isDestroyed()) window.setTitleBarOverlay(overlay());
   });
@@ -658,7 +700,9 @@ async function start() {
   window.on('resize', layout);
   window.on('blur', () => suggestions.clear());
   window.on('close', () => {
+    dialogs.dispose();
     suggestions.dispose();
+    favicons.dispose();
     if (attached) window.contentView.removeChildView(attached);
     attached = undefined;
     for (const id of tabs.keys()) closeTab(id, false);
@@ -675,8 +719,9 @@ async function start() {
   ipcMain.on('paper:suggestion-pick', (event, token, index) => {
     if (suggestions.isSender(event)) suggestions.pick(token, index);
   });
+  ipcMain.on('paper:dialog-response', (event, token, response) => dialogs.receive(event, token, response));
   ipcMain.handle('paper:edit-favorite', (event, change) => {
-    if (!trusted(event) || panel || activeTab()?.url) return 'Open a new tab to edit favorites.';
+    if (!trusted(event) || dialogs.isOpen || panel || activeTab()?.url) return 'Open a new tab to edit favorites.';
     if (change?.remove === true) return updateLibrary(() => library.removeFavorite(change.id));
     return updateLibrary(() => library.saveFavorite(change));
   });

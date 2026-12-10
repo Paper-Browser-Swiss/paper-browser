@@ -56,7 +56,15 @@
       const label = document.createElement('span');
       icon.className = 'favorite-initial';
       icon.setAttribute('aria-hidden', 'true');
-      icon.textContent = [...entry.title][0]?.toUpperCase() || '•';
+      if (entry.icon) {
+        const image = document.createElement('img');
+        image.alt = '';
+        image.draggable = false;
+        image.src = entry.icon;
+        icon.append(image);
+      } else {
+        icon.textContent = [...entry.title][0]?.toUpperCase() || '•';
+      }
       label.textContent = entry.title;
       open.title = entry.url;
       open.append(icon, label);

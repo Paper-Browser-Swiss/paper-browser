@@ -1,0 +1,57 @@
+:root {
+  color-scheme: light dark;
+  font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  --sheet: #f4f6ff;
+  --ink: #232a46;
+  --muted: #505a77;
+  --rim: #b7c0de;
+  --hover: #e0e6fa;
+  --primary: #4039a1;
+  --primary-ink: white;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --sheet: #242842;
+    --ink: #eef0ff;
+    --muted: #bdc5e2;
+    --rim: #505979;
+    --hover: #353d60;
+    --primary: #c4c7ff;
+    --primary-ink: #25224f;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; }
+dialog {
+  width: min(490px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+  padding: 20px 22px;
+  color: var(--ink);
+  background: var(--sheet);
+  border: 1px solid var(--rim);
+  border-radius: 6px;
+  box-shadow: 0 12px 40px rgba(12, 16, 36, .27);
+}
+dialog::backdrop { background: rgba(17, 21, 40, .36); }
+h1 { margin: 0 0 12px; font-size: 22px; line-height: 1.2; letter-spacing: -.026em; }
+#sheet-message { margin: 0 0 10px; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+#sheet-detail { margin: 0 0 14px; color: var(--muted); font-size: 13px; line-height: 1.45; white-space: pre-wrap; }
+dl { display: grid; grid-template-columns: max-content 1fr; margin: 0; font-size: 13px; }
+dt, dd { margin: 0; padding: 8px 0; border-top: 1px solid var(--rim); }
+dt { color: var(--muted); padding-right: 14px; }
+dd { overflow-wrap: anywhere; }
+#sheet-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 17px; }
+button {
+  border: 0;
+  border-radius: 4px;
+  padding: 7px 12px;
+  background: var(--hover);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+button.primary { color: var(--primary-ink); background: var(--primary); }
+button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }

@@ -36,7 +36,7 @@ async function readPageCertificate(page, origin) {
   }
 }
 
-function certificateDetail({ subjectName, issuer, validFrom, validTo, protocol, cipher }) {
+function certificateRows({ subjectName, issuer, validFrom, validTo, protocol, cipher }) {
   const clean = (text) => String(text || 'Unavailable')
     .replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]+/g, ' ').slice(0, 360);
   const date = (value) => {
@@ -44,13 +44,13 @@ function certificateDetail({ subjectName, issuer, validFrom, validTo, protocol, 
     return Number.isNaN(parsed.valueOf()) ? 'Unavailable' : parsed.toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
   };
   return [
-    'Issued to  ' + clean(subjectName),
-    'Issued by  ' + clean(issuer),
-    'Valid from  ' + date(validFrom),
-    'Valid until  ' + date(validTo),
-    'Protocol  ' + clean(protocol),
-    'Cipher  ' + clean(cipher),
-  ].join('\n');
+    ['Issued to', clean(subjectName)],
+    ['Issued by', clean(issuer)],
+    ['Valid from', date(validFrom)],
+    ['Valid until', date(validTo)],
+    ['Protocol', clean(protocol)],
+    ['Cipher', clean(cipher)],
+  ];
 }
 
-module.exports = { observePageCertificate, readPageCertificate, certificateDetail };
+module.exports = { observePageCertificate, readPageCertificate, certificateRows };

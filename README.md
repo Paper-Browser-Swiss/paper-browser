@@ -6,9 +6,9 @@ Paper is a small Windows browser built on Chromium via Electron. It has visible 
 
 - Open the Windows x64 installer and launch **Paper** from its Start menu or desktop shortcut.
 - Type a website or search into either address field. Google is the default. Change it in **Paper menu → Settings** to DuckDuckGo, Brave Search, or Bing.
-- Use the top strip to switch or close tabs. Select **+** to open a tab.
+- Use the top strip to switch or close tabs. Titles include a site icon when available. Select **+** to open a tab.
 - Closing the last tab closes Paper.
-- Select the lock in the address field to view the HTTPS certificate issuer, subject, validity, and connection details. For HTTP sites, the connection button identifies the page as unencrypted.
+- Select the lock in the address field to view the HTTPS certificate issuer, subject, validity, and connection details. For HTTP sites, the connection panel identifies the page as unencrypted. Connection details and **⋯ → About Paper** display inside the browser window.
 - Select the shield to see how many requests Paper blocked on the current page. Its checkbox pauses or resumes blocking for that site.
 - Use **⋯ → Add to favorites** to save a page. Favorites appear on the start page, where you can add, edit, or remove them.
 - Open **⋯ → Search history** to repeat or remove a search, or clear the list. Both search fields suggest matches from saved searches and favorites as you type.
@@ -49,6 +49,6 @@ npm run test:smoke
 npm run dist
 ```
 
-The installer is written to `dist/Paper-Setup-0.1.5-x64.exe`. It installs for the current Windows user. To remove it, open **Settings → Apps → Installed apps → Paper**. The development and build commands compile the checked-in filter lists before launching or packaging.
+The installer is written to `dist/Paper-Setup-0.1.6-x64.exe`. It installs for the current Windows user. To remove it, open **Settings → Apps → Installed apps → Paper**. The development and build commands compile the checked-in filter lists before launching or packaging.
 
 See [architecture and privacy](docs/ARCHITECTURE.md), [design and assets](docs/DESIGN.md), [third-party notices](docs/THIRD-PARTY.md), and the [Windows build and verification record](docs/BUILD-RECORD.md).

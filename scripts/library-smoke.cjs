@@ -2,9 +2,11 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { setTimeout: settle } = require('node:timers/promises');
-const { app, dialog, Menu } = require('electron');
+const { app, Menu } = require('electron');
+const { dialogChecks } = require('./dialog-smoke.cjs');
 
 async function runLibraryChecks({ window, activeTab, site, until, click, inspect, artifacts }) {
+  const panels = dialogChecks(window, until);
   const file = path.join(app.getPath('userData'), 'library.json');
   const readLibrary = () => fs.readFile(file, 'utf8').then(JSON.parse);
   const suggestionsView = () => window.contentView.children.find((view) =>
@@ -63,6 +65,8 @@ async function runLibraryChecks({ window, activeTab, site, until, click, inspect
   await click('#new-tab');
   await until(() => inspect('!document.querySelector("#home").hidden'), 'start page');
   await until(() => inspect('document.querySelectorAll(".favorite-link").length === 1'), 'favorite on start page');
+  await until(() => inspect('document.querySelector(".favorite-initial img")?.naturalWidth === 32'),
+    'saved favorite favicon on the start page');
   await click('#add-favorite');
   await inspect('document.querySelector("#favorite-url").value = ' + JSON.stringify(site + '/') + ';' +
     'document.querySelector("#favorite-name").value = "Paper start";' +
@@ -118,19 +122,15 @@ async function runLibraryChecks({ window, activeTab, site, until, click, inspect
 
   await menuItem('Search history');
   await until(() => inspect('!document.querySelector("#history").hidden'), 'reopened search history');
-  const messageBox = dialog.showMessageBox;
-  let confirmCount = 0;
-  dialog.showMessageBox = async () => ({ response: confirmCount++ ? 1 : 0 });
-  try {
-    await click('#clear-history');
-    await until(() => confirmCount === 1, 'clear history confirmation');
-    assert.equal((await readLibrary()).history.length, 1);
-    await click('#clear-history');
-    await until(async () => (await readLibrary()).history.length === 0, 'history cleared');
-    assert.equal((await readLibrary()).favorites.length, 2);
-  } finally {
-    dialog.showMessageBox = messageBox;
-  }
+  await click('#clear-history');
+  await panels.waitForDialog('Clear search history');
+  await panels.respond('Cancel');
+  assert.equal((await readLibrary()).history.length, 1);
+  await click('#clear-history');
+  await panels.waitForDialog('Clear search history');
+  await panels.respond('Clear history');
+  await until(async () => (await readLibrary()).history.length === 0, 'history cleared');
+  assert.equal((await readLibrary()).favorites.length, 2);
 
   await click('.tab.active .tab-close');
   await until(() => inspect('document.querySelectorAll(".tab").length === 3'), 'closed library test tab');

@@ -2,13 +2,18 @@
 
 ## Browser shell
 
-Paper 0.1.5 uses Electron 45.7.0 and Chromium 156.0.8078.129. Electron supplies the renderer, compositor, JavaScript engine, network stack, storage, and operating-system integration. The browser interface uses local HTML, CSS, and JavaScript.
+Paper 0.1.6 uses Electron 45.7.0 and Chromium 156.0.8078.129. Electron supplies the renderer, compositor, JavaScript engine, network stack, storage, and operating-system integration. The browser interface uses local HTML, CSS, and JavaScript.
 
 - `src/main.cjs` owns the window, tab lifecycle, navigation, shortcuts, and menus. A tab allocates a `WebContentsView` when first navigated. Only the active page view is attached to the window.
 - `src/ui/` contains the toolbar, start page, and error screen. `src/preload.cjs` exposes a small IPC bridge. The main process verifies the sender, frame, and URL before accepting actions. A Content Security Policy and a dedicated session keep the interface local.
 - Websites run with a Chromium sandbox, context isolation, site isolation, and no Node integration. A sandboxed preload handles password requests addressed to the active top-level frame. It exposes no API to site scripts. Paper accepts HTTP and HTTPS at the top level, starts typed hostnames over HTTPS, and rejects certificate failures.
 - The browsing session saves cookies, site storage, and caches in the local Paper profile. `settings.json` stores the search provider and site exceptions. Tabs and per-tab back/forward history start fresh on each launch. **Clear browsing data** in Settings clears browser storage while retaining preferences.
 - `src/certificate.cjs` reads Chromium's document security details through Electron's in-process debugging transport. It checks the active top-level frame, document loader, and origin before rendering certificate and protocol information. Chromium handles certificate validation. [Electron Debugger](https://www.electronjs.org/docs/latest/api/debugger) · [Chromium Network SecurityDetails](https://chromedevtools.github.io/devtools-protocol/tot/Network/#type-SecurityDetails).
+- Paper-owned details and confirmations use a trusted local view layered inside the browser window. This applies to connection information, About Paper, password confirmations, and clearing data. The main process validates the dialog's frame and response before performing an action. Chromium's download flow uses the Windows save dialog.
+
+## Site icons
+
+Paper reads icon candidates from Chromium, accepts inline images and same-origin web URLs, and falls back to the site's `/favicon.ico`. Network icon requests omit credentials and refuse redirects. A separate sandboxed renderer decodes the bounded response in image mode and returns a static 32-pixel PNG. Tabs display that PNG, and visited favorites retain a copy for the start page. Icons that are unavailable use Paper's existing generic symbol or favorite initial. [Electron favicon event](https://www.electronjs.org/docs/latest/api/web-contents#event-page-favicon-updated) · [SVG image mode](https://developer.mozilla.org/en-US/docs/Web/SVG/Guides/SVG_as_an_image).
 - Paper denies website permissions such as location, notifications, camera, microphone, and display capture. Links that request a new tab can open in a separate tab. Other popup windows are denied. Chromium handles downloads through its native save flow.
 - The packaged app disables Node-mode launch, debugging flags, and Node options via Electron fuses. It loads the application from an integrity-checked ASAR archive.
 
@@ -46,6 +51,8 @@ The menu binds each action to the active top-level frame, full address, and navi
 `npm test` checks address handling, site comparisons, filter exceptions, the snapshot manifest, and representative tracker and ad requests. `npm run test:smoke` opens Paper with an isolated profile and loopback HTTP fixtures. It checks navigation, redirects, history, downloads, tab controls, guest isolation, the permission policy, the GPC header, and both themes. The test checks that blocked ad and tracker requests never arrive at the server, that both arrive after enabling a site exception, and that removing the exception restores blocking.
 
 The smoke test checks Settings, saving the search provider, the HTTP connection indicator, and closing the last tab. Set `PAPER_SMOKE_HTTPS_URL` to a reachable trusted HTTPS page, such as `https://example.com/`, to test certificate details as well.
+
+The smoke test checks a same-origin fixture icon in the tab strip and on a saved favorite. Set `PAPER_SMOKE_EXPECT_FAVICON=1` alongside a live HTTPS fixture to test its icon too. Certificate information and About Paper are checked inside the existing browser window.
 
 Set `PAPER_SMOKE_PASSWORDS=1` to run the password checks with synthetic logins. This extension uses OpenSSL from Git for Windows or the executable on PATH to generate a loopback certificate. Its exact fingerprint is trusted only in the isolated test session. Tests cover confirmation, encryption, explicit fill, origin and port isolation, unsafe forms, and removal.
 

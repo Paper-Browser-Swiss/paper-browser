@@ -1,5 +1,5 @@
 const { randomUUID } = require('node:crypto');
-const { dialog, ipcMain } = require('electron');
+const { ipcMain } = require('electron');
 const { validLogin, MAX_USERNAME, MAX_PASSWORD } = require('./password-vault.cjs');
 
 const displayName = (name) => name.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, ' ')
@@ -9,11 +9,12 @@ class Passwords {
   #requests = new Map();
   #working = false;
 
-  constructor(vault, { getWindow, currentPage, settingsVisible }) {
+  constructor(vault, { getWindow, currentPage, settingsVisible, showDialog }) {
     this.vault = vault;
     this.getWindow = getWindow;
     this.currentPage = currentPage;
     this.settingsVisible = settingsVisible;
+    this.showDialog = showDialog;
 
     ipcMain.on('paper:password-result', (event, id, result) => {
       if (typeof id !== 'string') return;
@@ -54,7 +55,7 @@ class Passwords {
   #message(message, detail) {
     const window = this.getWindow();
     if (!window || window.isDestroyed()) return Promise.resolve();
-    return dialog.showMessageBox(window, { type: 'info', title: 'Paper passwords', message, detail });
+    return this.showDialog({ title: 'Paper passwords', message, detail });
   }
 
   async #run(task) {
@@ -108,15 +109,13 @@ class Passwords {
           'Enter your login in a visible sign-in form on this page, then choose Save login again.');
         return;
       }
-      const { response } = await dialog.showMessageBox(this.getWindow(), {
-        type: 'info',
+      const { response } = await this.showDialog({
         title: 'Save login',
         message: 'Save this login?',
         detail: context.origin + '\n' + displayName(login.username) + '\n\nWindows encrypts the login on this PC.',
         buttons: ['Cancel', 'Save'],
         defaultId: 0,
         cancelId: 0,
-        noLink: true,
       });
       if (response === 1 && this.#isCurrent(context)) await this.vault.save(context.origin, login);
     });
@@ -154,15 +153,13 @@ class Passwords {
     return this.#run(async () => {
       const entry = (await this.vault.list()).find((login) => login.id === id);
       if (!entry || !this.settingsVisible()) return;
-      const { response } = await dialog.showMessageBox(this.getWindow(), {
-        type: 'warning',
+      const { response } = await this.showDialog({
         title: 'Remove saved login',
         message: 'Remove this saved login?',
         detail: entry.origin + '\n' + displayName(entry.username),
         buttons: ['Cancel', 'Remove'],
         defaultId: 0,
         cancelId: 0,
-        noLink: true,
       });
       if (response === 1 && this.settingsVisible()) {
         await this.vault.remove(id);

@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="color-scheme" content="light dark">
+  <title>Paper information</title>
+  <link rel="stylesheet" href="dialog.css">
+  <script src="dialog.js" defer></script>
+</head>
+<body>
+  <dialog id="sheet" aria-labelledby="sheet-title">
+    <h1 id="sheet-title"></h1>
+    <p id="sheet-message"></p>
+    <dl id="sheet-rows" hidden></dl>
+    <p id="sheet-detail" hidden></p>
+    <div id="sheet-actions"></div>
+  </dialog>
+</body>
+</html>

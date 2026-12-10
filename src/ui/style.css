@@ -98,6 +98,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 .tab-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tab-select .glyph { font-size: 12px; }
+.tab-favicon { width: 14px; height: 14px; flex: 0 0 14px; object-fit: contain; }
 .tab-close {
   display: grid;
   flex: 0 0 24px;
@@ -282,6 +283,7 @@ h1 { font-weight: 640; font-size: clamp(51px, 6vw, 70px); letter-spacing: -.071e
   font-size: 13px;
   font-weight: 650;
 }
+.favorite-initial img { width: 18px; height: 18px; object-fit: contain; }
 .favorite-edit {
   position: absolute;
   top: 3px;

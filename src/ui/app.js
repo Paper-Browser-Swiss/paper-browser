@@ -19,6 +19,7 @@ function makeTab(id) {
   const select = document.createElement('button');
   const close = document.createElement('button');
   const symbol = document.createElement('span');
+  const favicon = document.createElement('img');
   const name = document.createElement('span');
   row.className = 'tab';
   select.type = close.type = 'button';
@@ -26,10 +27,14 @@ function makeTab(id) {
   close.className = 'tab-close glyph';
   symbol.className = 'glyph';
   symbol.setAttribute('aria-hidden', 'true');
+  favicon.className = 'tab-favicon';
+  favicon.alt = '';
+  favicon.draggable = false;
+  favicon.hidden = true;
   name.className = 'tab-name';
   close.textContent = String.fromCodePoint(0xe8bb);
   close.title = 'Close tab';
-  select.append(symbol, name);
+  select.append(symbol, favicon, name);
   row.append(select, close);
   select.addEventListener('click', () => act('select', id));
   close.addEventListener('click', () => act('close', id));
@@ -39,7 +44,7 @@ function makeTab(id) {
     act('close', id);
   });
   tabs.append(row);
-  return { row, select, close, name, symbol };
+  return { row, select, close, name, symbol, favicon };
 }
 
 function syncTabs(state) {
@@ -65,6 +70,10 @@ function syncTabs(state) {
     }
     const icon = String.fromCodePoint(tab.hasPage ? 0xe774 : 0xe8a5);
     if (view.symbol.textContent !== icon) view.symbol.textContent = icon;
+    view.symbol.hidden = Boolean(tab.favicon);
+    view.favicon.hidden = !tab.favicon;
+    if (tab.favicon && view.favicon.getAttribute('src') !== tab.favicon) view.favicon.src = tab.favicon;
+    if (!tab.favicon && view.favicon.hasAttribute('src')) view.favicon.removeAttribute('src');
   }
   if (scrollToSelected) {
     tabElements.get(state.activeId).row.scrollIntoView({ block: 'nearest', inline: 'nearest' });

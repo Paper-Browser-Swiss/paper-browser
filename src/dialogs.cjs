@@ -1,0 +1,107 @@
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { WebContentsView, webContents } = require('electron');
+
+const dialogPath = path.join(__dirname, 'ui', 'dialog.html');
+const dialogURL = pathToFileURL(dialogPath).href;
+
+class Dialogs {
+  constructor(window, webPreferences, top, beforeShow) {
+    this.window = window;
+    this.webPreferences = webPreferences;
+    this.top = top;
+    this.beforeShow = beforeShow;
+    this.serial = 0;
+  }
+
+  get isOpen() {
+    return Boolean(this.current);
+  }
+
+  show(options) {
+    const buttons = options.buttons || ['Done'];
+    const cancelId = options.cancelId ?? 0;
+    if (this.current || this.window.isDestroyed()) return Promise.resolve({ response: cancelId });
+    this.beforeShow();
+    const previousFocus = webContents.getFocusedWebContents();
+    return new Promise((resolve) => {
+      this.current = { ...options, buttons, cancelId, token: ++this.serial, resolve, previousFocus };
+      if (this.view) {
+        this.present();
+        return;
+      }
+      const view = new WebContentsView({
+        webPreferences: { ...this.webPreferences, preload: path.join(__dirname, 'dialog-preload.cjs') },
+      });
+      this.view = view;
+      view.setBackgroundColor('#00000000');
+      view.webContents.on('will-frame-navigate', (event) => event.preventDefault());
+      view.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+      view.webContents.on('render-process-gone', () => this.dispose());
+      this.present();
+      view.webContents.loadFile(dialogPath).then(() => {
+        if (this.view !== view) return;
+        this.ready = true;
+        this.present();
+      }).catch(() => this.dispose());
+    });
+  }
+
+  layout() {
+    if (!this.current || this.window.isDestroyed() || !this.view) return;
+    const [width, height] = this.window.getContentSize();
+    this.view.setBounds({ x: 0, y: this.top, width, height: Math.max(0, height - this.top) });
+  }
+
+  raise() {
+    if (!this.current || !this.view || this.window.isDestroyed()) return;
+    this.window.contentView.addChildView(this.view);
+    this.layout();
+  }
+
+  present() {
+    if (!this.current || this.window.isDestroyed()) return;
+    this.raise();
+    if (this.ready) {
+      const { resolve, previousFocus, ...content } = this.current;
+      this.view.webContents.send('paper:dialog-content', content);
+      this.view.webContents.focus();
+    }
+  }
+
+  receive(event, token, response) {
+    const page = this.view?.webContents;
+    if (!page || page.isDestroyed() || event.sender !== page || event.senderFrame !== page.mainFrame ||
+        event.senderFrame.url !== dialogURL || !this.current || token !== this.current.token ||
+        !Number.isInteger(response) || response < 0 || response >= this.current.buttons.length) return;
+    this.finish(response);
+  }
+
+  focus() {
+    if (this.ready && this.current) this.view.webContents.focus();
+  }
+
+  finish(response, restoreFocus = true) {
+    if (!this.current) return;
+    const { resolve, previousFocus } = this.current;
+    this.current = undefined;
+    if (!this.window.isDestroyed()) {
+      this.window.contentView.removeChildView(this.view);
+      if (restoreFocus) {
+        if (previousFocus && !previousFocus.isDestroyed()) previousFocus.focus();
+        else this.window.webContents.focus();
+      }
+    }
+    resolve({ response });
+  }
+
+  dispose() {
+    if (this.current) this.finish(this.current.cancelId, false);
+    const view = this.view;
+    this.view = undefined;
+    this.ready = false;
+    if (view && !view.webContents.isDestroyed()) view.webContents.close();
+  }
+}
+
+module.exports = { Dialogs };
