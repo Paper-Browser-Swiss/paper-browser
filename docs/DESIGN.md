@@ -1,6 +1,6 @@
 # Design and assets
 
-Paper's 34-pixel tab strip runs along the window's top edge and shares the row with the Windows caption buttons. The active tab uses the same surface as the 42-pixel address row below. A single separator divides neighboring inactive tabs, and a hairline separates the address row from the page. The address field uses a tint with a focus outline, and the shield and reload controls sit inside it. The start page keeps the wordmark and search field.
+Paper's 34-pixel tab strip runs along the window's top edge and shares the row with the Windows caption buttons. The active tab uses the same surface as the 42-pixel address row below. A single separator divides neighboring inactive tabs, and a hairline separates the address row from the page. Inside the tinted address field, the connection and reload buttons sit to the left of the input, and the shield sits on the right. The connection button has a 3-pixel inset from the field's left, top, and bottom edges. The start page keeps the wordmark and search field.
 
 The start-page wordmark and artwork resist selection or dragging. The search field keeps normal typing and text selection. Settings uses a local page with a search-provider picker and a clear-data control. The address-bar lock and About Paper open compact panels layered inside the main window. Tabs and visited favorites show site icons.
 

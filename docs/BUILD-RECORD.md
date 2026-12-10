@@ -1,5 +1,18 @@
 # Paper Windows build record
 
+## 0.2.5 address bar spacing
+
+Built and installed on 11 December 2026 as a per-user Windows x64 update.
+
+| Artifact | Value |
+| --- | --- |
+| Installer | `Paper-Setup-0.2.5-x64.exe` |
+| Bytes | 126,599,058 |
+| SHA-256 | `d429c7e1e4affb2bb4f3e727166527b9bae878f26759ca6563cf0550c4989f50` |
+| Update assets | `paper-update.json` and `paper-update.sig` |
+
+All 20 unit tests and the Chromium smoke suite passed. Chromium measured equal insets around the connection control on its left, top, and bottom, and confirmed that the adjacent Reload button refreshed the page. The signed update manifest matched the installer, the installed executable and app archive matched the build, and Paper reopened.
+
 ## 0.2.4 address suggestions, icon, and type
 
 Built and installed as an update to the per-user Windows x64 installation.

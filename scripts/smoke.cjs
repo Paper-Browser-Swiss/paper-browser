@@ -155,6 +155,16 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
     await navigate(site);
     await until(() => activeTab().title === 'Paper smoke page' && !activeTab().loading && activeTab().blocked >= 2,
       'real navigation and third-party blocking');
+    assert.deepEqual(await inspect(`(() => {
+      const [field, connection, reload, input] = ['.address', '#connection', '#reload', '#address']
+        .map((selector) => document.querySelector(selector).getBoundingClientRect());
+      return [connection.left - field.left, connection.top - field.top, field.bottom - connection.bottom,
+        connection.right < reload.left && reload.width > 0 && reload.right < input.left];
+    })()`), [3, 3, 3, true], 'matching connection insets and reload before the address text');
+    const initialLoads = received.filter(({ url }) => url === '/').length;
+    await click('#reload');
+    await until(() => !activeTab().loading && received.filter(({ url }) => url === '/').length > initialLoads,
+      'refresh from the left side of the address field');
     await until(() => inspect('document.querySelector(".tab.active img")?.naturalWidth === 32'), 'rendered tab favicon');
     assert.ok(received.some(({ url }) => url === '/site-icon.svg'));
     assert.ok(received.filter(({ url }) => url === '/site-icon.svg').every(({ cookie }) => cookie === undefined));
