@@ -15,6 +15,48 @@ function settingsChecks(window, until) {
     await until(() => visible(section), 'settings section ' + section);
   };
 
+  async function checkFocus() {
+    const contents = page();
+    const hasFocus = (selector) => inspect('document.activeElement.matches(' + JSON.stringify(selector) + ')');
+    const outline = (selector) => inspect('getComputedStyle(document.querySelector(' + JSON.stringify(selector) + ')).outlineStyle');
+    const clickControl = async (selector) => {
+      const point = await inspect(`(() => {
+        const { x, y, width, height } = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
+        return { x: Math.round(x + width / 2), y: Math.round(y + height / 2) };
+      })()`);
+      for (const type of ['mouseDown', 'mouseUp']) contents.sendInputEvent({ type, ...point, button: 'left', clickCount: 1 });
+    };
+    const tab = (modifiers = []) => {
+      for (const type of ['keyDown', 'keyUp']) contents.sendInputEvent({ type, keyCode: 'Tab', modifiers });
+    };
+
+    window.show();
+    window.focus();
+    try {
+      await until(() => window.isFocused(), 'focused Settings test window');
+      contents.focus();
+      await clickControl('#settings-query');
+      await until(() => hasFocus('#settings-query'), 'pointer focus on the Settings search input');
+      assert.equal(await outline('.settings-search'), 'none');
+      assert.equal(await outline('#settings-query'), 'none');
+      tab();
+      await until(() => hasFocus('#search-engine'), 'Tab moves from search to the search engine select');
+      assert.equal(await outline('#search-engine'), 'solid');
+      tab(['shift']);
+      await until(() => hasFocus('#settings-query'), 'Shift+Tab returns to Settings search');
+      assert.equal(await outline('.settings-search'), 'solid');
+      await clickControl('.setting-line[for="search-engine"] > span');
+      await until(() => hasFocus('#search-engine'), 'pointer focus on the search engine select through its label');
+      assert.equal(await outline('#search-engine'), 'none');
+      tab();
+      await until(() => hasFocus('[data-setting="restoreSession"]'), 'Tab moves to the startup toggle');
+      assert.equal(await outline('[data-setting="restoreSession"]'), 'solid');
+    } finally {
+      window.hide();
+    }
+    console.log('Settings focus verified mouse clicks, Tab, and Shift+Tab in Chromium.');
+  }
+
   async function checkSearch(preference) {
     const read = () => fs.readFile(preference, 'utf8').then(JSON.parse);
     const input = (selector, value, event = 'change') => inspect(`(() => {
@@ -62,7 +104,7 @@ function settingsChecks(window, until) {
     console.log('Settings search verified hidden matches, prerequisites, and saved values across provider changes.');
     return savedURL;
   }
-  return { page, inspect, click, visible, select, checkSearch };
+  return { page, inspect, click, visible, select, checkFocus, checkSearch };
 }
 
 module.exports = { settingsChecks };

@@ -1,12 +1,22 @@
 body.settings-document {
   --settings-background: color-mix(in srgb, var(--panel) 72%, var(--canvas));
   --settings-line: color-mix(in srgb, var(--ink) 13%, transparent);
+  --settings-focus-color: var(--accent);
+  --settings-focus-ring: 2px solid var(--settings-focus-color);
   display: grid;
   grid-template-columns: clamp(174px, 20vw, 234px) minmax(0, 1fr);
   background: var(--settings-background);
   font-size: 14px;
 }
 .settings-document::before, .settings-document::after { display: none; }
+.settings-document[data-pointer-focus] { --settings-focus-ring: none; }
+.settings-document :is(input, select, textarea):focus { outline: none; }
+.settings-document :is(a[href], button, input, select, textarea):focus-visible,
+.settings-document :is(.settings-search, .theme-picker label):has(input:focus-visible) {
+  outline: var(--settings-focus-ring);
+  outline-offset: 2px;
+}
+.settings-document #settings-query:focus { outline: none; }
 .settings-rail {
   min-height: 0;
   overflow: auto;
@@ -33,7 +43,6 @@ body.settings-document {
 .settings-rail a .glyph { width: 16px; flex: none; text-align: center; }
 .settings-rail a:hover { background: var(--hover); color: var(--ink); }
 .settings-rail a[aria-current="page"] { background: var(--highlight); color: var(--accent); font-weight: 650; }
-.settings-rail a:focus-visible, .setting-line :is(input, select):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .rail-rule { height: 1px; margin: 9px 8px; background: var(--settings-line); }
 .settings-content { min-width: 0; min-height: 0; overflow: auto; padding: clamp(28px, 6vh, 62px) clamp(18px, 5vw, 72px) 56px; }
 .settings-frame { position: relative; width: min(100%, 756px); margin-inline: auto; }
@@ -51,7 +60,6 @@ body.settings-document {
   background: var(--panel);
   color: var(--muted);
 }
-.settings-search:focus-within { border-color: var(--accent); }
 .settings-search input { color: var(--ink); font-size: 13px; }
 #settings-result-list { margin: 0; padding: 0; list-style: none; }
 #settings-result-list li + li { margin-top: 6px; }
@@ -145,6 +153,7 @@ body.settings-document {
   .setting-line { padding-inline: 10px; }
 }
 @media (forced-colors: active) {
+  body.settings-document { --settings-focus-color: Highlight; }
   .settings-rail a[aria-current="page"] { outline: 1px solid Highlight; }
   .setting-line input[type="checkbox"] { appearance: auto; }
   .setting-line input[type="checkbox"]::after { display: none; }

@@ -18,6 +18,10 @@ Apple's Liquid Glass guidance inspired the translucent controls, bright edges, a
 
 Show a dependent control in its section only while the feature that uses it is enabled. Preserve its saved value when the feature is turned off. Include hidden controls in Settings search and explain how to enable them. A search result opens the real control, where the user can save a value for later. The value takes effect when the feature is enabled. For example, choosing Custom reveals the custom search URL and keyword. A search for “custom search” can reveal either setting while another engine is selected.
 
+## Settings focus
+
+Show a visible focus ring when someone navigates Settings with the keyboard. Keep the ring hidden when a mouse click or tap focuses a control, including text fields and selects. Preserve the caret, normal text selection, and each control's selected state. Use the system highlight color for the keyboard ring in Windows high contrast mode.
+
 ## Notifications
 
 Place temporary browser notifications in the bottom-left corner of the window. Keep the address bar clear and keep keyboard focus in the current page or control.

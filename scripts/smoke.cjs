@@ -131,6 +131,7 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
     await openSettings();
     assert.equal(await settings.inspect('document.querySelector("#search-engine").value'), 'google');
     assert.equal(await inspect('document.querySelector("#address").value'), 'paper://settings/');
+    await settings.checkFocus();
     if (process.env.PAPER_SMOKE_SETTINGS_PREVIEW === '1') {
       window.setTitle('Paper Settings preview');
       window.setAlwaysOnTop(true);

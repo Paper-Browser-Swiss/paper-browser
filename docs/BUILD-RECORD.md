@@ -1,5 +1,18 @@
 # Paper Windows build record
 
+## 0.2.10 keyboard focus in Settings
+
+Built and installed on 11 December 2026 as a per-user Windows x64 update.
+
+| Artifact | Value |
+| --- | --- |
+| Installer | `Paper-Setup-0.2.10-x64.exe` |
+| Bytes | 126,631,745 |
+| SHA-256 | `e5aaecd1201af1490c973888ed40994c83b0cdb36c43ed577a3ca390cdad0256` |
+| Update assets | `paper-update.json` and `paper-update.sig` |
+
+All 23 unit tests and the Chromium smoke suite passed. A mouse click left the search field and search engine select without a focus ring. Tab and Shift+Tab showed the ring when moving between the search field, select, and startup toggle. The installed executable and app archive matched the build. Paper reopened all three tabs in their original order, with automatic session restore still off.
+
 ## 0.2.9 Settings search and bottom-left notifications
 
 Built and installed on 11 December 2026 as a per-user Windows x64 update.

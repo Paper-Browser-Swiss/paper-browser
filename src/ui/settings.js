@@ -13,6 +13,16 @@
   let state;
   const settingsSearch = createSettingsSearch(sections, navigation, (section) => act('settings-section', section));
 
+  // Chromium matches :focus-visible on text inputs even when clicked.
+  document.addEventListener('pointerdown', () => {
+    document.body.setAttribute('data-pointer-focus', '');
+  }, { capture: true, passive: true });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Tab' || (event.key.startsWith('Arrow') && event.target.matches?.('select, input[type="radio"]'))) {
+      document.body.removeAttribute('data-pointer-focus');
+    }
+  }, { capture: true });
+
   function button(label, callback) {
     const element = document.createElement('button');
     element.className = 'settings-button';
