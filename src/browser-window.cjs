@@ -6,7 +6,7 @@ const {
 } = require('electron');
 const { getPageFilters, siteKey } = require('./privacy.cjs');
 const { resolveAddress, searchTarget, webURL, SEARCH_ENGINES, isSearchEngine } = require('./urls.cjs');
-const { DEFAULT_THEME, DEFAULT_THEME_MODE, appearanceTheme, validateSetting } = require('./settings.cjs');
+const { DEFAULT_THEME, DEFAULT_THEME_MODE, START_PAGE_ZOOM, SETTINGS_PAGE_ZOOM, appearanceTheme, validateSetting } = require('./settings.cjs');
 const { observePageCertificate, readPageCertificate, certificateRows } = require('./certificate.cjs');
 const { passwordOrigin, validLogin } = require('./password-vault.cjs');
 const { Passwords } = require('./passwords.cjs');
@@ -310,6 +310,12 @@ async function createBrowserWindow(services, options = {}) {
     const view = new WebContentsView({ webPreferences: { ...tabSettings, session: services.settingsSession,
       preload: path.join(__dirname, 'settings-preload.cjs') } });
     settingsView = view;
+    view.webContents.setZoomMode('manual');
+    const applyZoom = () => view.webContents.setZoomFactor(settings.zoomLevels?.[SETTINGS_PAGE_ZOOM] || 1);
+    view.webContents.on('did-navigate', applyZoom);
+    view.webContents.on('zoom-changed', (_event, direction) => {
+      if (panel && attached === view) zoomFromSurface(direction === 'in' ? 1 : -1);
+    });
     view.setBackgroundColor(settings.themeMode === 'dark' ? '#191b20' : '#eef2f7');
     view.webContents.on('will-frame-navigate', (event) => event.preventDefault());
     view.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -468,9 +474,7 @@ async function createBrowserWindow(services, options = {}) {
     };
     tab.isForeground = () => Boolean(window && !window.isDestroyed() && tab.id === activeId &&
       tab.committed && !tab.error && !tab.source && !panel && !dialogs.isOpen);
-    tab.zoomFromWheel = (steps) => {
-      if (tab.id === activeId && attached === view && !dialogs.isOpen) setZoom(tab, steps, true);
-    };
+    tab.zoomFromWheel = (steps) => { if (tab.id === activeId && attached === view) zoomFromSurface(steps); };
     tab.settings = settings;
     tab.privateMode = privateMode;
     tab.owner = () => window;
@@ -560,6 +564,7 @@ async function createBrowserWindow(services, options = {}) {
     on('before-mouse-event', (_event, mouse) => {
       if (mouse.type === 'mouseDown' && tab.id === activeId && attached === tab.view) dismissSearchSuggestions();
     });
+    on('zoom-changed', (_event, direction) => tab.zoomFromWheel(direction === 'in' ? 1 : -1));
     on('enter-html-full-screen', () => {
       clearSuggestions();
       tab.fullscreen = true;
@@ -684,10 +689,21 @@ async function createBrowserWindow(services, options = {}) {
     find.request = page.findInPage(text, { forward: direction !== 'previous', findNext: !continuing });
   }
 
+  function zoomKey(tab) {
+    if (!tab) return;
+    if (settingsRoute(tab)) return SETTINGS_PAGE_ZOOM;
+    if (!tab.url || tab.error) return START_PAGE_ZOOM;
+    if (tab.committed) return webURL(tab.url)?.origin;
+  }
+
   function zoomState(tab) {
-    const page = contents(tab);
-    if (panel || !tab?.committed || tab.error || !webURL(tab.url) || !page || page.isDestroyed()) return;
-    return { tabId: tab.id, navigation: tab.navigation, percent: Math.round(page.getZoomFactor() * 100) };
+    const key = zoomKey(tab);
+    if (key) return { tabId: tab.id, navigation: tab.navigation, key,
+      percent: Math.round((settings.zoomLevels?.[key] || 1) * 100) };
+  }
+
+  function zoomFromSurface(steps) {
+    if (!dialogs.isOpen) setZoom(activeTab(), steps, true);
   }
 
   function setZoom(tab, steps, quiet = false) {
@@ -695,21 +711,20 @@ async function createBrowserWindow(services, options = {}) {
     if (!zoom) return;
     const percent = steps === 0 ? 100 : Math.max(MIN_ZOOM_PERCENT, Math.min(MAX_ZOOM_PERCENT, zoom.percent + steps * 10));
     if (percent === zoom.percent) return;
-    const origin = webURL(tab.url).origin;
     const scale = percent / 100;
-    for (const candidate of guests.values()) {
-      if (candidate.settings === settings && candidate.committed && webURL(candidate.url)?.origin === origin) {
-        const targetPage = contents(candidate);
-        if (targetPage && !targetPage.isDestroyed()) targetPage.setZoomFactor(scale);
+    if (webURL(zoom.key)) {
+      for (const candidate of guests.values()) {
+        if (candidate.settings === settings && candidate.committed && webURL(candidate.url)?.origin === zoom.key) {
+          const targetPage = contents(candidate);
+          if (targetPage && !targetPage.isDestroyed()) targetPage.setZoomFactor(scale);
+        }
       }
     }
     const levels = settings.zoomLevels ||= {};
-    if (percent === 100) delete levels[origin];
-    else levels[origin] = scale;
+    if (percent === 100) delete levels[zoom.key];
+    else levels[zoom.key] = scale;
     saveSettings(settingsPath, settings);
-    for (const browser of services.allWindows()) {
-      if (browser.settings === settings && webURL(browser.activeTab()?.url)?.origin === origin) browser.publish();
-    }
+    for (const browser of services.allWindows()) if (browser.settings === settings) browser.refreshZoom(zoom.key);
     if (!quiet || tab.fullscreen || browserFullscreen) notice(`${percent}% zoom`);
   }
 
@@ -723,9 +738,9 @@ async function createBrowserWindow(services, options = {}) {
       minPercent: MIN_ZOOM_PERCENT, maxPercent: MAX_ZOOM_PERCENT,
       onMenuAction(response) {
         if (response === 3) return false;
-        if (tab === activeTab() && zoom.navigation === tab.navigation) {
+        if (tab === activeTab() && zoom.navigation === tab.navigation && zoom.key === zoomKey(tab)) {
           setZoom(tab, [-1, 1, 0][response], true);
-          if (zoomState(tab)?.percent === 100) contents(tab).focus();
+          if (zoomState(tab)?.percent === 100) (attached?.webContents || window.webContents).focus();
         }
         return true;
       },
@@ -2279,6 +2294,8 @@ async function createBrowserWindow(services, options = {}) {
   };
   window.webContents.on('will-frame-navigate', (event) => event.preventDefault());
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  window.webContents.setZoomMode('manual');
+  window.webContents.on('zoom-changed', (_event, direction) => zoomFromSurface(direction === 'in' ? 1 : -1));
   window.on('resize', layout);
   window.on('enter-full-screen', layout);
   window.on('leave-full-screen', () => { browserFullscreen = false; layout(); });
@@ -2323,6 +2340,27 @@ async function createBrowserWindow(services, options = {}) {
 
   const api = {
     window, privateMode, browsing, activeTab, toggleSite, settings, publish, updateTheme,
+    zoomFromSurface,
+    refreshZoom(key) {
+      if (zoomKey(activeTab()) !== key) return;
+      if (key === SETTINGS_PAGE_ZOOM && settingsView && !settingsView.webContents.isDestroyed()) {
+        settingsView.webContents.setZoomFactor(settings.zoomLevels?.[key] || 1);
+      }
+      publish();
+    },
+    zoomFromOverlay(event, steps) {
+      if (dialogs.isZoomSender(event)) {
+        const tab = activeTab();
+        setZoom(tab, steps, true);
+        if (zoomState(tab)?.percent === 100) (attached?.webContents || window.webContents).focus();
+        return true;
+      }
+      const fromSuggestions = suggestions.isVisibleSender(event);
+      if (!fromSuggestions && !trustedSettings(event)) return false;
+      if (fromSuggestions) clearSuggestions();
+      zoomFromSurface(steps);
+      return true;
+    },
     publishStartPageStats() {
       if (!panel && !activeTab()?.url && settings.showBlockedRequests !== false) publish();
     },

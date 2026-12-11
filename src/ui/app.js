@@ -160,6 +160,7 @@ function render(state) {
   zoom.toggleAttribute('data-zoom-out', active.zoom < 100);
   zoom.title = `Page zoom (${active.zoom}%)`;
   zoom.setAttribute('aria-label', zoom.title);
+  if (active.zoom !== previous?.active.zoom) document.documentElement.style.setProperty('--page-zoom', active.zoom / 100);
   byId('back').disabled = !active.canGoBack;
   byId('forward').disabled = !active.canGoForward;
 

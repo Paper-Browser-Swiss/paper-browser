@@ -93,7 +93,7 @@ class Dialogs {
   updateZoom(zoom) {
     const current = this.current?.zoom;
     if (!current) return;
-    if (!zoom || current.tabId !== zoom.tabId || current.navigation !== zoom.navigation || zoom.percent === 100) {
+    if (!zoom || current.tabId !== zoom.tabId || current.navigation !== zoom.navigation || current.key !== zoom.key || zoom.percent === 100) {
       this.dismissMenu();
       return;
     }
@@ -102,10 +102,18 @@ class Dialogs {
     this.present();
   }
 
-  receive(event, token, response, values) {
+  isSender(event) {
     const page = this.view?.webContents;
-    if (!page || page.isDestroyed() || event.sender !== page || event.senderFrame !== page.mainFrame ||
-        event.senderFrame.url !== dialogURL || !this.current || token !== this.current.token ||
+    return page && !page.isDestroyed() && event.sender === page && event.senderFrame === page.mainFrame &&
+      event.senderFrame?.url === dialogURL;
+  }
+
+  isZoomSender(event) {
+    return Boolean(this.current?.zoom && this.isSender(event));
+  }
+
+  receive(event, token, response, values) {
+    if (!this.isSender(event) || !this.current || token !== this.current.token ||
         !Number.isInteger(response) || response < 0 || response >= this.current.buttons.length) return;
     const fields = this.current.fields;
     if (fields && response !== this.current.cancelId && (!Array.isArray(values) || values.length !== fields.length ||

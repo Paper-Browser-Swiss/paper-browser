@@ -137,6 +137,10 @@ class Suggestions {
       event.senderFrame === page.mainFrame && event.senderFrame.url === popupURL;
   }
 
+  isVisibleSender(event) {
+    return this.attached && this.isSender(event);
+  }
+
   clear(field) {
     if (!this.state || (field && this.state.field !== field)) return;
     this.state = undefined;

@@ -1,5 +1,29 @@
 # Paper Windows build record
 
+## 0.3.0-beta.24 Zoom across Paper pages
+
+Built for Windows x64 on 11 December 2026.
+
+| Artifact | Value |
+| --- | --- |
+| Installer | `Paper-Setup-0.3.0-beta.24-x64.exe` |
+| Bytes | 127,379,863 |
+| SHA-256 | `bbdafc2adae5cf08659975674a4b0f40b05a76f7c097b33e3bc90327e87120a0` |
+
+Native Windows input in the packaged app verified both directions over New Tab, Settings, the live YouTube page, the address bar, and the open zoom panel. Chromium smoke checks also exercised address suggestions, embedded frames, keyboard shortcuts, and the zoom icon disappearing at 100%. Zoom preferences remain independent across websites and Paper’s internal pages. The packaged files and signed update manifest match the tested build.
+
+## 0.3.0-beta.23 Ctrl+wheel on Windows
+
+Built for Windows x64 and installed on the development PC on 11 December 2026.
+
+| Artifact | Value |
+| --- | --- |
+| Installer | `Paper-Setup-0.3.0-beta.23-x64.exe` |
+| Bytes | 127,379,771 |
+| SHA-256 | `40947f489b2b75dbe515332dc5539721f25a60d2e3a212f2f3887026c09d8fb0` |
+
+All 26 unit tests and the Chromium smoke suite passed, including the password checks. Beta 22 skipped isolated partial wheel ticks and ignored Ctrl+wheel over the address bar. The installed Beta 23 build was tested on both monitors with full, half, and quarter Windows wheel ticks in both directions over a webpage and the address bar. Returning to 100% hid the zoom icon in every case. The installed archive and signed update manifest match the verified build.
+
 ## 0.3.0-beta.22 Page zoom
 
 Built for Windows x64 on 11 December 2026.

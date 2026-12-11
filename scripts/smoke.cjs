@@ -63,6 +63,12 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
   const navigate = (url) => inspect('document.querySelector("#address").value = ' +
     JSON.stringify(url) + '; document.querySelector("#address-form").requestSubmit()');
   const click = (selector) => inspect('document.querySelector(' + JSON.stringify(selector) + ').click()');
+  const ctrlWheel = (target, x, y, deltaY) => target.sendInputEvent({
+    type: 'mouseWheel', x, y, deltaY, modifiers: ['control'], canScroll: true,
+  });
+  const devToolsWheel = (target, x, y, deltaY) => target.debugger.sendCommand('Input.dispatchMouseEvent', {
+    type: 'mouseWheel', x, y, deltaY, deltaX: 0, modifiers: 2,
+  });
   const tabCount = (count) => inspect('document.querySelectorAll(".tab").length === ' + count);
   const preference = path.join(app.getPath('userData'), 'settings.json');
   const panels = dialogChecks(window, until);
@@ -127,6 +133,13 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
     await zoomSheet().executeJavaScript('document.querySelector("#zoom-in").click()');
     await until(() => panelZoom(120), 'zoom panel stays open and updates');
     assert.ok(actualZoom(120));
+    const zoomBounds = await zoomSheet().executeJavaScript('document.querySelector("dialog").getBoundingClientRect().toJSON()');
+    const panelWheel = (deltaY) => ctrlWheel(zoomSheet(), Math.round(zoomBounds.x + 24), Math.round(zoomBounds.y + 14), deltaY);
+    zoomSheet().focus();
+    panelWheel(120);
+    await until(() => panelZoom(130), 'Ctrl+wheel works over the open zoom panel');
+    panelWheel(-120);
+    await until(() => panelZoom(120), 'Ctrl+wheel reverses the zoom over the panel');
     await panels.escape();
     await click('#page-zoom');
     await panels.waitForDialog('Page zoom');
@@ -161,6 +174,47 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
     await until(async () => !panels.view() && actualZoom(100) && await inspect('document.querySelector("#page-zoom").hidden'),
       'Reset closes the zoom panel and hides the icon');
     assert.equal(JSON.parse(await fs.readFile(preference, 'utf8')).zoomLevels[site], undefined);
+    wheel(30, ['control']);
+    await until(() => actualZoom(110), 'a partial wheel tick zooms immediately');
+    wheel(30, ['control']);
+    wheel(30, ['control']);
+    await wait(100);
+    assert.ok(actualZoom(110), 'the remaining partial ticks do not produce extra zoom steps');
+    wheel(-30, ['control']);
+    await until(() => actualZoom(100), 'a partial tick in the opposite direction reverses the zoom');
+    ui.focus();
+    const addressWheel = (deltaY) => ui.sendInputEvent({
+      type: 'mouseWheel', x: 200, y: 52, deltaY, modifiers: ['control'], canScroll: true,
+    });
+    addressWheel(120);
+    await until(() => actualZoom(110), 'Ctrl+wheel over the address bar zooms the active webpage');
+    assert.equal(ui.getZoomFactor(), 1, 'page zoom leaves the toolbar at its original size');
+    addressWheel(-120);
+    await until(() => actualZoom(100), 'Ctrl+wheel over the address bar resets the active webpage');
+    const wasVisible = window.isVisible();
+    window.show();
+    window.focus();
+    try {
+      await inspect(`(() => {
+        const address = document.getElementById('address');
+        address.focus();
+        address.value = '';
+        address.dispatchEvent(new InputEvent('input', { bubbles: true }));
+      })()`);
+      const suggestions = () => window.contentView.children.find((view) => view.webContents?.getURL().endsWith('/suggestions.html'));
+      await until(suggestions, 'address suggestions for the wheel shortcut');
+      const suggestionContents = suggestions().webContents;
+      suggestionContents.debugger.attach('1.3');
+      try {
+        await devToolsWheel(suggestionContents, 90, 18, -30);
+        await until(() => actualZoom(110) && !suggestions(), 'Ctrl+wheel over suggestions zooms the webpage');
+      } finally { suggestionContents.debugger.detach(); }
+    } finally {
+      if (!wasVisible) window.hide();
+    }
+    page().focus();
+    key(page(), '0', ['control']);
+    await until(() => actualZoom(100), 'restore zoom before using the page shortcut');
     key(page(), '-', ['control']);
     await until(() => inspect('document.querySelector("#page-zoom").matches(":not([hidden])[data-zoom-out]")'), 'zoom-out icon below 100%');
     await click('#page-zoom');
@@ -311,10 +365,36 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
     assert.equal(await inspect('getComputedStyle(document.querySelector("#home h1")).userSelect'), 'none');
     assert.equal(await inspect('getComputedStyle(document.querySelector("#home input")).userSelect'), 'text');
     assert.equal(await inspect('document.querySelector("#home img").draggable'), false);
+    ui.focus();
+    ctrlWheel(ui, 320, 280, 30);
+    await until(() => inspect('getComputedStyle(document.querySelector("#home .hero")).zoom === "1.1" && document.querySelector("#page-zoom").title === "Page zoom (110%)"'),
+      'Ctrl+wheel zooms the New Tab page and shows the zoom icon');
+    await click('#page-zoom');
+    await panels.waitForDialog('Page zoom');
+    await panels.view().webContents.executeJavaScript('document.querySelector("#zoom-reset").click()');
+    await until(() => inspect('getComputedStyle(document.querySelector("#home .hero")).zoom === "1" && document.querySelector("#page-zoom").hidden'),
+      'reset restores New Tab zoom');
 
     await openSettings();
     assert.equal(await settings.inspect('document.querySelector("#search-engine").value'), 'google');
     assert.equal(await inspect('document.querySelector("#address").value'), 'paper://settings/');
+    const settingsContents = settings.page();
+    window.show();
+    window.focus();
+    settingsContents.debugger.attach('1.3');
+    try {
+      await until(() => window.isFocused(), 'focused Settings zoom fixture');
+      settingsContents.focus();
+      await devToolsWheel(settingsContents, 300, 190, -30);
+      await until(() => Math.round(settingsContents.getZoomFactor() * 100) === 110, 'Ctrl+wheel zooms Settings');
+      await until(() => inspect('document.querySelector("#page-zoom").title === "Page zoom (110%)"'), 'Settings zoom appears in the address bar');
+      await devToolsWheel(settingsContents, 300, 190, 30);
+      await until(async () => Math.round(settingsContents.getZoomFactor() * 100) === 100 && await inspect('document.querySelector("#page-zoom").hidden'),
+        'Ctrl+wheel restores Settings zoom');
+    } finally {
+      settingsContents.debugger.detach();
+      window.hide();
+    }
     await settings.checkFocus();
     if (process.env.PAPER_SMOKE_SETTINGS_PREVIEW === '1') {
       window.setTitle('Paper Settings preview');

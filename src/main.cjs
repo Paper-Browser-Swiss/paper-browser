@@ -118,6 +118,11 @@ async function start() {
     session: iconSession, sandbox: true, contextIsolation: true, nodeIntegration: false, devTools: false,
   });
   await wallpaper.load();
+  const wheelZoomPreload = { type: 'frame', filePath: path.join(__dirname, 'page-zoom-preload.cjs') };
+  const chromeSession = lockLocalSession('paper-chrome', { wallpaper });
+  chromeSession.registerPreloadScript({ ...wheelZoomPreload,
+    includeGlobs: ['index.html', 'suggestions.html', 'dialog.html'].map((file) => uiRoot + file) });
+  settingsSession.registerPreloadScript({ ...wheelZoomPreload, matches: ['paper://settings/*'] });
   registerSettingsPages(settingsSession, wallpaper);
   let privateSerial = 0;
   let quitting = false;
@@ -130,7 +135,7 @@ async function start() {
   });
 
   function configure(browsing, privateMode) {
-    browsing.registerPreloadScript({ type: 'frame', filePath: path.join(__dirname, 'page-zoom-preload.cjs') });
+    browsing.registerPreloadScript(wheelZoomPreload);
     browsing.registerPreloadScript({ type: 'frame', filePath: path.join(__dirname, 'video-filter-preload.cjs') });
     documents.attach(browsing);
     downloads.attach(browsing, privateMode);
@@ -158,7 +163,7 @@ async function start() {
     settings, settingsPath, settingsSession, guests, extensionViews, library, vault, documents, downloads, protection,
     blockedRequests, updates, autofill,
     engine: () => protection.engine,
-    chromeSession: lockLocalSession('paper-chrome', { wallpaper }),
+    chromeSession,
     iconSession,
     wallpaper,
     open: (options) => createBrowserWindow(services, options).catch((error) => {
@@ -212,10 +217,18 @@ async function start() {
   ipcMain.on('paper:settings-ready', (event) => settingsCaller(event)?.publish());
   ipcMain.on('paper:settings-action', (event, name, value) => settingsCaller(event)?.settingsAction(name, value));
   ipcMain.on('paper:wheel-zoom', (event, steps) => {
+    if (!Number.isInteger(steps) || steps === 0 || Math.abs(steps) > 25) return;
+    const chrome = caller(event);
+    if (chrome) {
+      chrome.zoomFromSurface(steps);
+      return;
+    }
     const tab = guests.get(event.sender.id);
-    if (!tab || !event.senderFrame || event.senderFrame.top !== event.sender.mainFrame ||
-        !Number.isInteger(steps) || steps === 0 || Math.abs(steps) > 25) return;
-    tab.zoomFromWheel(steps);
+    if (tab) {
+      if (event.senderFrame?.top === event.sender.mainFrame) tab.zoomFromWheel(steps);
+      return;
+    }
+    for (const entry of windows.values()) if (entry.zoomFromOverlay(event, steps)) break;
   });
   ipcMain.on('paper:store-install', (event) => {
     const tab = guests.get(event.sender.id);

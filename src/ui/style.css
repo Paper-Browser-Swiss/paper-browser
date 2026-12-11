@@ -361,6 +361,7 @@ input::placeholder { color: var(--muted); opacity: 1; }
   user-select: none;
 }
 #home .hero { width: min(100%, 588px); }
+#home .hero, #error .hero { zoom: var(--page-zoom, 1); }
 #home input { user-select: text; }
 #home {
   background: radial-gradient(ellipse at center, color-mix(in srgb, var(--canvas) 87%, transparent),
