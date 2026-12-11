@@ -209,10 +209,16 @@
     if (state.panel === 'history' && (previous?.panel !== 'history' || previous.libraryRevision !== state.libraryRevision)) showHistory();
     if (state.panel === 'bookmarks' && (previous?.panel !== 'bookmarks' || previous.libraryRevision !== state.libraryRevision)) showBookmarks();
     if (state.panel === 'downloads') showDownloads();
-    if (state.panel === 'extensions') {
+    if (state.panel === 'extensions' && (previous?.panel !== 'extensions' ||
+        JSON.stringify(previous.extensions) !== JSON.stringify(state.extensions))) {
       byId('extensions-empty').hidden = Boolean(state.extensions.length);
-      byId('extension-list').replaceChildren(...state.extensions.map(({ id, name, version }) =>
-        row(name, version, button('Remove', () => act('remove-extension', id)))));
+      byId('extension-list').replaceChildren(...state.extensions.map(({ id, name, version, hasPopup, hasOptions }) => {
+        const actions = [];
+        if (hasPopup) actions.push(button('Open', () => act('open-extension', id)));
+        if (hasOptions) actions.push(button('Options', () => act('extension-options', id)));
+        actions.push(button('Remove', () => act('remove-extension', id)));
+        return row(name, version, ...actions);
+      }));
     }
     byId('paper-version').textContent = 'Version ' + state.version;
     byId('paper-beta-note').hidden = !state.version.includes('-beta.');

@@ -17,6 +17,7 @@ const { Permissions } = require('./permissions.cjs');
 const { Protection } = require('./protection.cjs');
 const { Updates } = require('./updates.cjs');
 const { Autofill } = require('./autofill.cjs');
+const { isExtensionPage } = require('./extension-panels.cjs');
 const { parseSettingsURL, registerSettingsPages } = require('./settings-pages.cjs');
 const smokeTest = !app.isPackaged && process.argv.includes('--paper-smoke-test');
 
@@ -84,6 +85,7 @@ async function start() {
   }
   const windows = new Map();
   const guests = new Map();
+  const extensionViews = new Map();
   const state = new SessionState(path.join(directory, 'session.json'));
   const restored = settings.restoreSession !== false && !requestedLinks.length ? state.read() : [];
   const documents = new Documents();
@@ -109,7 +111,10 @@ async function start() {
     downloads.attach(browsing, privateMode);
     browsing.registerPreloadScript({ type: 'frame', filePath: path.join(__dirname, 'site-privacy-preload.cjs') });
     if (!privateMode) browsing.registerPreloadScript({ type: 'frame', filePath: path.join(__dirname, 'store-preload.cjs') });
-    configureSession(browsing, () => protection.engine, guests, settings, { permissions, threat: (url) => protection.dangerous(url) });
+    configureSession(browsing, () => protection.engine, guests, settings, {
+      permissions, threat: (url) => protection.dangerous(url),
+      allowsExtensionPage: (id, url) => !privateMode && isExtensionPage(extensionViews.get(id), url),
+    });
   }
 
   function configureOptions(name) {
@@ -124,7 +129,7 @@ async function start() {
   }
 
   services = {
-    settings, settingsPath, settingsSession, guests, library, vault, documents, downloads, protection, updates, autofill,
+    settings, settingsPath, settingsSession, guests, extensionViews, library, vault, documents, downloads, protection, updates, autofill,
     engine: () => protection.engine,
     chromeSession: lockLocalSession('paper-chrome'),
     iconSession: lockLocalSession('paper-icons', true),
@@ -153,6 +158,11 @@ async function start() {
     closed(entry) { for (const [id, candidate] of windows) if (candidate === entry) windows.delete(id); },
   };
   configure(regular, false);
+  regular.extensions.on('extension-loaded', publishAll);
+  regular.extensions.on('extension-unloaded', (_event, { id }) => {
+    for (const entry of regularWindows()) entry.extensionUnloaded(id);
+    publishAll();
+  });
   configureOptions('websiteTheme');
   if (settings.secureDns) configureOptions('secureDns');
   for (const directory of settings.extensions || []) {

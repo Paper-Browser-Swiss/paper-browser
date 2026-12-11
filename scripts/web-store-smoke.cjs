@@ -4,6 +4,7 @@ const path = require('node:path');
 const { app } = require('electron');
 const { dialogChecks } = require('./dialog-smoke.cjs');
 const { settingsChecks } = require('./settings-smoke.cjs');
+const { extensionPage } = require('../src/extension-panels.cjs');
 
 async function runWebStoreChecks({ services, until, id }) {
   const { window, activeTab, perform, installFromStore } = await services.open({ hidden: true });
@@ -58,9 +59,19 @@ async function runWebStoreChecks({ services, until, id }) {
     const settingsFile = path.join(app.getPath('userData'), 'settings.json');
     const savedPaths = async () => JSON.parse(await fs.readFile(settingsFile, 'utf8')).extensions || [];
     await until(async () => (await savedPaths()).includes(installed.path), 'retained store extension path');
+    const popup = extensionPage(installed);
+    if (popup) {
+      await window.webContents.executeJavaScript('document.getElementById("extension-menu").click()');
+      await panels.waitForDialog('Paper menu');
+      await panels.view().webContents.executeJavaScript(`[...document.querySelectorAll('button[data-label]')]
+        .find(button => button.dataset.label === ${JSON.stringify(installed.name)}).click()`);
+      await until(() => window.contentView.children.find((view) => view.webContents?.getURL() === popup)
+        ?.webContents.executeJavaScript(`document.readyState === "complete" && chrome.runtime.id === ${JSON.stringify(id)}`),
+      'signed store extension popup opened from the toolbar');
+    }
     perform('extensions');
-    await until(() => settings.inspect('document.querySelectorAll("#extension-list button").length === 1'), 'store extension listed');
-    await settings.click('#extension-list button');
+    await until(() => settings.inspect('document.querySelector("#extension-list li") !== null'), 'store extension listed');
+    await settings.inspect('[...document.querySelectorAll("#extension-list button")].find(button => button.textContent === "Remove").click()');
     await until(async () => !(await savedPaths()).includes(installed.path) && !extensions.getExtension(id), 'removed store extension');
     await until(async () => (await fs.stat(installed.path).catch(() => null)) === null, 'removed store package files');
     console.log('Chrome Web Store verified: live listing, signed package, confirmation, install, and removal.');

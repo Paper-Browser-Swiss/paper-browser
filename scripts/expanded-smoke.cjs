@@ -3,6 +3,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { app } = require('electron');
 const { settingsChecks } = require('./settings-smoke.cjs');
+const { dialogChecks } = require('./dialog-smoke.cjs');
 
 async function expandedChecks({ services, window, activeTab, inspect, site, until, click, tabCount }) {
   const normal = services.allWindows()[0];
@@ -69,21 +70,61 @@ async function expandedChecks({ services, window, activeTab, inspect, site, unti
 
   const extensionDirectory = await fs.mkdtemp(path.join(app.getPath('userData'), 'fixture-extension-'));
   await fs.writeFile(path.join(extensionDirectory, 'manifest.json'), JSON.stringify({ manifest_version: 3,
-    name: 'Paper fixture extension', version: '1.0', content_scripts: [{ matches: ['http://*.paper.test/*'], js: ['fixture.js'] }] }));
+    name: 'Paper fixture extension', version: '1.0', action: { default_popup: 'popup.html' },
+    options_ui: { page: 'options.html' }, background: { service_worker: 'worker.js', type: 'module' },
+    content_scripts: [{ matches: ['http://*.paper.test/*'], js: ['fixture.js'] }] }));
   await fs.writeFile(path.join(extensionDirectory, 'fixture.js'), 'document.documentElement.dataset.paperExtension = "loaded";');
+  await fs.writeFile(path.join(extensionDirectory, 'popup.html'), '<!doctype html><button id="run">Run</button><output></output><script src="popup.js"></script>');
+  await fs.writeFile(path.join(extensionDirectory, 'popup.js'), 'document.querySelector("button").onclick = async () => {' +
+    'document.querySelector("output").textContent = await chrome.runtime.sendMessage("paper fixture");};');
+  await fs.writeFile(path.join(extensionDirectory, 'message.js'), 'export const response = "Extension responded";');
+  await fs.writeFile(path.join(extensionDirectory, 'worker.js'), 'import { response } from "./message.js";' +
+    'chrome.runtime.onMessage.addListener((message, _sender, reply) => { if (message === "paper fixture") reply(response); });');
+  await fs.writeFile(path.join(extensionDirectory, 'options.html'), '<!doctype html><h1>Fixture options</h1>');
   const extensionAPI = page().session.extensions;
   const extension = await extensionAPI.loadExtension(extensionDirectory);
+  const origin = `chrome-extension://${extension.id}/`;
+  const child = (url) => window.contentView.children.find((view) => view.webContents?.getURL() === url);
+  const popup = () => child(origin + 'popup.html');
+  const panels = dialogChecks(window, until);
   try {
     perform('navigate', site + '/extension-fixture');
     await until(() => activeTab().committed && !activeTab().loading && activeTab().url.endsWith('/extension-fixture'), 'extension test navigation');
     await until(() => page().executeJavaScript('document.documentElement.dataset.paperExtension === "loaded"'), 'unpacked extension content script');
+    await until(() => inspect('!document.querySelector("#extension-menu").hidden'), 'extension toolbar button');
+    await click('#extension-menu');
+    await panels.waitForDialog('Paper menu');
+    await panels.view().webContents.executeJavaScript(`document.querySelector('button[data-label="Paper fixture extension"]').click()`);
+    await until(() => popup()?.webContents.executeJavaScript('document.querySelector("#run") !== null'), 'extension popup inside the existing window');
+    await popup().webContents.executeJavaScript('document.querySelector("#run").click()');
+    await until(() => popup()?.webContents.executeJavaScript('document.querySelector("output").textContent === "Extension responded"'),
+      'extension popup talks to its background worker');
+    const escape = { type: 'keyDown', keyCode: 'Escape' };
+    window.show();
+    window.focus();
+    popup().webContents.focus();
+    popup().webContents.sendInputEvent(escape);
+    await until(() => !popup(), 'Escape closes the extension popup');
+    window.hide();
     perform('extensions');
     await until(() => settings.inspect('document.querySelector("#extension-list")?.textContent.includes("Paper fixture extension")'), 'extension manager listing');
+    await settings.inspect('[...document.querySelectorAll("#extension-list button")].find(button => button.textContent === "Options").click()');
+    const options = () => child(origin + 'options.html');
+    await until(() => options()?.webContents.executeJavaScript('document.querySelector("h1")?.textContent === "Fixture options"'),
+      'extension options in the existing window');
+    const backdrop = () => window.contentView.children.find((view) => view.webContents?.getURL().endsWith('/extension-backdrop.html'));
+    await until(() => Boolean(backdrop()), 'extension dismissal backdrop');
+    window.show();
+    window.focus();
+    backdrop().webContents.sendInputEvent({ type: 'mouseDown', x: 10, y: 10, button: 'left', clickCount: 1 });
+    await until(() => !options(), 'outside click closes extension options');
+    window.hide();
     perform('close-panel', 'extensions');
   } finally {
+    window.hide();
     extensionAPI.removeExtension(extension.id);
   }
-  console.log('Expanded checks verified find, zoom, downloads, browsing history, PDF preview, live moves, and private isolation.');
+  console.log('Expanded checks verified find, zoom, downloads, history, PDF preview, live moves, private isolation, and extension controls.');
 }
 
 module.exports = { expandedChecks };

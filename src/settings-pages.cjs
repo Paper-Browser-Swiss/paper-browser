@@ -14,6 +14,7 @@ const privateSections = new Set(['settings', 'about']);
 const assets = new Map([
   ['settings.css', 'text/css'], ['style.css', 'text/css'], ['themes.css', 'text/css'],
   ['settings.js', 'text/javascript'], ['settings-search.js', 'text/javascript'], ['library.js', 'text/javascript'], ['logo.png', 'image/png'],
+  ...['pink', 'red', 'green', 'dark', 'light'].map((theme) => [`logo-${theme}.png`, 'image/png']),
   ['fonts/InterVariable.woff2', 'font/woff2'],
 ]);
 const policy = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";

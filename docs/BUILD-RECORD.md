@@ -1,5 +1,17 @@
 # Paper Windows build record
 
+## 0.3.0-beta.6 extension controls and the Stencil P
+
+Built and installed on 11 December 2026 as a per-user Windows x64 update.
+
+| Artifact | Value |
+| --- | --- |
+| Installer | `Paper-Setup-0.3.0-beta.6-x64.exe` |
+| Bytes | 127,077,826 |
+| SHA-256 | `eb3152d617a31efef64a5bfe673f93b94e0d281a8285b670a0352f3cb7b1f0a9` |
+
+All 25 unit tests and the Chromium smoke suite passed. A test extension opened from the toolbar, communicated with its module background worker, and opened its options from Settings. The test dismissed the views with Escape and a backdrop click. A signed Chrome Web Store extension was installed, opened from the toolbar, and removed in an isolated profile. uBlock Origin Lite's background worker reported a missing Electron commands API. The start-page and Settings marks changed across all six themes, and a Windows check confirmed the open window received a new icon when the theme changed. The installed executable, archive, and native module matched the build.
+
 ## 0.3.0-beta.5 Autofill settings
 
 Built and installed on 11 December 2026 as a per-user Windows x64 update.

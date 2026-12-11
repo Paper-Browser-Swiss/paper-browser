@@ -38,9 +38,9 @@ Inspect every new or changed icon by eye at its shipped size, inside its actual 
 
 ## Mark and type
 
-The mark is drawn from one silhouette with a cutout. Three coral and red faces turn a strip of paper into a lowercase “p.” The Windows icon and start-page logo use the same colors in every theme. Paper studies from the Bauhaus informed the relationship between the outer edge and the fold. Apple and Microsoft informed the emphasis on a silhouette that still reads at taskbar size. [Getty paper studies](https://www.getty.edu/news/developing-an-inner-feeling-for-materials-with-paper-modeling-at-the-bauhaus/) · [Apple app icons](https://developer.apple.com/design/human-interface-guidelines/app-icons) · [Microsoft app icons](https://learn.microsoft.com/en-us/windows/apps/design/iconography/app-icon-design)
+The Stencil P uses a cut stem, an open bowl, and a square accent. The start page, Settings, and each open Paper window use the palette of the selected Paper theme. The Windows executable and installed shortcuts use the blue mark. The browser updates open window icons with Electron’s window icon API as the theme changes. [Windows app icons](https://learn.microsoft.com/en-us/windows/apps/design/style/iconography/app-icon-design) · [Electron window icons](https://www.electronjs.org/docs/latest/api/browser-window#winseticonicon-windows-linux)
 
-Run `python scripts/make-icon.py` with Pillow to regenerate `src/ui/logo.png` and `assets/icon.ico` from the original curves and color planes. The PNG has a 512 × 512 transparent canvas. The ICO includes 16, 24, 32, 48, 64, 128, and 256 pixel images.
+Run `python scripts/make-icon.py` with Pillow to regenerate the six 512 × 512 transparent PNGs under `src/ui/` and the blue `assets/icon.ico`. The ICO includes 16, 24, 32, 48, 64, 128, and 256 pixel images.
 
 Inter Variable 4.1 gives small controls a legible text cut and the start-page wordmark a display cut through automatic optical sizing, following the same approach as Apple's San Francisco. The browser interface loads the bundled WOFF2 locally. Windows provides the symbol glyphs and fallback text. [Inter](https://rsms.me/inter/) · [Apple typography](https://developer.apple.com/design/human-interface-guidelines/typography)
 

@@ -12,6 +12,7 @@ const { passwordOrigin } = require('./password-vault.cjs');
 const { Passwords } = require('./passwords.cjs');
 const { Suggestions } = require('./suggestions.cjs');
 const { Dialogs } = require('./dialogs.cjs');
+const { ExtensionPanels, extensionPage } = require('./extension-panels.cjs');
 const { Notices } = require('./notices.cjs');
 const { Library } = require('./library.cjs');
 const { PDF_LIMIT } = require('./documents.cjs');
@@ -28,7 +29,8 @@ const settingsActions = new Set(['settings-section', 'close-panel', 'setting', '
   'clear-history', 'repeat-search', 'remove-search', 'history-page', 'open-favorite', 'toggle-bookmarks-bar',
   'import-bookmarks', 'export-bookmarks', 'import-passwords', 'export-passwords', 'passkeys', 'autofill-settings',
   'show-passwords', 'remove-password', 'open-web-store', 'add-extension',
-  'remove-extension', 'download-action', 'default-browser', 'update-check', 'filter-import', 'filter-update', 'suggest-close']);
+  'remove-extension', 'open-extension', 'extension-options', 'download-action',
+  'default-browser', 'update-check', 'filter-import', 'filter-update', 'suggest-close']);
 const storeInstalls = new Set();
 const uiPath = path.join(__dirname, 'ui', 'index.html');
 const uiURL = pathToFileURL(uiPath).href;
@@ -63,6 +65,7 @@ async function createBrowserWindow(services, options = {}) {
   let passwords;
   let suggestions;
   let dialogs;
+  let extensionPanels;
   let notices;
   let favicons;
   let panel = '';
@@ -115,6 +118,7 @@ async function createBrowserWindow(services, options = {}) {
     if (storeId && page && !page.isDestroyed()) page.send('paper:store-state', {
       id: storeId, busy: storeInstalls.has(storeId), installed: Boolean(browsing.extensions.getExtension(storeId)),
     });
+    const installedExtensions = privateMode ? [] : browsing.extensions.getAllExtensions();
     const state = {
       activeId,
       panel,
@@ -148,7 +152,11 @@ async function createBrowserWindow(services, options = {}) {
         offerPasswords: settings.offerPasswords !== false,
         toolbarBookmarks: Boolean(settings.toolbarBookmarks),
       } : undefined,
-      extensions: panel === 'extensions' && !privateMode ? browsing.extensions.getAllExtensions().map(({ id, name, version }) => ({ id, name, version })) : [],
+      hasExtensions: installedExtensions.length > 0,
+      extensions: panel === 'extensions' ? installedExtensions.map((extension) => ({
+        id: extension.id, name: extension.name, version: extension.version,
+        hasPopup: Boolean(extensionPage(extension)), hasOptions: Boolean(extensionPage(extension, true)),
+      })) : [],
       active: tab && {
         url: tab.url,
         bookmarked: !privateMode && tab.committed && library.favorites.some(({ url }) => url === tab.url),
@@ -171,6 +179,7 @@ async function createBrowserWindow(services, options = {}) {
   function layout() {
     dialogs?.layout();
     notices?.layout();
+    extensionPanels?.layout();
     if (!window || !attached) return;
     const [width, height] = window.getContentSize();
     const y = activeTab()?.fullscreen || browserFullscreen ? 0 : CHROME_HEIGHT + (find ? 42 : 0) + bookmarkBarHeight;
@@ -217,6 +226,7 @@ async function createBrowserWindow(services, options = {}) {
 
   function selectTab(id, focus = true) {
     if (!tabs.has(id)) return;
+    extensionPanels?.close(false);
     const previous = activeTab();
     if (previous?.id !== id) closeFind();
     if (previous?.id !== id && previous?.fullscreen) {
@@ -298,6 +308,7 @@ async function createBrowserWindow(services, options = {}) {
   function setNavigation(tab, url, reset = true) {
     const target = webURL(url) || (tab.documentURL === url && URL.parse(url));
     if (!target) return;
+    if (tab.id === activeId && tab.url !== target.href) extensionPanels?.close(false);
     tab.url = target.href;
     tab.error = '';
     tab.committed = !reset;
@@ -803,6 +814,30 @@ async function createBrowserWindow(services, options = {}) {
       cancelId: actions.length }).then(({ response }) => {
       if (!closing) actions[response]?.();
     });
+  }
+
+  function openExtension(id, mode, position) {
+    if (privateMode || closing || typeof id !== 'string') return;
+    const extension = browsing.extensions.getExtension(id);
+    const popup = mode === 'options' ? undefined : extensionPage(extension);
+    const url = popup || extensionPage(extension, true);
+    if (!url) return;
+    suggestions.clear();
+    void extensionPanels.open(id, url, !popup, position).catch((error) => notice(error.message));
+  }
+
+  function extensionMenu(position) {
+    if (privateMode) return;
+    const items = browsing.extensions.getAllExtensions()
+      .sort((first, second) => first.name.localeCompare(second.name))
+      .map((extension) => ({
+        label: extension.name,
+        enabled: Boolean(extensionPage(extension) || extensionPage(extension, true)),
+        click: () => openExtension(extension.id, 'popup', position),
+      }));
+    if (items.length) items.push({ type: 'separator' });
+    items.push({ label: 'Manage extensions', click: () => showPanel('extensions') });
+    showMenu(items, position);
   }
 
   async function paperMenu(position) {
@@ -1382,6 +1417,9 @@ async function createBrowserWindow(services, options = {}) {
       case 'toggle-bookmark': toggleBookmark(tab); break;
       case 'toggle-bookmarks-bar': changeOption({ name: 'toolbarBookmarks', value: !settings.toolbarBookmarks }); break;
       case 'extensions': if (!privateMode) showPanel('extensions'); break;
+      case 'extension-menu': extensionMenu(value); break;
+      case 'open-extension': case 'extension-options':
+        if (panel === 'extensions') openExtension(value, action === 'extension-options' ? 'options' : 'popup'); break;
       case 'open-web-store': if (!privateMode && panel === 'extensions') addTab(WEB_STORE + '/'); break;
       case 'close-panel': if (panel === value) showPanel(''); break;
       case 'settings-section': if (panel) showPanel(value); break;
@@ -1535,6 +1573,10 @@ async function createBrowserWindow(services, options = {}) {
     symbolColor: services.settings.theme === 'dark' ? '#dce1fa' : '#2c355c',
     height: TAB_ROW_HEIGHT,
   });
+  const windowIcon = () => {
+    const theme = validateSetting('theme', services.settings.theme) || DEFAULT_THEME;
+    return path.join(__dirname, 'ui', theme === 'blue' ? 'logo.png' : `logo-${theme}.png`);
+  };
   window = new BrowserWindow({
     width: 1260,
     height: 800,
@@ -1543,7 +1585,7 @@ async function createBrowserWindow(services, options = {}) {
     minHeight: 460,
     show: false,
     backgroundColor: services.settings.theme === 'dark' ? '#15182c' : '#e8eeff',
-    icon: path.join(__dirname, '..', 'assets', 'icon.ico'),
+    icon: windowIcon(),
     title: privateMode ? 'Paper · Private browsing' : 'Paper',
     titleBarStyle: 'hidden',
     titleBarOverlay: overlay(),
@@ -1557,22 +1599,26 @@ async function createBrowserWindow(services, options = {}) {
     else openLibraryItem(item);
   }, theme);
   dialogs = new Dialogs(window, { ...tabSettings, session: chromeSession }, TAB_ROW_HEIGHT, () => suggestions.clear(), theme);
+  extensionPanels = new ExtensionPanels(window, tabSettings, chromeSession, browsing, services.extensionViews, CHROME_HEIGHT);
   notices = new Notices(window, { ...tabSettings, session: chromeSession }, theme);
   const updateTheme = () => {
-    if (window && !window.isDestroyed()) window.setTitleBarOverlay(overlay());
+    if (!window || window.isDestroyed()) return;
+    window.setTitleBarOverlay(overlay());
+    window.setIcon(windowIcon());
   };
   window.webContents.on('will-frame-navigate', (event) => event.preventDefault());
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.on('resize', layout);
   window.on('enter-full-screen', layout);
   window.on('leave-full-screen', () => { browserFullscreen = false; layout(); });
-  window.on('blur', () => { suggestions.clear(); dialogs.dismissMenu(); });
+  window.on('blur', () => { suggestions.clear(); dialogs.dismissMenu(); extensionPanels.close(false); });
   window.on('close', () => {
     closing = true;
     clearInterval(tabWindowDrag?.timer);
     if (tabWindowDrag?.preview) previewTabDrop(tabWindowDrag, undefined);
     tabWindowDrag = undefined;
     dialogs.dispose();
+    extensionPanels.close(false);
     notices.dispose();
     suggestions.dispose();
     passwords.dispose();
@@ -1599,6 +1645,7 @@ async function createBrowserWindow(services, options = {}) {
 
   const api = {
     window, privateMode, browsing, activeTab, toggleSite, settings, publish, updateTheme,
+    extensionUnloaded: (id) => extensionPanels.unload(id),
     snapshot: () => ({ tabs: [...tabs.values()].map((tab) => settingsPage(tab.sections?.[tab.sectionIndex])?.url || webURL(tab.url)?.href || ''),
       activeIndex: [...tabs.keys()].indexOf(activeId) }),
     accept(tab, replaceBlank, focus = true, before = null) {

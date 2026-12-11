@@ -26,7 +26,7 @@ body.settings-document {
   scrollbar-width: thin;
 }
 .settings-brand { display: flex; align-items: center; gap: 10px; margin: 0 9px 23px; font-size: 17px; font-weight: 670; letter-spacing: -.025em; }
-.settings-brand img { flex: none; translate: 0 .5px; }
+.settings-brand img { flex: none; }
 .settings-rail nav { display: grid; gap: 3px; }
 .settings-rail a {
   display: flex;

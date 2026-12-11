@@ -2,7 +2,7 @@
 
 ## Browser shell
 
-Paper 0.3.0-beta.5 uses Electron 45.7.0 and Chromium 156.0.8078.129. Electron supplies the renderer, compositor, JavaScript engine, network stack, storage, and operating-system integration. The browser interface uses local HTML, CSS, JavaScript, and a bundled font.
+Paper 0.3.0-beta.6 uses Electron 45.7.0 and Chromium 156.0.8078.129. Electron supplies the renderer, compositor, JavaScript engine, network stack, storage, and operating-system integration. The browser interface uses local HTML, CSS, JavaScript, and a bundled font.
 
 A single-tab drag moves the same `BrowserWindow` using the screen cursor and the original grab offset. When a maximized Windows window needs to restore its previous size during the drag, the main process calls Win32 `ShowWindow` with `SW_RESTORE` through Koffi. The page and tab stay attached to the window throughout the gesture. [Microsoft ShowWindow reference](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-showwindow)
 
@@ -63,6 +63,8 @@ The Extensions panel opens the official store in a tab. An isolated preload adds
 
 Paper shows the signed manifest’s requested access before it loads the extension. Installed paths persist in the normal profile and load at startup with file access disabled. Removing a store extension deletes its managed files. The Extensions panel also accepts an existing unpacked directory. Store extensions can be refreshed manually by removing and reinstalling them. Available APIs come from Electron. [Electron extension support](https://www.electronjs.org/docs/latest/api/extensions)
 
+The toolbar shows Extensions when the regular profile has a loaded extension. Selecting an extension opens its manifest-declared popup or options page. The Extensions settings list also exposes the applicable Open and Options controls. A dedicated sandboxed view in the extension’s own browsing session displays the page inside the existing window. Paper binds its privileged navigation allowance to that specific view and extension ID. Press Escape or click the backdrop to dismiss it. Extension APIs and background features are subject to Electron’s support. [Extension actions](https://developer.chrome.com/docs/extensions/reference/api/action)
+
 ## Password storage and autofill
 
 Paper stores usernames, exact HTTPS origins, and passwords in `passwords.bin` in its Windows user profile. Electron's asynchronous `safeStorage` encrypts the vault with keys protected by Windows DPAPI. A serialized read-and-write queue and atomic replacement protect concurrent saves. If encryption is unavailable or the vault is unreadable, password operations fail. DPAPI protects the vault from other Windows users. A process running as the same Windows user can potentially decrypt a copied vault. [Electron safeStorage](https://www.electronjs.org/docs/latest/api/safe-storage) · [Windows DPAPI](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata).
@@ -83,7 +85,7 @@ Set `PAPER_SMOKE_PASSWORDS=1` to run the password checks with synthetic logins. 
 
 Library smoke checks use an isolated profile and intercept synthetic searches before they leave the app. They exercise favorites, query history, empty address suggestions, inline selection, typing over the suffix, accepting a completion, keyboard and mouse selection, and clearing history. Appearance smoke checks verify that the bundled font loads in the browser interface, suggestions, and dialogs. Set `PAPER_SMOKE_LIBRARY_PREVIEW=1` to briefly show the isolated start page and suggestion panel for visual inspection.
 
-Set `PAPER_SMOKE_WEB_STORE_ID` to a public extension ID to exercise the live Chrome Web Store listing, signed package download, permission prompt, installation, and removal in an isolated profile.
+Set `PAPER_SMOKE_WEB_STORE_ID` to a public extension ID to exercise the live Chrome Web Store listing, signed package download, permission prompt, installation, toolbar popup when present, and removal in an isolated profile.
 
 Set `PAPER_SMOKE_TAB_MOTION=1` to run the visible drag fixture. It checks reordering while held, spring settling, and detaching a live page before release.
 

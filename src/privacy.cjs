@@ -77,7 +77,7 @@ function getPageFilters(engine, url, scriptlets = false) {
   });
 }
 
-function configureSession(browsing, engine, tabs, settings, { threat, permissions } = {}) {
+function configureSession(browsing, engine, tabs, settings, { threat, permissions, allowsExtensionPage } = {}) {
   const permissionAllowed = (contents, permission) =>
     permission === 'fullscreen' && Boolean(tabs.get(contents?.id)?.isForeground());
   browsing.setPermissionCheckHandler((contents, permission, origin, details) => permissionAllowed(contents, permission) ||
@@ -102,6 +102,7 @@ function configureSession(browsing, engine, tabs, settings, { threat, permission
     const { url, resourceType, webContentsId, frame, initiatorOrigin } = details;
     const tab = tabs.get(webContentsId);
     const preferences = tab?.settings || settings;
+    if (allowsExtensionPage?.(webContentsId, url)) return respond({});
     if (resourceType === 'mainFrame') {
       if (tab?.documentURL === url) return respond({});
       const target = webURL(url);

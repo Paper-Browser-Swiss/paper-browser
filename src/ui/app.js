@@ -113,6 +113,7 @@ function render(state) {
   }
   currentState = state;
   const { active } = state;
+  byId('extension-menu').hidden = !state.hasExtensions;
   const shownURL = state.settingsURL || active.document || active.url;
   if (!addressEdited && address.value !== shownURL) address.value = shownURL;
   const secure = shownURL.startsWith('https:') && active.committed && !active.error;
@@ -298,7 +299,7 @@ for (const id of ['back', 'forward', 'reload', 'retry', 'connection']) {
 }
 byId('bookmark').addEventListener('click', () => act('toggle-bookmark'));
 byId('new-tab').addEventListener('click', () => act('new'));
-for (const id of ['protection', 'menu']) {
+for (const id of ['protection', 'extension-menu', 'menu']) {
   byId(id).addEventListener('click', () => {
     act(id, window.innerWidth - byId(id).getBoundingClientRect().right);
   });
