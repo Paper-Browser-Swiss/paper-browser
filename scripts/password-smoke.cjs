@@ -51,6 +51,12 @@ async function runPasswordChecks({ window, activeTab, until, click, navigate, in
       response.setHeader('Content-Type', 'text/html');
       response.setHeader('Cache-Control', 'no-store');
       const page = new URL(request.url, origin);
+      if (request.method === 'POST' && ['/api-login', '/api-rejected'].includes(page.pathname)) {
+        request.resume();
+        response.writeHead(page.pathname === '/api-login' ? 200 : 401, { 'Content-Type': 'application/json' });
+        response.end('{}');
+        return;
+      }
       if (request.method === 'POST' && page.pathname === '/submit') {
         request.resume();
         response.writeHead(303, { Location: '/signed-in' });
@@ -84,10 +90,14 @@ async function runPasswordChecks({ window, activeTab, until, click, navigate, in
             '<input id="fixture-birthday-part" autocomplete="bday-day">' +
             '<input id="fixture-hidden-birthday" type="date" autocomplete="bday" hidden>' : '') +
           '<input id="pass" type="password" name="pass" autocomplete="' + autocomplete + '"' + hidden + '>' +
-          '<button' + override + '>Sign in</button></form>') +
+          '<button' + override + '>Sign in</button><p role="alert" id="login-error"></p></form>') +
         (scrollFixture ? '</div></div>' : '') +
         (page.pathname === '/spa' ? '<script>document.querySelector("form").onsubmit=event => {' +
-          'event.preventDefault(); event.target.remove(); history.replaceState(null,"","#success");};</script>' : ''));
+          'event.preventDefault(); event.target.remove(); history.replaceState(null,"","#success");};</script>' : '') +
+        (['/async-login', '/async-rejected'].includes(page.pathname) ?
+          '<script>document.querySelector("form").onsubmit=async event=>{event.preventDefault();' +
+          'const response=await fetch("' + (page.pathname === '/async-login' ? '/api-login' : '/api-rejected') + '",{method:"POST"});' +
+          'if(response.ok) location.replace("/signed-in"); else document.getElementById("login-error").textContent="Sign in failed";};</script>' : ''));
     });
     await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
     servers.push(server);
@@ -305,6 +315,15 @@ async function runPasswordChecks({ window, activeTab, until, click, navigate, in
     assert.equal(edited.password, 'edited synthetic password');
 
     await openSettings('passwords');
+    await settings.click('[data-action=add-password]');
+    await panels.waitForDialog('Add password');
+    await panels.view().webContents.executeJavaScript(`(() => {
+      for (const [index, value] of ${JSON.stringify([origin, 'manual.fixture', 'synthetic manual password'])}.entries()) {
+        document.querySelector('#sheet-field-' + index).value = value;
+      }
+    })()`);
+    await panels.respond('Save password');
+    await until(() => savedLogin('manual.fixture'), 'manually added password is in the encrypted vault');
     await settings.click('[data-setting=autoSavePasswords]');
     await until(() => services.settings.autoSavePasswords === true, 'automatic login saving enabled');
     await settings.click('#close-settings');
@@ -317,10 +336,37 @@ async function runPasswordChecks({ window, activeTab, until, click, navigate, in
     'automatic save notification contains only the confirmation');
     await checkNotice(window, until, 'Login saved.');
 
+    await navigateTo(origin + '/async-rejected');
+    await submitLogin('async-rejected.fixture', 'synthetic rejected async password');
+    await until(() => pageJS('document.getElementById("login-error").textContent === "Sign in failed"'), 'failed request keeps the sign-in form');
+    await navigateTo(origin + '/async-login');
+    await submitLogin('async-redirect.fixture', 'synthetic async password');
+    await until(() => activeTab().url === origin + '/signed-in', 'successful login fetch redirects with the form still present on the previous page');
+    await until(() => savedLogin('async-redirect.fixture'), 'the fetch-and-redirect sign-in saves credentials');
+    assert.equal(await savedLogin('async-rejected.fixture'), undefined);
+
     await activeTab().view.webContents.executeJavaScript('window.permissionFixture = Notification.requestPermission(); null', true);
     await panels.waitForDialog('Website permission');
     await panels.respond('Block');
     assert.equal(await pageJS('window.permissionFixture'), 'denied');
+    assert.equal(services.settings.permissions[origin].notifications, false);
+    await click('#connection');
+    await panels.waitForDialog('Site information');
+    await panels.respond('Site settings');
+    await until(() => settings.visible('site'), 'HTTPS site permission settings');
+    assert.equal(await settings.inspect('document.querySelector("[data-permission=notifications]").value'), 'block');
+    assert.equal(await settings.inspect('!!document.querySelector("[data-permission=camera] option[value=allow]")'), true);
+    await settings.inspect(`(() => {
+      for (const [id, value] of [['notifications','allow'], ['camera','allow'], ['microphone','block']]) {
+        const control = document.querySelector('[data-permission="' + id + '"]');
+        control.value = value; control.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    })()`);
+    await until(() => services.settings.permissions[origin]?.notifications === true, 'notification override allows this origin');
+    await settings.click('#close-settings');
+    await until(() => pageJS('Notification.permission === "granted"'), 'Chromium applies the saved notification grant');
+    assert.deepEqual(await pageJS(`Promise.all(['camera','microphone'].map(async name =>
+      (await navigator.permissions.query({ name })).state))`), ['granted', 'denied']);
 
     const legacy = { 'street-address': '12 Paper Fixture Lane' };
     await services.autofill.save(legacy);

@@ -81,10 +81,10 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
 
   async function connectionInfo() {
     await click('#connection');
-    const info = await panels.waitForDialog('Connection information');
+    const info = await panels.waitForDialog('Site information');
     assert.equal(BrowserWindow.getAllWindows().length, 1);
     assert.ok(window.contentView.children.includes(activeTab().view));
-    await panels.respond('Done');
+    await panels.respond('Close');
     return info;
   }
   const artifacts = path.resolve(__dirname, '..', '..', 'paper-verification');
@@ -301,15 +301,15 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
     await click('.tab.active .tab-close');
     await until(() => tabCount(1), 'remove shortcut test tab');
     assert.deepEqual(await inspect(`(() => {
-      const [field, connection, reload, input] = ['.address', '#connection', '#reload', '#address']
+      const [field, connection, reload] = ['.address', '#connection', '#reload']
         .map((selector) => document.querySelector(selector).getBoundingClientRect());
       return [connection.left - field.left, connection.top - field.top, field.bottom - connection.bottom,
-        connection.right < reload.left && reload.width > 0 && reload.right < input.left];
-    })()`), [3, 3, 3, true], 'matching connection insets and reload before the address text');
+        reload.width > 0 && reload.right < field.left];
+    })()`), [3, 3, 3, true], 'matching site control insets and reload in the navigation group');
     const initialLoads = received.filter(({ url }) => url === '/').length;
     await click('#reload');
     await until(() => !activeTab().loading && received.filter(({ url }) => url === '/').length > initialLoads,
-      'refresh from the left side of the address field');
+      'refresh from the navigation group');
     await until(() => inspect('document.querySelector(".tab.active img")?.naturalWidth === 32'), 'rendered tab favicon');
     assert.ok(received.some(({ url }) => url === '/site-icon.svg'));
     assert.ok(received.filter(({ url }) => url === '/site-icon.svg').every(({ cookie }) => cookie === undefined));
@@ -352,6 +352,64 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
     await settings.click('#close-settings');
     await until(() => window.contentView.children.includes(activeTab().view), 'restoring the page after Settings');
     assert.match((await connectionInfo()).detail, /HTTP.*unencrypted/);
+    assert.equal(await inspect('document.querySelector("#reload").previousElementSibling.id'), 'forward');
+    assert.equal(await inspect('!document.querySelector(".site-control-mark").hidden'), true);
+    if (process.env.PAPER_SMOKE_SITE_PREVIEW === '1') {
+      const wasVisible = window.isVisible();
+      window.show();
+      const theme = await inspect('document.documentElement.dataset.theme');
+      for (const mode of ['blue', 'blue-dark']) {
+        await inspect('document.documentElement.dataset.theme = ' + JSON.stringify(mode));
+        await inspect('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+        const shot = await window.webContents.capturePage({ x: 0, y: 34, width: 470, height: 42 });
+        await fs.writeFile(path.join(artifacts, 'site-controls-' + mode + '.png'), shot.toPNG());
+      }
+      await inspect('document.documentElement.dataset.theme = ' + JSON.stringify(theme));
+      if (!wasVisible) window.hide();
+    }
+    const current = activeTab();
+    const pop = () => page().executeJavaScript('window.open("/next", "test-popup", "popup=yes,width=450,height=350"); null', true);
+    await pop();
+    await wait(80);
+    assert.equal(await tabCount(1), true, 'pop-up windows are blocked by default');
+    await click('#connection');
+    await panels.waitForDialog('Site information');
+    await panels.respond('Site settings');
+    await until(async () => await settings.visible('site') && await inspect('document.querySelector("#address").value === ' +
+      JSON.stringify('paper://settings/site/' + encodeURIComponent(site))), 'the site dropdown links to that site’s settings');
+    assert.equal(await settings.inspect('document.getElementById("site-origin").textContent'), site);
+    if (process.env.PAPER_SMOKE_SITE_PREVIEW === '1') {
+      const wasVisible = window.isVisible();
+      window.show();
+      const shot = await settings.page().capturePage();
+      await fs.writeFile(path.join(artifacts, 'site-settings.png'), shot.toPNG());
+      if (!wasVisible) window.hide();
+    }
+    const changeSite = (id, value) => settings.inspect(`(() => {
+      const control = document.querySelector('[data-permission="${id}"]');
+      control.value = ${JSON.stringify(value)};
+      control.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+    assert.equal(await settings.inspect('document.querySelector("[data-permission=camera] option[value=allow]") === null'), true);
+    assert.equal(await settings.inspect('document.querySelector("[data-permission=camera] option[value=default]").textContent'), 'Default (Block)');
+    await changeSite('popups', 'allow');
+    await changeSite('cookies', 'block');
+    await until(() => services.settings.permissions?.[site]?.popups === true &&
+      services.settings.permissions?.[site]?.cookies === false, 'site overrides save by origin');
+    await settings.click('#close-settings');
+    await until(() => activeTab() === current, 'site settings returns to the original tab');
+    await pop();
+    await until(() => tabCount(2), 'allowed pop-up opens in a Paper tab');
+    await click('.tab.active .tab-close');
+    await until(() => activeTab() === current && tabCount(1), 'closing the pop-up returns to the original tab');
+    await click('#connection');
+    await panels.waitForDialog('Site information');
+    await panels.respond('Site settings');
+    await until(() => settings.visible('site'), 'reopened the site settings');
+    await settings.click('#site-reset');
+    await until(() => !services.settings.permissions?.[site], 'site permission reset clears overrides');
+    await settings.click('#close-settings');
+    await until(() => activeTab() === current, 'returned to the site after reset');
     assert.equal(received.filter(({ url }) => url.endsWith('.js')).length, 0);
     assert.ok(received.some(({ gpc }) => gpc === '1'));
     assert.equal(await page().executeJavaScript('[typeof window.paper, typeof require, typeof process].join(",")'),

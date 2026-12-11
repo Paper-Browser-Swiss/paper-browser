@@ -21,6 +21,7 @@ const { safeSelector } = require('./protection.cjs');
 const { Favicons } = require('./favicons.cjs');
 const { WEB_STORE, storeExtensionId, stageStoreExtension, removeStoreDirectory } = require('./web-store.cjs');
 const { settingsPage, parseSettingsURL, preferenceSections, privateSections } = require('./settings-pages.cjs');
+const { siteOrigin, sitePermissionRows, validPermission, permissionValue } = require('./site-permissions.cjs');
 
 const TAB_ROW_HEIGHT = 34;
 const CHROME_HEIGHT = 76;
@@ -35,9 +36,9 @@ const HTCAPTION = 2;
 const settingsActions = new Set(['settings-section', 'close-panel', 'setting', 'search-engine', 'clear-data',
   'clear-history', 'repeat-search', 'remove-search', 'history-page', 'open-favorite', 'toggle-bookmarks-bar',
   'import-bookmarks', 'export-bookmarks', 'import-passwords', 'export-passwords', 'passkeys', 'autofill-settings',
-  'show-passwords', 'edit-password', 'remove-password', 'open-web-store', 'add-extension',
+  'show-passwords', 'add-password', 'edit-password', 'remove-password', 'open-web-store', 'add-extension',
   'remove-extension', 'open-extension', 'extension-options', 'pin-extension', 'download-action',
-  'choose-wallpaper', 'reset-wallpaper',
+  'choose-wallpaper', 'reset-wallpaper', 'site-settings', 'site-permission', 'site-reset', 'site-clear',
   'default-browser', 'update-check', 'filter-import', 'filter-update', 'suggest-close']);
 const storeInstalls = new Set();
 const uiPath = path.join(__dirname, 'ui', 'index.html');
@@ -136,6 +137,10 @@ async function createBrowserWindow(services, options = {}) {
     return tabs.get(activeId);
   }
 
+  function settingsRoute(tab = activeTab()) {
+    return settingsPage(tab?.sections?.[tab.sectionIndex]);
+  }
+
   function contents(tab) {
     return tab?.view?.webContents;
   }
@@ -184,11 +189,19 @@ async function createBrowserWindow(services, options = {}) {
       return { id, name, version, icon: extensionArt(extension).icon, pinned: pinnedIds.includes(id),
         hasPopup: Boolean(extensionPage(extension)), hasOptions: Boolean(extensionPage(extension, true)) };
     };
+    const route = settingsRoute(tab);
+    const managedOrigins = panel === 'sites' ? [...new Set([
+      ...Object.keys(settings.permissions || {}),
+      ...[...tabs.values()].filter((entry) => !entry.source).map(({ url }) => siteOrigin(url)).filter(Boolean),
+    ])].sort() : undefined;
     const state = {
       activeId,
       tabHandoff,
       panel,
-      settingsURL: settingsPage(panel)?.url || '',
+      settingsURL: route?.url || '',
+      managedOrigins,
+      site: route?.origin && { origin: route.origin, rules: sitePermissionRows(settings, route.origin),
+        changed: Boolean(settings.permissions?.[route.origin]) },
       version: app.getVersion(),
       privateMode,
       theme: appearanceTheme(settings),
@@ -300,7 +313,7 @@ async function createBrowserWindow(services, options = {}) {
       if (mouse.type === 'mouseDown') dismissSearchSuggestions();
     });
     installShortcuts(view.webContents);
-    void view.webContents.loadURL(settingsPage(panel).url).catch(() => notice('Paper couldn’t open Settings.'));
+    void view.webContents.loadURL(settingsRoute().url).catch(() => notice('Paper couldn’t open Settings.'));
     return view;
   }
 
@@ -321,7 +334,7 @@ async function createBrowserWindow(services, options = {}) {
       }
     }
     activeId = id;
-    panel = activeTab().sections?.[activeTab().sectionIndex] || '';
+    panel = settingsRoute()?.section || '';
     clearSuggestions();
     showActivePage();
     publish(tabHandoff);
@@ -337,7 +350,7 @@ async function createBrowserWindow(services, options = {}) {
       committed: false, navigation: 0, addressRevision: 0 };
     tabs.set(tab.id, tab);
     const route = parseSettingsURL(url);
-    if (route && (!privateMode || privateSections.has(route.section))) setSection(tab, route.section);
+    if (route && (!privateMode || privateSections.has(route.section))) setSection(tab, route.key || route.section);
     if (activate) selectTab(tab.id, !url || Boolean(route));
     if (url && !route) load(tab, url, activate);
     publish();
@@ -453,8 +466,10 @@ async function createBrowserWindow(services, options = {}) {
     tab.owner = () => window;
     tab.showDialog = (options) => dialogs.show(options);
     tab.fail = (url, message) => markFailed(tab, url, message);
-    page.setWindowOpenHandler(({ url, disposition }) => {
-      if (webURL(url) && ['foreground-tab', 'background-tab'].includes(disposition)) {
+    page.setWindowOpenHandler(({ url, disposition, postBody }) => {
+      const popupAllowed = disposition === 'new-window' && tab.isForeground() &&
+        permissionValue(settings, siteOrigin(tab.url), 'popups') === 'allow';
+      if (!postBody && webURL(url) && (popupAllowed || ['foreground-tab', 'background-tab'].includes(disposition))) {
         addTab(url, disposition !== 'background-tab' && tab.id === activeId && !dialogs.isOpen);
       }
       return { action: 'deny' };
@@ -1196,7 +1211,7 @@ async function createBrowserWindow(services, options = {}) {
     const passwordMenu = await passwords.menu(passwordPage());
     if (!window || window.isDestroyed()) return;
     const tab = activeTab();
-    const address = settingsPage(panel)?.url || (tab?.source ? 'view-source:' + tab.url : tab?.url);
+    const address = settingsRoute(tab)?.url || (tab?.source ? 'view-source:' + tab.url : tab?.url);
     const favorite = !privateMode && isWebPage(tab) && library.favorites.find((entry) => entry.url === tab.url);
     showMenu([
       { label: 'New tab', accelerator: 'Ctrl+T', click: () => perform('new') },
@@ -1272,7 +1287,8 @@ async function createBrowserWindow(services, options = {}) {
       }
       return;
     }
-    if (!settingsPage(next) || (privateMode && !privateSections.has(next))) return;
+    const page = settingsPage(next);
+    if (!page || (privateMode && !privateSections.has(page.section))) return;
     const existing = current?.sections ? current : [...tabs.values()].find((tab) => tab.sections);
     if (existing && existing !== current) existing.returnTo = current?.id;
     const reuseBlank = !existing && current && !current.view && !current.url;
@@ -1388,6 +1404,7 @@ async function createBrowserWindow(services, options = {}) {
   function visit(destination) {
     if (clearing) return;
     clearSuggestions();
+    clearLoginAttempt(activeTab());
     panel = '';
     if (destination.query && !privateMode) {
       try {
@@ -1404,7 +1421,7 @@ async function createBrowserWindow(services, options = {}) {
       const route = parseSettingsURL(value.trim());
       if (!route) notice('Unknown Paper address. Try paper://settings/.');
       else if (privateMode && !privateSections.has(route.section)) notice('Open a regular window for this section of Settings.');
-      else showPanel(route.section);
+      else showPanel(route.key || route.section);
       return;
     }
     let destination;
@@ -1641,16 +1658,57 @@ async function createBrowserWindow(services, options = {}) {
     }
   }
 
-  async function clearSite(tab) {
-    const url = webURL(tab?.url);
-    if (!url) return;
-    const { response } = await dialogs.show({ title: 'Clear site data', message: url.origin,
+  function openSiteSettings(value) {
+    if (typeof value !== 'string' || value.length > 2048) return;
+    const address = value.trim();
+    const origin = siteOrigin(/^[a-z][\w+.-]*:\/\//i.test(address) ? address : 'https://' + address);
+    if (!origin) return notice('Enter an HTTP or HTTPS website address.');
+    showPanel('site:' + origin);
+  }
+
+  function saveSitePermissions(origin, entry) {
+    const permissions = { ...settings.permissions };
+    if (Object.keys(entry).length) {
+      if (!permissions[origin] && Object.keys(permissions).length >= 300) {
+        notice('Reset an existing site before saving another.');
+        return;
+      }
+      permissions[origin] = entry;
+    } else delete permissions[origin];
+    try {
+      const updated = { ...settings };
+      if (Object.keys(permissions).length) updated.permissions = permissions;
+      else delete updated.permissions;
+      saveSettings(settingsPath, updated);
+      if (updated.permissions) settings.permissions = updated.permissions;
+      else delete settings.permissions;
+      services.publishAll();
+    } catch { notice('Paper couldn’t save this site’s settings.'); }
+  }
+
+  function resetSitePermissions(origin) {
+    if (origin && origin === siteOrigin(origin)) saveSitePermissions(origin, {});
+  }
+
+  function changeSitePermission(value) {
+    const origin = settingsRoute()?.origin;
+    if (!value || value.origin !== origin || !validPermission(origin, value.id, value.value)) return;
+    const entry = { ...settings.permissions?.[origin] };
+    if (value.value === 'default') delete entry[value.id];
+    else entry[value.id] = value.value === 'allow';
+    saveSitePermissions(origin, entry);
+  }
+
+  async function clearSite(origin, tab) {
+    if (!origin || origin !== siteOrigin(origin)) return;
+    const { response } = await dialogs.show({ title: 'Clear site data', message: origin,
       detail: 'Clear this site’s cookies and local data and reset its permissions?', buttons: ['Cancel', 'Clear site data'], cancelId: 0 });
-    if (response !== 1) return;
-    await browsing.clearData({ origins: [url.origin] });
-    if (settings.permissions) delete settings.permissions[url.origin];
-    saveSettings(settingsPath, settings);
-    if (tab.url === url.href) load(tab, tab.url, false);
+    if (response !== 1 || closing) return;
+    try {
+      await browsing.clearData({ origins: [origin], originMatchingMode: 'origin-in-all-contexts' });
+      resetSitePermissions(origin);
+      if (tab && tabs.get(tab.id) === tab && siteOrigin(tab.url) === origin) load(tab, tab.url, false);
+    } catch { notice('Paper couldn’t clear the data for this site.'); }
   }
 
   function clearLoginAttempt(tab) {
@@ -1673,7 +1731,8 @@ async function createBrowserWindow(services, options = {}) {
       if (tab.loginAttempt !== attempt) return;
       clearLoginAttempt(tab);
       const landing = tab === activeTab() && passwordPage();
-      if (!landing || !(tab.responseStatus >= 200 && tab.responseStatus < 400)) return;
+      if (!landing || (attempt.script && (!attempt.successfulRequest || landing.origin !== attempt.origin)) ||
+          !(tab.responseStatus >= 200 && tab.responseStatus < 400)) return;
       if (await passwords.hasLoginForm(landing) === false && passwordPage()?.navigation === landing.navigation &&
           passwordPage()?.frame === landing.frame) await offerLogin(tab, attempt.origin, attempt.login);
     }, 400);
@@ -1749,6 +1808,10 @@ async function createBrowserWindow(services, options = {}) {
     }
     if (!context || event.sender !== contents(tab) || event.senderFrame !== context.frame || url !== context.url) return;
     if (intent === 'submission-prevented') {
+      if (tab.loginAttempt?.navigation === context.navigation) tab.loginAttempt.script = true;
+      return;
+    }
+    if (intent === 'submission-failed') {
       if (tab.loginAttempt?.navigation === context.navigation) clearLoginAttempt(tab);
       return;
     }
@@ -1812,27 +1875,36 @@ async function createBrowserWindow(services, options = {}) {
     }
   }
 
-  async function showConnectionInfo(tab) {
+  async function showConnectionInfo(tab, position) {
     const url = webURL(tab?.url);
-    if (!url || connectionDialogOpen) return;
+    if (!url || tab.source || connectionDialogOpen) return;
     connectionDialogOpen = true;
     try {
-      let detail;
+      const navigation = tab.navigation;
+      const isCurrent = () => !closing && !panel && tab === activeTab() &&
+        navigation === tab.navigation && siteOrigin(tab.url) === url.origin;
+      const connection = tab.error ? 'Couldn’t verify this connection' :
+        url.protocol === 'http:' ? 'Connection is unencrypted' : tab.committed ? 'Connection is secure' : 'Connecting';
+      let detail = '';
       let rows;
       if (url.protocol === 'http:') {
         detail = 'This page uses HTTP. The connection is unencrypted, so there is no certificate.';
-      } else if (!tab.committed) {
+      } else if (!tab.committed || tab.error) {
         detail = tab.error || 'Certificate information is available once the page connects.';
       } else {
-        const navigation = tab.navigation;
         const certificate = await readPageCertificate(contents(tab), url.origin);
-        if (panel || tab !== activeTab() || navigation !== tab.navigation || tab.error) return;
+        if (!isCurrent()) return;
         if (certificate) rows = certificateRows(certificate);
         else detail = 'Chromium did not provide certificate details for this page.';
       }
-      const { response } = await dialogs.show({ title: 'Connection information', message: url.host, detail, rows,
-        buttons: ['Done', 'Clear site data'], cancelId: 0 });
-      if (response === 1) await clearSite(tab);
+      const overrides = Object.keys(settings.permissions?.[url.origin] || {}).length;
+      const { response } = await dialogs.show({ title: 'Site information', message: url.host, detail, rows,
+        siteInfo: { left: Number.isFinite(position) ? Math.round(position) : 8, connection, origin: url.origin,
+          protection: settings.siteExceptions.has(siteKey(url.href)) ? 'Paused' : 'On', overrides },
+        buttons: ['Close', 'Clear site data', 'Site settings'], cancelId: 0 });
+      if (!isCurrent()) return;
+      if (response === 1) await clearSite(url.origin, tab);
+      if (response === 2) showPanel('site:' + url.origin);
     } catch {
       notice('Paper couldn’t show the connection details.');
     } finally {
@@ -1958,7 +2030,7 @@ async function createBrowserWindow(services, options = {}) {
       case 'filter-import': case 'filter-update': void protectionAction(action).catch((error) => notice(error.message)); break;
       case 'update-check': if (panel === 'about') void checkUpdate(); break;
       case 'hide-element': void hideElement(tab).catch(() => {}); break;
-      case 'clear-site': void clearSite(tab).catch(() => notice('Paper couldn’t clear the site data.')); break;
+      case 'clear-site': void clearSite(siteOrigin(tab?.url), tab); break;
       case 'passkeys': void shell.openExternal('ms-settings:savedpasskeys').catch(() => notice('Open Windows Settings → Accounts → Passkeys.')); break;
       case 'generate-password': if (passwordPage()) void passwords.generate(passwordPage()); break;
       case 'fill-profile': void fillProfile().catch(() => notice('Paper couldn’t fill this form.')); break;
@@ -2049,9 +2121,14 @@ async function createBrowserWindow(services, options = {}) {
         break;
       case 'suggest-close': clearSuggestions(value); break;
       case 'show-passwords': if (!privateMode) passwords.showSaved(); break;
+      case 'add-password': if (!privateMode) passwords.add(); break;
       case 'edit-password': if (!privateMode) passwords.edit(value); break;
       case 'remove-password': if (!privateMode) passwords.remove(value); break;
-      case 'connection': if (!panel) showConnectionInfo(tab); break;
+      case 'connection': if (!panel) showConnectionInfo(tab, value); break;
+      case 'site-settings': if (panel === 'sites') openSiteSettings(value); break;
+      case 'site-permission': if (panel === 'site') changeSitePermission(value); break;
+      case 'site-reset': if (panel === 'site') resetSitePermissions(settingsRoute()?.origin); break;
+      case 'site-clear': if (panel === 'site') void clearSite(settingsRoute()?.origin); break;
       case 'protection': blockerMenu(value); break;
       case 'menu': paperMenu(value); break;
     }
@@ -2295,7 +2372,7 @@ async function createBrowserWindow(services, options = {}) {
   installShortcuts(window.webContents);
   for (const url of initialTabs.length ? initialTabs : ['']) addTab(webURL(url)?.href || parseSettingsURL(url)?.url, false);
   activeId = [...tabs.keys()][Math.max(0, Math.min(activeIndex, tabs.size - 1))];
-  panel = activeTab().sections?.[activeTab().sectionIndex] || '';
+  panel = settingsRoute()?.section || '';
   showActivePage();
   if (!hidden) window.once('ready-to-show', () => {
     window.show();

@@ -172,6 +172,16 @@ window.paperDialog.onContent((content) => {
   sheet.style.setProperty('--tab-row-height', `${content.top}px`);
   sheet.classList.toggle('menu', Boolean(content.menu || content.protection));
   sheet.classList.toggle('protection-panel', Boolean(content.protection));
+  sheet.classList.toggle('site-panel', Boolean(content.siteInfo));
+  byId('site-information').hidden = !content.siteInfo;
+  byId('certificate-heading').hidden = !content.siteInfo || !content.rows?.length;
+  if (content.siteInfo) {
+    const { left, connection, origin, overrides, protection } = content.siteInfo;
+    sheet.style.setProperty('--site-left', `${left}px`);
+    byId('site-connection').textContent = connection;
+    byId('site-address-info').textContent = origin;
+    byId('site-permissions-info').textContent = `Ads and trackers: ${protection} · ${overrides} permission overrides`;
+  }
   sheet.classList.toggle('credential-prompt', Boolean(content.credentials && !content.credentialEditor));
   sheet.classList.toggle('credential-editor', Boolean(content.credentialEditor));
   if (isNew) sheet.removeAttribute('data-pointer-focus');
@@ -256,6 +266,7 @@ window.paperDialog.onContent((content) => {
   });
   actions.replaceChildren(...buttons);
   if (!sheet.open) sheet.showModal();
-  const initialFocus = content.credentialEditor ? byId('sheet-title') : fields.querySelector('input') || buttons[content.defaultId ?? 0];
+  const initialFocus = content.credentialEditor || content.siteInfo ? byId('sheet-title') :
+    fields.querySelector('input') || buttons[content.defaultId ?? 0];
   initialFocus?.focus();
 });

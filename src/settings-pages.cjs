@@ -1,16 +1,17 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const { siteOrigin } = require('./site-permissions.cjs');
 
 const settingsOrigin = 'paper://settings';
 const sections = new Map([
   ['settings', ['/', 'Settings']], ['appearance', ['/appearance', 'Appearance']],
-  ['privacy', ['/privacy', 'Privacy']], ['passwords', ['/passwords', 'Passwords']],
+  ['privacy', ['/privacy', 'Privacy']], ['sites', ['/sites', 'Site settings']], ['passwords', ['/passwords', 'Passwords']],
   ['autofill', ['/autofill', 'Autofill']], ['bookmarks', ['/bookmarks', 'Bookmarks']],
   ['history', ['/history', 'Search history']], ['downloads', ['/downloads', 'Downloads']],
   ['extensions', ['/extensions', 'Extensions']], ['about', ['/about', 'About Paper']],
 ]);
 const preferenceSections = new Set(['settings', 'appearance', 'privacy', 'passwords', 'about']);
-const privateSections = new Set(['settings', 'about']);
+const privateSections = new Set(['settings', 'about', 'sites', 'site']);
 const assets = new Map([
   ['settings.css', 'text/css'], ['style.css', 'text/css'], ['themes.css', 'text/css'],
   ['settings.js', 'text/javascript'], ['settings-search.js', 'text/javascript'], ['library.js', 'text/javascript'], ['logo.png', 'image/png'],
@@ -23,11 +24,24 @@ const assets = new Map([
 const policy = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 function settingsPage(section) {
+  if (typeof section === 'string' && section.startsWith('site:')) {
+    const origin = section.slice(5);
+    if (siteOrigin(origin) !== origin) return undefined;
+    return { section: 'site', key: section, origin,
+      url: settingsOrigin + '/site/' + encodeURIComponent(origin), title: new URL(origin).host + ' · Site settings' };
+  }
   const page = sections.get(section);
   return page && { section, url: settingsOrigin + page[0], title: page[1] };
 }
 
 function parseSettingsURL(input) {
+  if (typeof input === 'string' && input.length <= 4096) {
+    const site = /^paper:\/\/settings\/site\/([^/?#]+)\/?$/i.exec(input);
+    if (site) {
+      try { return settingsPage('site:' + decodeURIComponent(site[1])); }
+      catch { return undefined; }
+    }
+  }
   if (typeof input !== 'string' || !/^paper:\/\/settings(?:\/(?:[a-z]+\/?)?)?$/i.test(input)) return undefined;
   const pathname = (input.slice(settingsOrigin.length).toLowerCase().replace(/\/$/, '') || '/');
   const match = [...sections].find(([, [name]]) => name === pathname);

@@ -32,14 +32,15 @@
         <button class="icon-button" id="forward" type="button" title="Forward (Alt+Right)" aria-label="Go forward" disabled>
           <span class="glyph" data-icon="forward" aria-hidden="true">&#xE72A;</span>
         </button>
+        <button class="icon-button" id="reload" type="button" title="Reload (Ctrl+R)" aria-label="Reload" disabled>
+          <span class="glyph" data-icon="reload" aria-hidden="true">&#xE72C;</span>
+        </button>
       </nav>
       <div class="address">
         <form id="address-form">
-          <button id="connection" class="icon-button site-symbol" type="button" title="Connection information" aria-label="Connection information" disabled>
+          <button id="connection" class="icon-button site-symbol" type="button" title="Site controls" aria-label="Site controls" aria-haspopup="dialog" disabled>
             <span class="glyph" data-icon="search" aria-hidden="true">&#xE721;</span>
-          </button>
-          <button class="icon-button" id="reload" type="button" title="Reload (Ctrl+R)" aria-label="Reload" hidden>
-            <span class="glyph" data-icon="reload" aria-hidden="true">&#xE72C;</span>
+            <span class="site-control-mark" aria-hidden="true" hidden><span></span><span></span></span>
           </button>
           <input type="text" id="address" aria-label="Address and search bar" role="combobox" aria-autocomplete="list" aria-expanded="false" placeholder="Search or type a URL" spellcheck="false" autocomplete="off" maxlength="16384">
         </form>

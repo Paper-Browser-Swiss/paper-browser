@@ -77,15 +77,30 @@ function loginFields(origin, scope = document, strict = true) {
 
 let clearObservation = () => {};
 
-function observeSignIn(fields, login) {
+function loginError(form) {
+  return [...(form?.querySelectorAll('[role="alert"], [aria-live="assertive"]') || [])]
+    .filter((entry) => entry.checkVisibility({ visibilityProperty: true }))
+    .map((entry) => entry.textContent.trim()).filter(Boolean).join('\n');
+}
+
+function observeSignIn(fields, login, initialError, trackNavigation = false) {
   clearObservation();
+  const form = fields.password.form;
   const resolved = () => {
+    if (trackNavigation) {
+      const error = loginError(form);
+      if (error && error !== initialError) {
+        clearObservation();
+        ipcRenderer.send('paper:password-intent', 'submission-failed', location.href);
+        return;
+      }
+    }
     if ([...document.querySelectorAll('input[type="password"]')].some(shownInput) || shownInput(fields.password)) return;
     clearObservation();
     ipcRenderer.send('paper:password-intent', 'confirmed', location.href, login);
   };
   const observer = new MutationObserver(resolved);
-  observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true,
+  observer.observe(document.documentElement, { subtree: true, childList: true, characterData: trackNavigation, attributes: true,
     attributeFilter: ['hidden', 'style', 'class', 'inert'] });
   const timer = setTimeout(() => clearObservation(), 25_000);
   clearObservation = () => {
@@ -193,13 +208,14 @@ if (process.isMainFrame) {
       const login = readLogin(fields);
       if (!login || fields.password.form !== form) return;
       const postsNormally = supportedSubmission(form, event.submitter, location.origin);
+      const initialError = postsNormally ? loginError(form) : '';
       if (postsNormally) {
         ipcRenderer.send('paper:password-intent', 'submitted', location.href, login);
       }
       setTimeout(() => {
         if (!event.defaultPrevented) return;
         if (postsNormally) ipcRenderer.send('paper:password-intent', 'submission-prevented', location.href);
-        observeSignIn(fields, login);
+        observeSignIn(fields, login, initialError, postsNormally);
       }, 0);
     }, true);
     window.addEventListener('click', (event) => {

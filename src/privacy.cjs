@@ -4,6 +4,7 @@ const { createHash } = require('node:crypto');
 const { FiltersEngine, Request } = require('@ghostery/adblocker');
 const { getDomain } = require('tldts');
 const { webURL } = require('./urls.cjs');
+const { permissionValue } = require('./site-permissions.cjs');
 const { filterLists, filterResources } = require('./filter-sources.cjs');
 
 const videoSites = new Set(['youtube.com', 'youtube-nocookie.com']);
@@ -143,10 +144,13 @@ function configureSession(browsing, engine, tabs, settings, { threat, permission
 
   function crossSite(details) {
     const tab = tabs.get(details.webContentsId);
-    const source = siteKey(tab?.url || details.frame?.top?.url);
+    const page = tab?.url || details.frame?.top?.url;
+    const source = siteKey(page);
     const target = siteKey(details.url);
-    return details.resourceType !== 'mainFrame' && source && target && source !== target &&
-      (tab?.settings || settings).blockThirdPartyCookies;
+    if (details.resourceType === 'mainFrame' || !source || !target || source === target) return false;
+    const preferences = tab?.settings || settings;
+    const override = permissionValue(preferences, webURL(page)?.origin, 'cookies');
+    return override === 'default' ? Boolean(preferences.blockThirdPartyCookies) : override === 'block';
   }
   browsing.webRequest.onBeforeSendHeaders(urls, (details, respond) => {
     const { url, requestHeaders } = details;
@@ -165,6 +169,13 @@ function configureSession(browsing, engine, tabs, settings, { threat, permission
     if (!responseHeaders || !crossSite(details)) return respond({});
     for (const name of Object.keys(responseHeaders)) if (name.toLowerCase() === 'set-cookie') delete responseHeaders[name];
     respond({ responseHeaders });
+  });
+  browsing.webRequest.onCompleted(urls, ({ method, url, webContentsId, frame, resourceType, statusCode }) => {
+    if (method !== 'POST' || resourceType !== 'xhr' || statusCode < 200 || statusCode >= 300) return;
+    const tab = tabs.get(webContentsId);
+    const attempt = tab?.loginAttempt;
+    if (attempt && frame && frame === tab.view?.webContents.mainFrame && attempt.navigation === tab.navigation &&
+        webURL(url)?.origin === attempt.origin) attempt.successfulRequest = true;
   });
 }
 

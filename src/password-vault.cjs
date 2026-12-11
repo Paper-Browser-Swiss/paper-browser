@@ -74,18 +74,20 @@ class PasswordVault {
       .find((entry) => entry.origin === origin && entry.id === id));
   }
 
-  save(origin, login) {
+  save(origin, login, { replace = true } = {}) {
     return this.#serialize(async () => {
       if (!origin || passwordOrigin(origin) !== origin || !validLogin(login)) throw new Error('Invalid login');
       const { username, password } = login;
       const logins = await this.#read();
       const existing = logins.find((entry) => entry.origin === origin && entry.username === username);
+      if (existing && !replace) return false;
       if (existing) existing.password = password;
       else {
         if (logins.length >= MAX_LOGINS) throw new Error('The password vault is full');
         logins.push({ id: randomUUID(), origin, username, password });
       }
       await this.#write(logins);
+      return true;
     });
   }
 

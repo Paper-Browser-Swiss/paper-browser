@@ -18,6 +18,8 @@
   let profileLoad = 0;
   const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
   let state;
+  const siteControls = new Map();
+  const permissionLabels = { ask: 'Ask', allow: 'Allow', block: 'Block' };
   const settingsSearch = createSettingsSearch(sections, navigation, (section) => act('settings-section', section));
 
   function button(label, callback) {
@@ -95,6 +97,38 @@
     }));
   }
 
+  function showSiteSettings(site, previous) {
+    if (site.origin !== previous?.origin) {
+      byId('site-title').textContent = new URL(site.origin).host;
+      byId('site-origin').textContent = site.origin;
+      siteControls.clear();
+      const rows = site.rules.map(({ id, label, allow }) => {
+        const line = document.createElement('label');
+        const caption = document.createElement('span');
+        const select = document.createElement('select');
+        line.className = 'setting-line';
+        caption.textContent = label;
+        select.dataset.permission = id;
+        select.append(new Option('', 'default'));
+        if (allow) select.append(new Option('Allow', 'allow'));
+        select.append(new Option('Block', 'block'));
+        select.addEventListener('pointerenter', (event) => select.toggleAttribute('data-pointer-hover', event.pointerType !== 'touch'));
+        select.addEventListener('pointerleave', () => select.removeAttribute('data-pointer-hover'));
+        select.addEventListener('change', () => act('site-permission', { origin: site.origin, id, value: select.value }));
+        line.append(caption, select);
+        siteControls.set(id, select);
+        return line;
+      });
+      byId('site-permissions').replaceChildren(...rows);
+    }
+    for (const { id, value, fallback } of site.rules) {
+      const select = siteControls.get(id);
+      select.options[0].textContent = 'Default (' + permissionLabels[fallback] + ')';
+      select.value = value;
+    }
+    byId('site-reset').disabled = !site.changed;
+  }
+
   function showPasswords(open) {
     savedLogins = undefined;
     passwordFilter.value = '';
@@ -163,6 +197,11 @@
   byId('close-settings').addEventListener('click', () => act('close-panel', state?.panel));
   byId('history-filter').addEventListener('input', showHistory);
   byId('bookmark-add').addEventListener('click', () => window.paperLibrary.edit());
+  byId('open-site-settings').addEventListener('click', () => act('settings-section', 'sites'));
+  byId('site-lookup').addEventListener('submit', (event) => {
+    event.preventDefault();
+    act('site-settings', byId('site-address').value);
+  });
   searchEngine.addEventListener('change', () => act('search-engine', searchEngine.value));
   passwordFilter.addEventListener('input', renderPasswords);
   async function writeProfile(action) {
@@ -228,9 +267,17 @@
       document.querySelectorAll('[data-regular]').forEach((entry) => { entry.hidden = state.privateMode; });
       document.querySelectorAll('[data-private-only]').forEach((entry) => { entry.hidden = !state.privateMode; });
     }
-    if (state.panel !== previous?.panel) {
+    if (state.panel === 'site') showSiteSettings(state.site, previous?.site);
+    if (state.panel === 'sites' && JSON.stringify(state.managedOrigins) !== JSON.stringify(previous?.managedOrigins)) {
+      byId('sites-empty').hidden = Boolean(state.managedOrigins.length);
+      byId('sites-list').replaceChildren(...state.managedOrigins.map((origin) =>
+        row(new URL(origin).host, origin, button('Settings', () => act('site-settings', origin)))));
+    }
+    if (state.settingsURL !== previous?.settingsURL || state.panel !== previous?.panel) {
       for (const link of navigation) {
-        if (state.panel === link.dataset.section) link.setAttribute('aria-current', 'page');
+        if (state.panel === link.dataset.section || (state.panel === 'site' && link.dataset.section === 'sites')) {
+          link.setAttribute('aria-current', 'page');
+        }
         else link.removeAttribute('aria-current');
       }
       if (location.href !== state.settingsURL) history.replaceState(null, '', state.settingsURL);

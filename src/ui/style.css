@@ -285,6 +285,22 @@ body:not([data-pointer-focus]) :is(.address, .search):has(input:focus-visible) {
 }
 .address .site-symbol { color: var(--muted); font-size: 12px; }
 .address .site-symbol:disabled { opacity: 1; cursor: default; }
+.site-control-mark { display: grid; gap: 5px; width: 14px; color: var(--ink); }
+.site-control-mark > span { position: relative; height: 1.5px; background: currentColor; border-radius: 1px; }
+.site-control-mark > span::after {
+  position: absolute;
+  top: 50%;
+  left: 2px;
+  box-sizing: border-box;
+  width: 6px;
+  height: 6px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  background: var(--field);
+  transform: translateY(-50%);
+  content: "";
+}
+.site-control-mark > span:last-child::after { left: auto; right: 2px; }
 
 input {
   flex: 1;

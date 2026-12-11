@@ -21,6 +21,7 @@
       <a href="/" data-section="settings" aria-current="page"><span class="glyph" aria-hidden="true">&#xE713;</span>General</a>
       <a href="/appearance" data-section="appearance" data-regular><span class="glyph" data-icon="appearance" aria-hidden="true">&#xE790;</span>Appearance</a>
       <a href="/privacy" data-section="privacy" data-regular><span class="glyph" data-icon="shield" aria-hidden="true">&#xEA18;</span>Privacy</a>
+      <a href="/sites" data-section="sites"><span class="glyph" aria-hidden="true">&#xE774;</span>Site settings</a>
       <a href="/passwords" data-section="passwords" data-regular><span class="glyph" aria-hidden="true">&#xE8D7;</span>Passwords</a>
       <a href="/autofill" data-section="autofill" data-regular><span class="glyph" aria-hidden="true">&#xE8A1;</span>Autofill</a>
       <div class="rail-rule" data-regular></div>
@@ -99,6 +100,7 @@
       <section id="privacy" class="settings-pane" aria-labelledby="privacy-title" hidden>
         <header class="pane-heading"><h1 id="privacy-title" tabindex="-1">Privacy</h1></header>
         <div class="settings-group">
+          <div class="setting-line"><span>Site settings<small>Camera, microphone, location, notifications, and pop-up windows.</small></span><button class="settings-button" type="button" id="open-site-settings">Manage sites</button></div>
           <label class="setting-line"><span>Block cross-site cookies on requests</span><input type="checkbox" data-setting="blockThirdPartyCookies"></label>
           <label class="setting-line"><span>Upgrade HTTP pages to HTTPS</span><input type="checkbox" data-setting="httpsOnly"></label>
           <label class="setting-line"><span>Restrict canvas and WebGL fingerprinting</span><input type="checkbox" data-setting="fingerprintProtection"></label>
@@ -116,6 +118,25 @@
         <div class="settings-group"><label class="setting-line"><span>Refresh bundled filters automatically</span><input type="checkbox" data-setting="autoFilterUpdates"></label></div>
         <div class="pane-actions"><button class="settings-button" type="button" data-action="filter-update">Refresh filters</button><button class="settings-button" type="button" data-action="filter-import">Import filter list</button></div>
       </section>
+      <section id="sites" class="settings-pane" aria-labelledby="sites-title" hidden>
+        <header class="pane-heading"><h1 id="sites-title" tabindex="-1">Site settings</h1></header>
+        <form class="site-lookup" id="site-lookup" data-settings-search data-search-terms="privacy camera microphone location notifications popups pop-up windows screen sharing clipboard cookies">
+          <input class="tool-input" id="site-address" type="text" aria-label="Website address" placeholder="Website address" maxlength="2048" autocomplete="off" spellcheck="false" required>
+          <button class="settings-button" type="submit">Open site settings</button>
+        </form>
+        <p class="empty-state" id="sites-empty" hidden>Sites with saved settings and open sites appear here.</p>
+        <ul class="history-list" id="sites-list"></ul>
+      </section>
+      <section id="site" class="settings-pane" aria-labelledby="site-title" hidden>
+        <header class="pane-heading"><h1 id="site-title" tabindex="-1">Site settings</h1><p id="site-origin"></p></header>
+        <p class="empty-state" data-private-only hidden>Changes apply only in this private session.</p>
+        <h2 class="group-heading">Permissions</h2>
+        <div class="settings-group" id="site-permissions"></div>
+        <div class="pane-actions">
+          <button class="settings-button" type="button" id="site-reset" data-action="site-reset">Reset permissions</button>
+          <button class="settings-button" type="button" data-action="site-clear">Clear site data</button>
+        </div>
+      </section>
       <section id="passwords" class="settings-pane" aria-labelledby="passwords-title" hidden>
         <header class="pane-heading"><h1 id="passwords-title" tabindex="-1">Passwords</h1><p>Windows encrypts saved logins on this device.</p></header>
         <div class="settings-group">
@@ -128,6 +149,7 @@
         <section aria-labelledby="saved-logins-heading">
           <div class="saved-logins-heading">
             <h2 class="group-heading" id="saved-logins-heading">Saved logins</h2>
+            <button class="settings-button" type="button" data-action="add-password">Add password</button>
             <input id="password-filter" class="tool-input" type="search" autocomplete="off"
               aria-label="Filter saved logins" placeholder="Filter sites or usernames"
               data-search-terms="manage passwords saved logins view edit remove username" data-settings-search>

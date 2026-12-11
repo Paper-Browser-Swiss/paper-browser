@@ -8,7 +8,8 @@ function settingsChecks(window, until) {
   const inspect = (source) => page()?.executeJavaScript(source);
   const click = (selector) => inspect('document.querySelector(' + JSON.stringify(selector) + ').click()');
   const visible = (section) => inspect(!section ? 'Boolean(document.querySelector(".settings-pane:not([hidden])"))' :
-    'location.href === ' + JSON.stringify(settingsPage(section).url) +
+    (section === 'site' ? 'location.pathname.startsWith("/site/")' :
+      'location.href === ' + JSON.stringify(settingsPage(section).url)) +
     ' && !document.getElementById(' + JSON.stringify(section) + ').hidden');
   const select = async (section) => {
     await click('[data-section="' + section + '"]');

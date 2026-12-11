@@ -110,7 +110,7 @@ class Dialogs {
   }
 
   dismissMenu() {
-    if (this.current?.menu || this.current?.protection) this.finish(this.current.cancelId, false);
+    if (this.current?.menu || this.current?.protection || this.current?.siteInfo) this.finish(this.current.cancelId, false);
   }
 
   finish(response, restoreFocus = true, values) {

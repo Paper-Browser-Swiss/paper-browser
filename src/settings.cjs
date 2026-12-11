@@ -1,6 +1,7 @@
 const fs = require('node:fs');
 const { DEFAULT_SEARCH_ENGINE, customSearchURL, isSearchEngine, webURL } = require('./urls.cjs');
 const { writeJSON } = require('./session-state.cjs');
+const { validPermission } = require('./site-permissions.cjs');
 
 const switches = new Set(['restoreSession', 'httpsOnly', 'blockThirdPartyCookies', 'fingerprintProtection',
   'clearOnExit', 'clearExitHistory', 'clearExitCookies', 'clearExitCache', 'autoFilterUpdates', 'autoUpdates',
@@ -52,7 +53,10 @@ function readSettings(file) {
   if (saved?.zoomLevels) result.zoomLevels = Object.fromEntries(Object.entries(saved.zoomLevels)
     .filter(([origin, scale]) => webURL(origin)?.origin === origin && typeof scale === 'number' && scale >= 0.5 && scale <= 3).slice(-300));
   if (saved?.permissions) result.permissions = Object.fromEntries(Object.entries(saved.permissions)
-    .filter(([origin, entry]) => webURL(origin)?.origin === origin && entry && typeof entry === 'object').slice(-300));
+    .filter(([origin, entry]) => webURL(origin)?.origin === origin && entry && typeof entry === 'object')
+    .map(([origin, entry]) => [origin, Object.fromEntries(Object.entries(entry).filter(([id, value]) =>
+      typeof value === 'boolean' && validPermission(origin, id, value ? 'allow' : 'block')))])
+    .filter(([, entry]) => Object.keys(entry).length).slice(-300));
   if (saved?.hiddenElements) result.hiddenElements = Object.fromEntries(Object.entries(saved.hiddenElements)
     .filter(([host, rules]) => /^[a-z\d.-]+$/i.test(host) && Array.isArray(rules)).slice(-300)
     .map(([host, rules]) => [host, rules.filter((item) => typeof item === 'string' && /^[.#][a-z_-][\w-]{0,80}$/i.test(item)).slice(-100)]));

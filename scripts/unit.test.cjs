@@ -11,6 +11,7 @@ const { readSettings, saveSettings } = require('../src/settings.cjs');
 const { passwordOrigin, validLogin } = require('../src/password-vault.cjs');
 const { Library } = require('../src/library.cjs');
 const { parseSettingsURL, settingsPage } = require('../src/settings-pages.cjs');
+const { permissionValue, sitePermissionRows, validPermission } = require('../src/site-permissions.cjs');
 const { storeExtensionId, verifyCRX } = require('../src/web-store.cjs');
 const { faviconCandidates } = require('../src/favicons.cjs');
 const { shouldBlock, siteKey, loadFilterSources } = require('../src/privacy.cjs');
@@ -110,11 +111,28 @@ test('local site completions keep only the origin and support a previous YouTube
 test('Paper settings routes are canonical and explicitly allowlisted', () => {
   assert.deepEqual(parseSettingsURL('paper://settings'), settingsPage('settings'));
   assert.deepEqual(parseSettingsURL('paper://settings/bookmarks/'), settingsPage('bookmarks'));
+  const site = settingsPage('site:https://example.org:8443');
+  assert.equal(site.origin, 'https://example.org:8443');
+  assert.deepEqual(parseSettingsURL(site.url), site);
   for (const value of ['https://settings/', 'paper://other/', 'paper://settings/assets/library.js',
     'paper://settings//', 'paper://settings/appearance/../privacy', 'paper://settings/%62ookmarks',
-    'paper://settings:42/', 'paper://settings/bookmarks?q=local', 'paper://settings/bookmarks#test']) {
+    'paper://settings:42/', 'paper://settings/bookmarks?q=local', 'paper://settings/bookmarks#test',
+    'paper://settings/site/%zz', 'paper://settings/site/' + encodeURIComponent('https://example.org/path'),
+    'paper://settings/site/' + encodeURIComponent('https://example.org@other.org')]) {
     assert.equal(parseSettingsURL(value), undefined);
   }
+});
+
+test('site permission grants use the exact origin and keep screen sharing interactive', () => {
+  const origin = 'https://example.org:8443';
+  const settings = { blockThirdPartyCookies: true, permissions: { [origin]: { camera: true, notifications: false } } };
+  assert.equal(permissionValue(settings, origin, 'camera'), 'allow');
+  assert.equal(permissionValue(settings, 'https://example.org', 'camera'), 'default');
+  assert.equal(validPermission(origin, 'screen', 'allow'), false);
+  assert.equal(validPermission('http://example.org:8443', 'microphone', 'allow'), false);
+  assert.equal(validPermission('http://example.org:8443', 'popups', 'allow'), true);
+  assert.equal(sitePermissionRows(settings, origin).find(({ id }) => id === 'cookies').fallback, 'block');
+  assert.equal(sitePermissionRows(settings, origin).find(({ id }) => id === 'notifications').value, 'block');
 });
 
 test('extension install requires a real store listing and a signed package', () => {

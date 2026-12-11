@@ -1,6 +1,6 @@
 const { randomUUID, randomBytes } = require('node:crypto');
 const { ipcMain } = require('electron');
-const { validLogin, MAX_USERNAME, MAX_PASSWORD } = require('./password-vault.cjs');
+const { passwordOrigin, validLogin, MAX_USERNAME, MAX_PASSWORD } = require('./password-vault.cjs');
 
 const displayName = (name) => name.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, ' ')
   .trim().slice(0, 100) || 'Password only';
@@ -197,6 +197,36 @@ class Passwords {
       error = 'Paper couldn’t open the password vault.';
     }
     if (this.settingsVisible()) this.sendSaved({ logins, error });
+  }
+
+  add() {
+    if (!this.settingsVisible()) return;
+    return this.#run(async () => {
+      let website = '';
+      let login = { username: '', password: '' };
+      let detail = '';
+      while (this.settingsVisible()) {
+        const { response, values } = await this.showDialog({
+          title: 'Add password', detail, credentials: true, credentialEditor: true,
+          fields: [{ label: 'Website', value: website, maxLength: 2048, required: true }, ...credentialFields(login)],
+          buttons: ['Cancel', 'Save password'], cancelId: 0,
+        });
+        if (response !== 1 || !this.settingsVisible() || !values) return;
+        website = values[0].trim();
+        login = { username: values[1], password: values[2] };
+        const origin = passwordOrigin(/^[a-z][\w+.-]*:\/\//i.test(website) ? website : 'https://' + website);
+        if (!origin || !validLogin(login)) {
+          detail = 'Enter an HTTPS website and a password.';
+          continue;
+        }
+        if (await this.vault.save(origin, login, { replace: false })) {
+          await this.showSaved();
+          this.notify('Password added.');
+          return;
+        }
+        detail = 'This website already has a saved login for that username.';
+      }
+    });
   }
 
   edit(id) {

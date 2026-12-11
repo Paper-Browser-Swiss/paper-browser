@@ -1,5 +1,17 @@
 # Paper Windows build record
 
+## 0.3.0-beta.20 Site controls and passwords
+
+Built for Windows x64 on 11 December 2026.
+
+| Artifact | Value |
+| --- | --- |
+| Installer | `Paper-Setup-0.3.0-beta.20-x64.exe` |
+| Bytes | 127,376,909 |
+| SHA-256 | `a17cf161c23c33abd6a7a83752f40cd33addb0d2c6e87a632ff493ae19a2cbd1` |
+
+All 26 unit tests and the Chromium smoke suite passed. Browser checks verified Reload placement, the exact site settings link, default and allowed pop-up behavior, permission persistence and reset, and HTTPS certificate details in the dropdown. Synthetic password checks verified manual add, saved camera, microphone, and notification decisions, and successful and rejected JavaScript sign-ins modeled on Lumen's live login flow. The packaged files match the tested source, and the Ed25519 update manifest matches the installer.
+
 ## 0.3.0-beta.19 Tab handoff and address suggestions
 
 Built for Windows x64 on 11 December 2026.

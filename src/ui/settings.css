@@ -121,6 +121,9 @@ label.setting-line:has(:is(input, select):disabled):not(:has(:is(input, select):
 .setting-line > select { flex-basis: auto; }
 .setting-line > select:enabled { cursor: pointer; }
 .setting-line > select:enabled[data-pointer-hover]:hover { background-color: var(--settings-row-hover); }
+.site-lookup { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
+.site-lookup .tool-input { flex: 1; min-width: 0; }
+#site-origin { overflow-wrap: anywhere; }
 .setting-line input[type="checkbox"] {
   appearance: none;
   flex: 0 0 34px;

@@ -23,6 +23,22 @@ dialog.menu {
   scrollbar-width: thin;
 }
 dialog.menu::backdrop { background: transparent; }
+dialog.site-panel {
+  inset: calc(var(--tab-row-height) + 42px) auto auto clamp(8px, var(--site-left), calc(100vw - 376px));
+  margin: 0;
+  width: min(368px, calc(100vw - 16px));
+  max-height: calc(100vh - var(--tab-row-height) - 50px);
+  padding: 15px;
+  border-radius: 10px;
+}
+dialog.site-panel::backdrop { background: transparent; }
+.site-panel #sheet-title { font-size: 16px; outline: none; }
+.site-panel #sheet-message { font-size: 15px; overflow-wrap: anywhere; }
+#site-information { padding: 8px 0; border-block: 1px solid var(--rim); }
+#site-information p { margin: 3px 0; overflow-wrap: anywhere; color: var(--muted); font-size: 12px; }
+#site-information #site-connection { color: var(--ink); font-weight: 600; }
+#certificate-heading { font-size: 13px; font-weight: 600; margin: 12px 0 0; }
+.site-panel #sheet-actions { flex-wrap: wrap; }
 dialog.credential-prompt {
   inset: calc(var(--tab-row-height) + 49px) 10px auto auto;
   margin: 0;

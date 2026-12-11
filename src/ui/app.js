@@ -148,20 +148,19 @@ function render(state) {
     const engine = state.searchEngines.find(({ id }) => id === state.searchEngine && id !== 'custom');
     address.placeholder = engine ? `Search ${engine.label} or type a URL` : 'Search or type a URL';
   }
-  const secure = shownURL.startsWith('https:') && active.committed && !active.error;
   const connection = byId('connection');
-  connection.disabled = !shownURL || Boolean(state.settingsURL || active.document);
-  const connectionLabel = secure ? 'Connection information and certificate' : 'Connection information';
-  connection.title = connectionLabel;
-  connection.setAttribute('aria-label', connectionLabel);
-  connection.firstElementChild.textContent = String.fromCodePoint(state.settingsURL ? 0xe713 : secure ? 0xe72e : shownURL ? 0xe774 : 0xe721);
-  connection.firstElementChild.dataset.icon = secure ? 'lock' : shownURL ? '' : 'search';
+  const siteControls = /^https?:\/\//i.test(shownURL) && !active.document;
+  connection.disabled = !siteControls;
+  connection.firstElementChild.hidden = siteControls;
+  connection.lastElementChild.hidden = !siteControls;
+  connection.firstElementChild.textContent = String.fromCodePoint(state.settingsURL ? 0xe713 : shownURL ? 0xe774 : 0xe721);
+  connection.firstElementChild.dataset.icon = shownURL ? '' : 'search';
   byId('back').disabled = !active.canGoBack;
   byId('forward').disabled = !active.canGoForward;
 
   const reload = byId('reload');
   const label = active.loading ? 'Stop loading' : 'Reload';
-  reload.hidden = !shownURL;
+  reload.disabled = !shownURL;
   reload.title = active.loading ? label : label + ' (Ctrl+R)';
   reload.setAttribute('aria-label', label);
   reload.firstElementChild.textContent = String.fromCodePoint(active.loading ? 0xe71a : 0xe72c);
@@ -362,9 +361,10 @@ function bindSearch(form, input, anchor = form) {
   });
 }
 
-for (const id of ['back', 'forward', 'reload', 'retry', 'connection']) {
+for (const id of ['back', 'forward', 'reload', 'retry']) {
   byId(id).addEventListener('click', () => act(id));
 }
+byId('connection').addEventListener('click', (event) => act('connection', event.currentTarget.getBoundingClientRect().left));
 byId('bookmark').addEventListener('click', () => act('toggle-bookmark'));
 byId('new-tab').addEventListener('click', () => act('new'));
 for (const id of ['protection', 'extension-menu', 'menu']) {

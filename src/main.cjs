@@ -108,7 +108,7 @@ async function start() {
   const library = new Library(path.join(directory, 'library.json'));
   const vault = new PasswordVault(path.join(directory, 'passwords.bin'), safeStorage);
   const autofill = new Autofill(new PasswordVault(path.join(directory, 'autofill.bin'), safeStorage));
-  const permissions = new Permissions((value) => saveSettings(settingsPath, value));
+  const permissions = new Permissions((value) => saveSettings(settingsPath, value), () => publishAll());
   const protection = new Protection(directory);
   const downloads = new Downloads(guests, () => publishAll(), (url) => protection.dangerous(url), path.join(directory, 'downloads.json'));
   const regular = session.fromPartition('persist:paper-web');

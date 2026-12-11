@@ -1,5 +1,6 @@
 const { desktopCapturer } = require('electron');
 const { webURL } = require('./urls.cjs');
+const { sitePermissions, permissionValue } = require('./site-permissions.cjs');
 
 function permissionNames(permission, details) {
   if (permission === 'media') {
@@ -8,11 +9,12 @@ function permissionNames(permission, details) {
   }
   if (permission === 'geolocation' || permission === 'geolocation-approximate') return ['location'];
   if (permission === 'notifications') return ['notifications'];
+  if (permission === 'clipboard-read') return ['clipboard'];
   return [];
 }
 
 class Permissions {
-  constructor(save) { this.save = save; }
+  constructor(save, changed) { this.save = save; this.changed = changed; }
 
   #origin(tab, href, mainFrame) {
     const page = webURL(tab?.url);
@@ -23,6 +25,8 @@ class Permissions {
 
   check(tab, permission, href, details) {
     const origin = this.#origin(tab, href, details?.isMainFrame);
+    if (permission === 'display-capture') return Boolean(origin && tab.isForeground() &&
+      permissionValue(tab.settings, origin, 'screen') !== 'block');
     const kinds = permissionNames(permission, details);
     return Boolean(origin && kinds.length && kinds.every((kind) => tab.settings.permissions?.[origin]?.[kind] === true));
   }
@@ -30,33 +34,40 @@ class Permissions {
   async request(tab, permission, details) {
     const href = details?.requestingUrl;
     const origin = this.#origin(tab, href, details?.isMainFrame);
+    if (permission === 'display-capture') return this.check(tab, permission, href, details);
     const kinds = permissionNames(permission, details);
     if (!origin || !kinds.length || !tab.isForeground()) return false;
     const previous = tab.settings.permissions?.[origin];
     if (kinds.some((kind) => previous?.[kind] === false)) return false;
     if (kinds.every((kind) => previous?.[kind] === true)) return true;
     const navigation = tab.navigation;
-    const { response } = await tab.showDialog({ title: 'Website permission', message: `Allow ${kinds.join(' and ')}?`,
-      detail: origin, buttons: ['Block', 'Allow once', 'Always allow'], cancelId: 0 });
+    const labels = kinds.map((kind) => sitePermissions[kind].label.toLowerCase());
+    const { response } = await tab.showDialog({ title: 'Website permission', message: `Allow access to ${labels.join(' and ')}?`,
+      detail: origin, buttons: ['Cancel', 'Block', 'Allow once', 'Always allow'], cancelId: 0 });
     if (navigation !== tab.navigation || !tab.isForeground()) return false;
-    if (response === 2) {
-      const permissions = tab.settings.permissions ||= {};
-      permissions[origin] ||= {};
-      for (const kind of kinds) permissions[origin][kind] = true;
-      if (!tab.privateMode) this.save(tab.settings);
+    if (kinds.some((kind) => tab.settings.permissions?.[origin]?.[kind] === false)) return false;
+    if (response === 1 || response === 3) {
+      const entry = { ...tab.settings.permissions?.[origin] };
+      for (const kind of kinds) if (entry[kind] !== true || response === 3) entry[kind] = response === 3;
+      const permissions = { ...tab.settings.permissions, [origin]: entry };
+      if (!tab.privateMode) this.save({ ...tab.settings, permissions });
+      tab.settings.permissions = permissions;
+      this.changed?.();
     }
-    return response > 0;
+    return response >= 2;
   }
 
   async display(tab, { securityOrigin, userGesture, videoRequested, frame }) {
     const origin = this.#origin(tab, securityOrigin, true);
-    if (!origin || !videoRequested || !userGesture || !tab.isForeground() || frame !== tab.view?.webContents.mainFrame) return {};
+    if (!origin || !videoRequested || !userGesture || !tab.isForeground() || frame !== tab.view?.webContents.mainFrame ||
+        permissionValue(tab.settings, origin, 'screen') === 'block') return {};
     const navigation = tab.navigation;
     const sources = (await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 0, height: 0 } })).slice(0, 15);
     if (!sources.length || navigation !== tab.navigation || !tab.isForeground()) return {};
     const { response } = await tab.showDialog({ title: 'Share your screen', message: origin,
       detail: 'Choose the screen or window to share.', buttons: ['Cancel', ...sources.map(({ name }) => name.slice(0, 120))], cancelId: 0 });
-    return navigation === tab.navigation && tab.isForeground() && sources[response - 1] ? { video: sources[response - 1] } : {};
+    return navigation === tab.navigation && tab.isForeground() && permissionValue(tab.settings, origin, 'screen') !== 'block' &&
+      sources[response - 1] ? { video: sources[response - 1] } : {};
   }
 }
 
