@@ -101,37 +101,56 @@
     }
   }
 
+  function favoriteTile(entry) {
+    const row = document.createElement('li');
+    const open = button('Open ' + entry.title, 'favorite-link');
+    const edit = button('Edit ' + entry.title, 'favorite-edit', '\uE70F');
+    const icon = document.createElement('span');
+    const label = document.createElement('span');
+    icon.className = 'favorite-initial';
+    icon.setAttribute('aria-hidden', 'true');
+    if (entry.icon) {
+      const image = document.createElement('img');
+      image.alt = '';
+      image.draggable = false;
+      image.src = entry.icon;
+      icon.append(image);
+    } else {
+      const initial = document.createElement('span');
+      initial.textContent = [...entry.title][0]?.toUpperCase() || '•';
+      icon.append(initial);
+    }
+    label.textContent = entry.title;
+    open.dataset.bookmarkId = entry.id;
+    open.title = entry.url;
+    open.append(icon, label);
+    edit.title = 'Edit favorite';
+    open.addEventListener('click', () => window.paper.action('open-favorite', entry.id));
+    edit.addEventListener('click', () => showEditor(entry));
+    row.append(open, edit);
+    return row;
+  }
+
+  let moreFavorites;
   function renderFavorites(items) {
+    moreFavorites?.disconnect();
+    moreFavorites = undefined;
     favorites.hidden = !items.length;
-    favorites.replaceChildren(...items.map((entry) => {
-      const row = document.createElement('li');
-      const open = button('Open ' + entry.title, 'favorite-link');
-      const edit = button('Edit ' + entry.title, 'favorite-edit', '\uE70F');
-      const icon = document.createElement('span');
-      const label = document.createElement('span');
-      icon.className = 'favorite-initial';
-      icon.setAttribute('aria-hidden', 'true');
-      if (entry.icon) {
-        const image = document.createElement('img');
-        image.alt = '';
-        image.draggable = false;
-        image.src = entry.icon;
-        icon.append(image);
-      } else {
-        const initial = document.createElement('span');
-        initial.textContent = [...entry.title][0]?.toUpperCase() || '•';
-        icon.append(initial);
-      }
-      label.textContent = entry.title;
-      open.dataset.bookmarkId = entry.id;
-      open.title = entry.url;
-      open.append(icon, label);
-      edit.title = 'Edit favorite';
-      open.addEventListener('click', () => window.paper.action('open-favorite', entry.id));
-      edit.addEventListener('click', () => showEditor(entry));
-      row.append(open, edit);
-      return row;
-    }));
+    favorites.replaceChildren();
+    const appendBatch = () => {
+      const start = favorites.childElementCount;
+      favorites.append(...items.slice(start, start + 60).map(favoriteTile));
+      if (favorites.childElementCount < items.length) moreFavorites.observe(favorites.lastElementChild);
+      else moreFavorites = undefined;
+    };
+    if (items.length > 60) {
+      moreFavorites = new IntersectionObserver(([entry], observer) => {
+        if (!entry.isIntersecting || observer !== moreFavorites) return;
+        observer.disconnect();
+        appendBatch();
+      }, { root: byId('home'), rootMargin: '400px' });
+    }
+    appendBatch();
   }
 
   function renderHistory(items, readError) {
@@ -168,7 +187,7 @@
     edit: showEditor,
     bookmarkIcon,
     render(state, previous) {
-      if (favorites && state.favoritesRevision !== previous?.favoritesRevision) renderFavorites(state.favorites);
+      if (favorites && !state.panel && !state.active.url && state.favorites) renderFavorites(state.favorites);
       if (history && state.panel === 'history' && (previous?.panel !== 'history' ||
           state.libraryRevision !== previous.libraryRevision)) {
         renderHistory(state.searchHistory, state.libraryError);

@@ -241,33 +241,55 @@ class Library {
 
   rememberIcon(origin, icon) {
     if (!isFavicon(icon)) return;
-    const updated = this.favorites.map((entry) => new URL(entry.url).origin === origin && entry.icon !== icon
-      ? { ...entry, icon } : entry);
+    const index = this.#bookmarkIndex();
+    const updated = index.origins.has(origin) ? this.favorites.map((entry, i) =>
+      index.entries[i].origin === origin && entry.icon !== icon ? { ...entry, icon } : entry) : this.favorites;
     const visited = this.visited.map((entry) => entry.origin === origin && entry.icon !== icon
       ? { ...entry, icon } : entry);
-    const changed = updated.some((entry, index) => entry !== this.favorites[index]);
+    const changed = updated !== this.favorites && updated.some((entry, i) => entry !== this.favorites[i]);
     if (changed || visited.some((entry, index) => entry !== this.visited[index])) {
       this.#write(changed ? updated : this.favorites, this.history, visited, this.pages, this.dismissedSuggestions, true);
     }
   }
 
   historyIcons() {
-    return Object.fromEntries(this.visited.filter(({ icon }) => icon).map(({ origin, icon }) => [origin, icon]));
+    const icons = new Map(this.#bookmarkIndex().icons);
+    for (const { origin, icon } of this.visited) if (icon) icons.set(origin, icon);
+    return Object.fromEntries(icons);
+  }
+
+  hasFavorite(url) {
+    return this.#bookmarkIndex().urls.has(url);
+  }
+
+  bookmarkIcon(origin) {
+    return this.#bookmarkIndex().icons.get(origin);
   }
 
   #bookmarkIndex() {
     if (this.favoriteIndex) return this.favoriteIndex;
     const origins = new Set();
     const urls = new Set();
-    const entries = this.favorites.map(({ id, title, url }) => {
+    const icons = new Map();
+    const entries = this.favorites.map(({ id, title, url, icon }) => {
       const { origin, host } = new URL(url);
       urls.add(url);
       origins.add(origin);
-      return { id, title, origin: searchField(origin), host: searchField(host), site: searchField(host.replace(/^www\./i, '')),
+      if (icon) icons.set(origin, icon);
+      return { id, title, url, origin, host };
+    });
+    this.favoriteIndex = { origins, urls, icons, entries };
+    return this.favoriteIndex;
+  }
+
+  #searchEntries(index) {
+    index.search ??= index.entries.map(({ id, title, url, origin, host }) => {
+      const hostname = searchField(host);
+      return { id, title, origin: searchField(origin), host: hostname,
+        site: host.startsWith('www.') ? searchField(host.slice(4)) : hostname,
         titleField: searchField(title), urlField: searchField(url) };
     });
-    this.favoriteIndex = { origins, urls, entries };
-    return this.favoriteIndex;
+    return index.search;
   }
 
   recentSuggestions({ includeWebsites = true } = {}) {
@@ -296,19 +318,20 @@ class Library {
       return parts.some((word) => word.startsWith(query)) ? 2 : 3;
     };
     const withoutPadding = term === term.trim();
-    const websites = [];
+    // Only the first six matches at any rank can reach the dropdown. Preserve source order within each rank.
+    const ranked = [[], [], [], []];
+    const offer = (rank, kind, id, label, hint, text) => {
+      const matches = ranked[rank];
+      if (!matches || matches.length === 6 || this.dismissedSuggestions.has(suggestionKey({ kind, id }))) return;
+      matches.push({ id, kind, label, hint, inline: withoutPadding ? completion(text, term) : '' });
+    };
     if (includeWebsites) {
       const index = this.#bookmarkIndex();
       const display = /^https?:/i.test(term) ? 'origin' : /^www\./i.test(term) ? 'host' : 'site';
-      for (const entry of index.entries) {
-        const { id, title, titleField, urlField } = entry;
+      for (const entry of this.#searchEntries(index)) {
         const site = entry[display].value;
-        const rank = Math.min(score(titleField), score(urlField), score(entry[display]));
-        if (!Number.isFinite(rank)) continue;
-        websites.push({
-          id, kind: 'favorite', label: title, hint: site, score: rank,
-          inline: withoutPadding ? completion(site, term) : '',
-        });
+        const rank = Math.min(score(entry.titleField), score(entry.urlField), score(entry[display]));
+        offer(rank, 'favorite', entry.id, entry.title, site, site);
       }
       const origins = this.visited.map(({ origin }) => origin);
       if (this.#hasYouTubeSearch() && !origins.some((origin) => displaySite(origin, '') === 'youtube.com')) {
@@ -317,20 +340,13 @@ class Library {
       for (const origin of origins) {
         if (index.origins.has(origin)) continue;
         const site = displaySite(origin, term);
-        websites.push({
-          id: origin, kind: 'site', label: site, hint: 'Website', score: score(searchField(site)),
-          inline: withoutPadding ? completion(site, term) : '',
-        });
+        offer(score(searchField(site)), 'site', origin, site, 'Website', site);
       }
     }
-    const history = this.history.map(({ id, query }) => ({
-      id, kind: 'search', label: query, hint: 'Search history', score: score(searchField(query)),
-      inline: withoutPadding ? completion(query, term) : '',
-    }));
-    return [...websites, ...history]
-      .filter((entry) => Number.isFinite(entry.score) && !this.dismissedSuggestions.has(suggestionKey(entry)))
-      .sort((left, right) => left.score - right.score).slice(0, 6)
-      .map(({ id, kind, label, hint, inline }) => ({ id, kind, label, hint, inline }));
+    for (const { id, query: text } of this.history) {
+      offer(score(searchField(text)), 'search', id, text, 'Search history', text);
+    }
+    return ranked.flat().slice(0, 6);
   }
 }
 

@@ -118,7 +118,6 @@ function render(state) {
   if (!previous && !state.tabs) return;
   const tabsChanged = Boolean(state.tabs);
   state.tabs ??= previous?.tabs || [];
-  state.favorites ??= previous?.favorites || [];
   if (tabsChanged || state.activeId !== previous?.activeId) syncTabs(state);
   if (state.activeId !== previous?.activeId || state.panel !== previous?.panel ||
       state.active.addressRevision !== previous?.active.addressRevision) {

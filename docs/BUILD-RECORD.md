@@ -1,5 +1,7 @@
 # Paper Windows build record
 
+For the cross-platform preview based on Beta 27, see [desktop builds and performance measurements](DESKTOP.md).
+
 ## 0.3.0-beta.27 Toolbar popup backgrounds
 
 Built for Windows x64 on 11 December 2026.

@@ -119,7 +119,10 @@ async function createBrowserWindow(services, options = {}) {
   let attached;
   let nextId = 1;
   let blockUpdate;
-  let sentFavorites;
+  let sentFavoritesRevision;
+  let sentAllFavorites = false;
+  let sentPanel;
+  let sentPanelRevision;
   let sentTabs;
   let clearing = false;
   let closing = false;
@@ -260,7 +263,7 @@ async function createBrowserWindow(services, options = {}) {
         url: tab.source ? 'view-source:' + tab.url : tab.url,
         zoom: zoom?.percent ?? 100,
         source: tab.source,
-        bookmarked: !privateMode && tab.committed && !tab.source && library.favorites.some(({ url }) => url === tab.url),
+        bookmarked: !privateMode && tab.committed && !tab.source && library.hasFavorite(tab.url),
         document: tab.url === tab.documentURL ? tab.documentTitle : '',
         addressRevision: tab.addressRevision,
         error: tab.error,
@@ -272,18 +275,27 @@ async function createBrowserWindow(services, options = {}) {
         canGoForward: panel ? tab.sectionIndex < tab.sections.length - 1 : page?.navigationHistory.canGoForward(),
       },
     };
-    if (panel) sendSettings('paper:state', {
-      ...state, tabs: undefined, pinnedExtensions: undefined,
-      favorites: panel === 'bookmarks' || panel === 'history' ? library.favorites : [],
-      searchHistory: panel === 'history' ? library.history : [],
-      downloads: panel === 'downloads' && !privateMode ? services.downloads.list() : [],
-      visitHistory: panel === 'history' ? library.pages : [],
-      historyIcons: panel === 'history' ? library.historyIcons() : {},
-      extensions: panel === 'extensions' ? installedExtensions.map(describeExtension) : [],
-    });
-    if (reset || sentFavorites !== library.favorites) {
-      state.favorites = library.favorites;
-      sentFavorites = library.favorites;
+    if (panel) {
+      const revision = panel === 'bookmarks' ? library.favoritesRevision : library.revision;
+      const refresh = reset || sentPanel !== panel || sentPanelRevision !== revision;
+      sendSettings('paper:state', {
+        ...state, tabs: undefined, pinnedExtensions: undefined,
+        ...(refresh && panel === 'bookmarks' && { favorites: library.favorites }),
+        ...(refresh && panel === 'history' && {
+          searchHistory: library.history, visitHistory: library.pages, historyIcons: library.historyIcons(),
+        }),
+        downloads: panel === 'downloads' && !privateMode ? services.downloads.list() : [],
+        extensions: panel === 'extensions' ? installedExtensions.map(describeExtension) : [],
+      });
+      sentPanelRevision = revision;
+    }
+    sentPanel = panel;
+    const home = !panel && !tab.url;
+    if ((home || state.toolbarBookmarks) && (reset || sentFavoritesRevision !== library.favoritesRevision ||
+        (home && !sentAllFavorites))) {
+      state.favorites = home ? library.favorites : library.favorites.slice(0, 30);
+      sentFavoritesRevision = library.favoritesRevision;
+      sentAllFavorites = home;
     }
     if (!reset && !tabHandoff && sentTabs?.length === state.tabs.length && state.tabs.every((item, i) => {
       const last = sentTabs[i];
@@ -389,17 +401,16 @@ async function createBrowserWindow(services, options = {}) {
     tabs.set(tab.id, tab);
     const route = parseSettingsURL(url);
     if (route && (!privateMode || privateSections.has(route.section))) setSection(tab, route.key || route.section);
-    if (activate) selectTab(tab.id, !url || Boolean(route));
-    if (url && !route && defer) {
+    if (url && !route && (defer || activate)) {
       tab.deferred = true;
       tab.url = url;
       tab.title = new URL(url).hostname;
-    } else if (url && !route) load(tab, url, activate);
-    else if (!activate) publish();
+    } else if (url && !route) load(tab, url, false);
+    if (activate) selectTab(tab.id);
     return tab;
   }
 
-  function closeTab(id, replace = true) {
+  function closeTab(id, { replace = true, redraw = true } = {}) {
     const tab = tabs.get(id);
     if (!tab) return;
     if (tabCard.current?.id === id) tabCard.hide();
@@ -408,8 +419,7 @@ async function createBrowserWindow(services, options = {}) {
       window.close();
       return;
     }
-    const order = [...tabs.keys()];
-    const index = order.indexOf(id);
+    const order = id === activeId && replace ? [...tabs.keys()] : null;
     tabs.delete(id);
     if (tab.documentURL) services.documents.remove(tab.documentURL);
     if (replace && !tab.source && webURL(tab.url)) {
@@ -417,7 +427,8 @@ async function createBrowserWindow(services, options = {}) {
       closedTabs.length = Math.min(closedTabs.length, 30);
     }
 
-    if (id === activeId && replace) {
+    if (order) {
+      const index = order.indexOf(id);
       const next = tabs.has(tab.returnTo) ? tab.returnTo : order[index + 1] || order[index - 1];
       selectTab(next);
     }
@@ -427,6 +438,11 @@ async function createBrowserWindow(services, options = {}) {
       tab.detach();
       page.close({ waitForBeforeUnload: false });
     }
+    if (!order && redraw) publish();
+  }
+
+  function closeBackgroundTabs() {
+    for (const id of tabs.keys()) if (id !== activeId) closeTab(id, { redraw: false });
     publish();
   }
 
@@ -464,8 +480,7 @@ async function createBrowserWindow(services, options = {}) {
       tab.blocked = 0;
       tab.title = tab.source ? 'Source · ' + target.hostname : tab.documentURL === url ? tab.documentTitle : target.hostname;
       tab.faviconSource = undefined;
-      tab.favicon = tab.source ? undefined : favicons.get(target.origin) ||
-        library.favorites.find((entry) => entry.icon && new URL(entry.url).origin === target.origin)?.icon;
+      tab.favicon = tab.source ? undefined : favicons.get(target.origin) || library.bookmarkIcon(target.origin);
     }
     if (tab.id === activeId) showActivePage();
     publish();
@@ -648,11 +663,11 @@ async function createBrowserWindow(services, options = {}) {
     const available = Boolean(!panel && tab?.committed && !tab.error && contents(tab));
     const sameTab = (action) => () => { if (tab === activeTab()) perform(action); };
     return [
-      { label: 'Save webpage…', accelerator: 'Ctrl+S', enabled: isWebPage(tab), click: sameTab('save-page') },
-      { label: 'Print…', accelerator: 'Ctrl+P', enabled: available, click: sameTab('print') },
+      { label: 'Save webpage…', accelerator: 'CmdOrCtrl+S', enabled: isWebPage(tab), click: sameTab('save-page') },
+      { label: 'Print…', accelerator: 'CmdOrCtrl+P', enabled: available, click: sameTab('print') },
       { label: 'Print preview', enabled: available, click: sameTab('print-preview') },
       { label: 'Save as PDF…', enabled: available, click: sameTab('save-pdf') },
-      { label: 'View page source', accelerator: 'Ctrl+U', enabled: isWebPage(tab), click: sameTab('view-source') },
+      { label: 'View page source', accelerator: 'CmdOrCtrl+U', enabled: isWebPage(tab), click: sameTab('view-source') },
     ];
   }
 
@@ -841,7 +856,7 @@ async function createBrowserWindow(services, options = {}) {
       { type: 'separator' },
       { label: 'Close other tabs', enabled: tabs.size > 1, click: () => {
         selectTab(id);
-        for (const key of tabs.keys()) if (key !== id) closeTab(key);
+        closeBackgroundTabs();
       } },
       { label: 'Close tab', click: () => closeTab(id) },
     ]).popup({ window });
@@ -1230,7 +1245,8 @@ async function createBrowserWindow(services, options = {}) {
     const describe = (entries) => entries.map(({ label, type, enabled, accelerator, checked, click, submenu, art, pin }) => {
       const item = {
         label, type, enabled: enabled !== false, checked,
-        accelerator: isMac ? accelerator?.replace(/^Ctrl[+]/, '⌘').replace('Shift+', '⇧') : accelerator,
+        accelerator: isMac ? accelerator?.replace(/^(?:CmdOr)?Ctrl[+]/, '⌘').replace('Shift+', '⇧') :
+          accelerator?.replace(/^CmdOrCtrl/, 'Ctrl'),
         children: submenu && describe(submenu),
         action: enabled !== false && click ? actions.push(click) - 1 : undefined,
       };
@@ -2023,7 +2039,7 @@ async function createBrowserWindow(services, options = {}) {
     clearing = true;
     try {
       addTab();
-      for (const id of [...tabs.keys()]) if (id !== activeId) closeTab(id);
+      closeBackgroundTabs();
       await browsing.clearData();
       library.clearHistory();
       if (privateMode) publish();
@@ -2313,10 +2329,8 @@ async function createBrowserWindow(services, options = {}) {
     settingsVisible: () => !privateMode && panel === 'passwords' && Boolean(window && !window.isDestroyed()),
     sendSaved: ({ logins, error }) => {
       const icons = library.historyIcons();
-      const favorites = new Map(library.favorites.filter(({ icon }) => icon)
-        .map(({ url, icon }) => [new URL(url).origin, icon]));
       sendSettings('paper:saved-passwords', {
-        logins: logins.map((login) => ({ ...login, icon: icons[login.origin] || favorites.get(login.origin) })), error,
+        logins: logins.map((login) => ({ ...login, icon: icons[login.origin] })), error,
       });
     },
     showDialog: (options) => dialogs.show(options),
@@ -2413,7 +2427,7 @@ async function createBrowserWindow(services, options = {}) {
     if (attached) window.contentView.removeChildView(attached);
     attached = undefined;
     if (settingsView && !settingsView.webContents.isDestroyed()) settingsView.webContents.close();
-    for (const id of tabs.keys()) closeTab(id, false);
+    for (const id of tabs.keys()) closeTab(id, { replace: false, redraw: false });
     activeId = undefined;
   });
   window.on('closed', () => {

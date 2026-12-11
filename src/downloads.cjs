@@ -4,7 +4,7 @@ const { randomUUID } = require('node:crypto');
 const { shell } = require('electron');
 const { writeJSON } = require('./session-state.cjs');
 
-const riskyFile = (name) => /\.(?:ade|appx|bat|cab|cmd|com|cpl|dll|exe|hta|iso|js|jse|lnk|msi|msix|msixbundle|msp|pif|ps1|reg|scr|vbe|vbs|wsf)$/i.test(name);
+const riskyFile = (name) => /\.(?:ade|appimage|appx|bat|cab|cmd|com|command|cpl|deb|desktop|dll|dmg|exe|hta|iso|js|jse|lnk|msi|msix|msixbundle|msp|pif|pkg|ps1|reg|rpm|run|scr|sh|vbe|vbs|wsf)$/i.test(name);
 
 class Downloads {
   #entries = new Map();

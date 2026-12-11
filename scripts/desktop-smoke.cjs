@@ -43,6 +43,19 @@ async function desktopChecks({ services, site, until, inspect }) {
     await until(() => settings.visible('settings'), 'trusted Settings page');
     assert.equal(await settings.inspect(font), 1);
     assert.equal(await settings.inspect('Boolean(document.querySelector("[data-windows]"))'), windows);
+    services.library.importFavorites(Array.from({ length: 145 }, (_, i) => ({
+      title: 'Bookmark ' + i, url: 'https://site' + i + '.example/',
+    })));
+    await settings.select('bookmarks');
+    assert.equal(await settings.inspect('document.querySelectorAll("#bookmark-manager li").length'), 145);
+    await settings.select('history');
+    browser.publish();
+    assert.equal(await settings.inspect('document.querySelectorAll("#visited-pages li").length > 0'), true);
+    const historyPage = settings.page();
+    const reloaded = new Promise(resolve => historyPage.once('did-finish-load', resolve));
+    historyPage.reload();
+    await reloaded;
+    await until(() => settings.inspect('document.querySelectorAll("#visited-pages li").length > 0'), 'history after reload');
     await settings.select('about');
     assert.equal(await settings.inspect(`document.querySelector('[data-action="update-check"]').textContent`),
       windows ? 'Check for update' : 'View releases');
@@ -50,6 +63,15 @@ async function desktopChecks({ services, site, until, inspect }) {
       view.webContents?.getURL().startsWith('paper://settings')).webContents;
     browser.perform('close');
     await until(() => settingsPage.isDestroyed(), 'last Settings tab releases its renderer');
+    browser.perform('new');
+    const shell = browser.window.webContents;
+    const count = () => shell.executeJavaScript('document.querySelectorAll(".favorite-link").length');
+    await until(async () => await count() > 0, 'initial favorite tiles');
+    assert.ok(await count() < 145);
+    await until(async () => {
+      await shell.executeJavaScript('document.getElementById("home").scrollTop = 100000');
+      return await count() === 145;
+    }, 'all favorites accessible by scrolling');
   } finally {
     browser.window.close();
   }

@@ -50,12 +50,16 @@
 
   function showHistory() {
     const query = byId('history-filter').value.trim().toLowerCase();
-    const pages = (state?.visitHistory || []).filter(({ title, url }) => (title + ' ' + url).toLowerCase().includes(query));
-    const bookmarkIcons = new Map(state.favorites.filter(({ icon }) => icon).map(({ url, icon }) => [new URL(url).origin, icon]));
-    byId('visited-pages').replaceChildren(...pages.slice(0, 200).map(({ id, title, url, used }) => {
+    const pages = [];
+    for (const entry of state.visitHistory) {
+      if (query && !(entry.title + ' ' + entry.url).toLowerCase().includes(query)) continue;
+      pages.push(entry);
+      if (pages.length === 200) break;
+    }
+    byId('visited-pages').replaceChildren(...pages.map(({ id, title, url, used }) => {
       const item = row(title, dateFormat.format(used) + ' · ' + url, button('Open', () => act('history-page', id)));
       const origin = new URL(url).origin;
-      item.prepend(window.paperLibrary.bookmarkIcon({ icon: state.historyIcons[origin] || bookmarkIcons.get(origin) }));
+      item.prepend(window.paperLibrary.bookmarkIcon({ icon: state.historyIcons[origin] }));
       return item;
     }));
   }
@@ -265,7 +269,11 @@
 
   window.paper.onState((next) => {
     const previous = state;
-    state = next;
+    state = next.panel === previous?.panel ? { ...previous, ...next } : next;
+    if ((state.panel === 'history' && !state.visitHistory) || (state.panel === 'bookmarks' && !state.favorites)) {
+      state = previous;
+      return;
+    }
     document.documentElement.dataset.theme = state.theme;
     if (!previous) {
       searchEngine.replaceChildren(...state.searchEngines.map(({ id, label }) => new Option(label, id)));
@@ -336,7 +344,7 @@
     toggleBar.textContent = state.toolbarBookmarks ? 'Hide bookmarks bar' : 'Show bookmarks bar';
     toggleBar.setAttribute('aria-pressed', String(state.toolbarBookmarks));
     if (state.panel === 'history' && (previous?.panel !== 'history' || previous.libraryRevision !== state.libraryRevision)) showHistory();
-    if (state.panel === 'bookmarks' && (previous?.panel !== 'bookmarks' || previous.libraryRevision !== state.libraryRevision)) showBookmarks();
+    if (state.panel === 'bookmarks' && (previous?.panel !== 'bookmarks' || previous.favoritesRevision !== state.favoritesRevision)) showBookmarks();
     if (state.panel === 'downloads') showDownloads();
     if (state.panel === 'extensions' && (previous?.panel !== 'extensions' ||
         JSON.stringify(previous.extensions) !== JSON.stringify(state.extensions))) {

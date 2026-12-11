@@ -227,7 +227,7 @@ async function start() {
   ipcMain.on('paper:ready', (event) => caller(event)?.publish(undefined, true));
   ipcMain.on('paper:action', (event, name, value) => caller(event)?.perform(name, value));
   const settingsCaller = (event) => [...windows.values()].find((entry) => entry.trustedSettings(event));
-  ipcMain.on('paper:settings-ready', (event) => settingsCaller(event)?.publish());
+  ipcMain.on('paper:settings-ready', (event) => settingsCaller(event)?.publish(undefined, true));
   ipcMain.on('paper:settings-action', (event, name, value) => settingsCaller(event)?.settingsAction(name, value));
   ipcMain.on('paper:wheel-zoom', (event, steps) => {
     if (!Number.isInteger(steps) || steps === 0 || Math.abs(steps) > 25) return;

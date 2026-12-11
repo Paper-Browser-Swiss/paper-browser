@@ -11,4 +11,5 @@
 - Paper uses MIT-licensed Koffi to restore a maximized window during a tab drag. [Koffi 3.5.0](https://www.npmjs.com/package/koffi/v/3.5.0)
 - The browser interface ships `web/InterVariable.woff2` from the official Inter 4.1 bundle. The font is covered by the SIL Open Font License 1.1 and has the SHA-256 `693b77d4f32ee9b8bfc995589b5fad5e99adf2832738661f5402f9978429a8e3`. [Inter 4.1 release](https://github.com/rsms/inter/releases/tag/v4.1) · [Bundled license](../src/ui/fonts/OFL-Inter.txt)
 - Paper bundles Lucide's unmodified `settings-2`, `zoom-in`, and `zoom-out` SVGs under the ISC License. The toolbar applies its theme color through CSS masks. [Pinned upstream SVGs](https://github.com/lucide-icons/lucide/tree/a0a9aa6f81ba6d9edce3d93eef9ca1326d24b3a0/icons) · [Bundled license](../src/ui/icons/LICENSE-lucide.txt)
-- [electron-builder](https://www.electron.build/) and NSIS package the Windows app.
+- Paper uses a local subset of the Lucide icon font for toolbar glyphs on macOS and Linux. [Lucide Static 0.577.0](https://www.npmjs.com/package/lucide-static/v/0.577.0) · [Bundled license](../src/ui/icons/LICENSE-lucide.txt) · [Subset script](../scripts/make-symbols.py)
+- [electron-builder](https://www.electron.build/) packages Windows NSIS installers, macOS disk images and Linux AppImages.

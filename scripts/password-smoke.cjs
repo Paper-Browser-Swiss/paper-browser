@@ -186,6 +186,7 @@ async function runPasswordChecks({ window, activeTab, until, click, navigate, in
     };
     const guest = activeTab().view.webContents;
     guest.focus();
+    await pageJS('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))');
     const point = await pageJS(`(() => {
       const input = document.querySelector('#user').getBoundingClientRect();
       return [Math.round(input.x + 12), Math.round(input.y + input.height / 2)];
@@ -398,8 +399,7 @@ async function runPasswordChecks({ window, activeTab, until, click, navigate, in
     for (const value of Object.values(profile)) assert.ok(!profileFile.includes(Buffer.from(value)));
     const settingsView = settings.page();
     await settings.click('#close-settings');
-    await until(() => settingsView.executeJavaScript('document.querySelector("[name=bday]").value === ""'),
-      'detached Settings view clears the displayed profile');
+    await until(() => settingsView.isDestroyed(), 'closing the last Settings tab releases the displayed profile');
     await navigateTo(origin + '/profile');
     const filledFields = () => pageJS(`['#fixture-address', '#fixture-organization', '#fixture-birthday', '#fixture-birthyear', '#fixture-birthmonth',
       '#fixture-birthday-part', '#fixture-hidden-birthday'].map(selector => document.querySelector(selector).value)`);

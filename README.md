@@ -1,16 +1,17 @@
 # Paper
 
-Paper is a small Windows browser built on Chromium via Electron. It has visible tabs, a compact address row, and a themed local start page. Paper is in beta.
+Paper is a browser for Windows, macOS and Linux built on Chromium via Electron. It has visible tabs, a compact address row, and a themed local start page. Paper is in beta.
 
 ## Use Paper
 
-- Download the Windows x64 installer, then launch **Paper** from its Start menu or desktop shortcut. [Paper releases](https://github.com/Paper-Browser-Swiss/paper-browser/releases)
+- Get the native builds for this branch from the artifacts of a successful [desktop workflow run](https://github.com/Paper-Browser-Swiss/paper-browser/actions/workflows/desktop.yml). These previews use the Beta 27 version number.
+- For the published version, download the Windows x64 installer, then launch **Paper** from its Start menu or desktop shortcut. [Paper releases](https://github.com/Paper-Browser-Swiss/paper-browser/releases)
 - Type a website or search into either address field. Google is the default. Change it in **Paper menu → Settings** to DuckDuckGo, Brave Search, or Bing.
 - Open `paper://settings/` from the address bar or press **Ctrl+,**. The sidebar brings together browser preferences, bookmarks, history, downloads, and extensions. You can open any section directly, such as `paper://settings/bookmarks`.
 - Use **Search settings** to find controls across sections, including settings for features that are turned off. Paper keeps those values for the next time you enable the feature.
 - Hover over a tab to read its full title and estimated memory use. Middle-click a tab to close it. Drag a tab along the strip to reorder it or between windows to move it. Dragging the only tab moves its window. Select **+** to open a tab.
 - Open **Settings → Appearance → Theme** to choose Light or Dark mode and a color independently. **Default** uses the neutral palette. Under **Wallpaper**, choose a PNG, JPEG, or WebP for new tabs, or return to the theme background. Websites have their own appearance preference.
-- Paper checks GitHub Releases for a signed update at startup. When an update is available, the Paper update window shows download progress and stays visible through installation and reopening. If the feed is unavailable, Paper opens normally. Settings can turn automatic installation off.
+- On Windows x64, Paper checks GitHub Releases for a signed update at startup. When an update is available, the Paper update window shows download progress and stays visible through installation and reopening. If the feed is unavailable, Paper opens normally. Settings can turn automatic installation off. On macOS and Linux, use **View releases** in About to check for published downloads.
 - Closing the last tab closes Paper.
 - Select the site controls icon on the left of the address field to view the connection and certificate details. A toolbar button stays highlighted while its popup is open. Click the button again or press Escape to dismiss it.
 - Select the shield to see how many requests Paper blocked on the current page. Use the switch to pause or resume blocking for that site.
@@ -58,23 +59,25 @@ Hold **Ctrl** and scroll over a webpage, Settings, or the address bar to change 
 | Ctrl+mouse wheel | Zoom the webpage |
 | Alt+Left / Alt+Right | Go back or forward |
 
-## Develop and build on Windows
+## Develop and build
 
-Use Windows x64, Git, and Node.js 24 with npm. The first setup downloads Electron and build tools.
+Use Git, Node.js 24 and npm on the target operating system. The first setup downloads Electron and the build tools. Install dependencies separately on each machine.
 
-```powershell
-git clone https://github.com/Paper-Browser-Swiss/paper-browser.git
+~~~sh
+git clone --branch feature/performance-and-cross-platform https://github.com/Paper-Browser-Swiss/paper-browser.git
 cd paper-browser
 npm ci
 npm start
-```
+~~~
 
-```powershell
+Close the development window before running the verification and packaging commands.
+
+~~~sh
 npm test
 npm run test:smoke
 npm run dist
-```
+~~~
 
-The installer is written to `dist/Paper-Setup-<version>-x64.exe`. It installs for the current Windows user. To remove it, open **Settings → Apps → Installed apps → Paper**. The development and build commands compile the checked-in filter lists before launching or packaging.
+The same source builds a per-user Windows x64 installer, a macOS disk image for the build machine’s architecture, or a Linux AppImage in `dist`. The development and build commands compile the checked-in protection lists before launch or packaging. See [desktop previews and performance measurements](docs/DESKTOP.md) for requirements and test coverage.
 
 See the [Paper 0.2 feature and release guide](docs/PAPER-0.2.md), [architecture and privacy](docs/ARCHITECTURE.md), [design and assets](docs/DESIGN.md), [third-party notices](docs/THIRD-PARTY.md), and the [Windows build and verification record](docs/BUILD-RECORD.md).

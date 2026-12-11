@@ -79,6 +79,52 @@ test('library persists favorites and searches and offers local matches', (test) 
   assert.deepEqual(new Library(file).suggest('archive').map(({ kind }) => kind), ['favorite']);
 });
 
+test('batched page visits flush on exit and cannot undo newer edits or a history clear', (test) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'paper-flush-'));
+  const file = path.join(directory, 'library.json');
+  const library = new Library(file);
+  test.after(() => {
+    library.flush();
+    fs.unlinkSync(file);
+    fs.rmdirSync(directory);
+  });
+  library.visit('https://one.example/');
+  library.visit('https://two.example/');
+  assert.equal(fs.existsSync(file), false);
+  library.flush();
+  assert.equal(new Library(file).pages.length, 2);
+  library.visit('https://three.example/');
+  library.saveFavorite({ url: 'https://three.example/', title: 'Three' });
+  assert.equal(new Library(file).pages.length, 3);
+  library.visit('https://four.example/');
+  library.clearHistory();
+  library.flush();
+  const reopened = new Library(file);
+  assert.deepEqual(reopened.pages, []);
+  assert.equal(reopened.hasFavorite('https://three.example/'), true);
+});
+
+test('suggestions rank later exact matches first and invalidate the index after bookmark edits', (test) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'paper-ranking-'));
+  const file = path.join(directory, 'library.json');
+  test.after(() => {
+    fs.unlinkSync(file);
+    fs.rmdirSync(directory);
+  });
+  const library = new Library(file);
+  library.importFavorites(Array.from({ length: 15 }, (_, i) => ({
+    url: 'https://www.site' + i + '.example/', title: 'Article ' + i,
+  })));
+  library.search('article');
+  const matches = library.suggest('article');
+  assert.deepEqual(matches.map(item => item.label), ['article', 'Article 0', 'Article 1', 'Article 2', 'Article 3', 'Article 4']);
+  library.dismissSuggestion(matches[1]);
+  assert.equal(library.suggest('article').at(-1).label, 'Article 5');
+  library.saveFavorite({ ...library.favorites[1], url: 'https://new.example/', title: 'New' });
+  assert.equal(library.hasFavorite('https://www.site1.example/'), false);
+  assert.equal(library.suggest('new')[0].inline, 'new.example');
+});
+
 test('local site completions keep only the origin and support a previous YouTube search', (test) => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'paper-visited-test-'));
   test.after(() => {
@@ -302,6 +348,19 @@ test('autofill stores only a valid full calendar birthday and preserves older pr
 test('navigation defenses load only valid phishing hosts and document threat rules', () => {
   assert.deepEqual([...phishingDomains('# Example\nPHISH.example.org\nhttps://example.org/\ncom\n')], ['phish.example.org']);
   assert.equal(compileThreatFilter('||threat.example^$document\n||ad.example^$image').getFilters().networkFilters.length, 1);
+});
+
+test('other desktop builds skip the Windows update feed and installer', async () => {
+  for (const [platform, arch] of [['darwin', 'x64'], ['darwin', 'arm64'], ['linux', 'x64'], ['win32', 'arm64']]) {
+    let requests = 0;
+    const updater = new Updates('unused', {
+      platform, arch, application: { isPackaged: true }, fetch: () => { requests++; },
+    });
+    assert.equal(await updater.check(), null);
+    assert.equal(await updater.applyAtStartup({ enabled: true }), false);
+    assert.equal(await updater.install('1.0.0'), false);
+    assert.equal(requests, 0);
+  }
 });
 
 test('update installer metadata is accepted only if signed and newer', () => {
