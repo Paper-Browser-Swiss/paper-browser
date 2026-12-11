@@ -11,7 +11,6 @@ contextBridge.exposeInMainWorld('paper', {
   onAddressError: (callback) => subscribe('paper:address-error', callback),
   onNotice: (callback) => subscribe('paper:notice', callback),
   onSuggestions: (callback) => subscribe('paper:suggestion-state', callback),
-  onSavedPasswords: (callback) => subscribe('paper:saved-passwords', callback),
   onFocusAddress: (callback) => subscribe('paper:focus-address', callback),
   onFocusFind: (callback) => subscribe('paper:focus-find', callback),
   onTabDetachFailed: (callback) => subscribe('paper:tab-detach-failed', callback),

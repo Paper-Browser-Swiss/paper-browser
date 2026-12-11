@@ -431,19 +431,6 @@ h1 { font-weight: 650; font-size: clamp(48px, 5.4vw, 65px); letter-spacing: -.05
 }
 .retry:hover { background: var(--hover); }
 
-.settings {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  background: var(--canvas);
-  padding: clamp(24px, 5vw, 64px);
-}
-.settings-panel { width: min(100%, 720px); margin-inline: auto; }
-.settings-heading { display: flex; align-items: center; gap: 10px; margin-bottom: 26px; }
-.settings-heading h1 { font-size: 33px; letter-spacing: -.035em; }
-
-#appearance-options { padding: 16px 0 20px; border-top: 1px solid var(--rim); }
-#appearance-title { margin-bottom: 12px; font-size: 18px; letter-spacing: -.02em; }
 .theme-picker { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; min-width: 0; margin: 0; padding: 0; border: 0; }
 .theme-picker label { position: relative; display: grid; gap: 6px; padding: 6px 6px 8px; border: 1px solid var(--rim); border-radius: 8px; cursor: pointer; font-size: 13px; }
 .theme-picker label > :last-child { padding-inline: 2px; font-weight: 550; }
@@ -458,18 +445,7 @@ h1 { font-weight: 650; font-size: clamp(48px, 5.4vw, 65px); letter-spacing: -.05
 }
 
 @media (max-width: 690px) { .theme-picker { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-.settings-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  min-height: 72px;
-  padding: 14px 0;
-  border-top: 1px solid var(--rim);
-  font-weight: 550;
-}
-.settings-row p { margin: 4px 0 0; color: var(--muted); font-size: 13px; font-weight: 400; }
-.settings-row select, .settings-button {
+.settings-button {
   flex-shrink: 0;
   min-width: 155px;
   padding: 8px 10px;
@@ -480,7 +456,6 @@ h1 { font-weight: 650; font-size: clamp(48px, 5.4vw, 65px); letter-spacing: -.05
   font: inherit;
   font-size: 13px;
 }
-.settings-row select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .settings-button:hover { background: var(--hover); }
 
 .saved-passwords {

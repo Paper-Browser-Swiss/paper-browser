@@ -5,9 +5,11 @@ const { setTimeout: settle } = require('node:timers/promises');
 const { app } = require('electron');
 const { dialogChecks } = require('./dialog-smoke.cjs');
 const { toolbarMenuChecks } = require('./toolbar-menu-smoke.cjs');
+const { settingsChecks } = require('./settings-smoke.cjs');
 
 async function runLibraryChecks({ window, activeTab, site, until, click, inspect, artifacts, services }) {
   const panels = dialogChecks(window, until);
+  const settings = settingsChecks(window, until);
   const menu = toolbarMenuChecks(window, until, click);
   const file = path.join(app.getPath('userData'), 'library.json');
   const readLibrary = () => fs.readFile(file, 'utf8').then(JSON.parse);
@@ -81,8 +83,8 @@ async function runLibraryChecks({ window, activeTab, site, until, click, inspect
     assert.equal(await inspect('document.querySelector("#bookmark-bar").inert'), true);
   } finally { window.hide(); }
   await menuItem('Bookmarks');
-  await until(() => inspect('document.querySelector("#bookmark-manager img")?.naturalWidth === 32'), 'bookmark manager favicon');
-  await click('[data-close-panel="bookmarks"]');
+  await until(() => settings.inspect('document.querySelector("#bookmark-manager img")?.naturalWidth === 32'), 'bookmark manager favicon');
+  await settings.click('#close-settings');
   const first = (await readLibrary()).favorites[0];
   assert.equal(first.url, activeTab().url);
   assert.deepEqual((await readLibrary()).history, []);
@@ -139,9 +141,9 @@ async function runLibraryChecks({ window, activeTab, site, until, click, inspect
   assert.deepEqual((await readLibrary()).history.map(({ query }) => query), ['blue folded paper']);
 
   await menuItem('Search history');
-  await until(() => inspect('!document.querySelector("#history").hidden'), 'opened search history');
-  assert.match(await inspect('document.querySelector("#history-list").textContent'), /blue folded paper/);
-  await click('#close-history');
+  await until(() => settings.visible('history'), 'opened search history');
+  assert.match(await settings.inspect('document.querySelector("#history-list").textContent'), /blue folded paper/);
+  await settings.click('#close-settings');
   await click('#new-tab');
   await until(() => inspect('!document.querySelector("#home").hidden'), 'new start page for query recommendation');
   await type('search', 'blue fold');
@@ -229,17 +231,18 @@ async function runLibraryChecks({ window, activeTab, site, until, click, inspect
   await until(() => videoNavigations.includes('https://youtube.com/'), 'submitted the displayed address as suggestions closed');
 
   await menuItem('Search history');
-  await until(() => inspect('!document.querySelector("#history").hidden'), 'reopened search history');
-  await click('#clear-history');
+  await until(() => settings.visible('history'), 'reopened search history');
+  await settings.click('#clear-history');
   await panels.waitForDialog('Clear search history');
   await panels.respond('Cancel');
   assert.equal((await readLibrary()).history.length, 2);
-  await click('#clear-history');
+  await settings.click('#clear-history');
   await panels.waitForDialog('Clear search history');
   await panels.respond('Clear history');
   await until(async () => (await readLibrary()).history.length === 0, 'history cleared');
   assert.deepEqual((await readLibrary()).visited, []);
   assert.equal((await readLibrary()).favorites.length, 2);
+  await settings.click('#close-settings');
 
   await click('.tab.active .tab-close');
   await until(() => inspect('document.querySelectorAll(".tab").length === 3'), 'closed library test tab');

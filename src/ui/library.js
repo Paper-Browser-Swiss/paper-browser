@@ -1,5 +1,24 @@
 (() => {
   const byId = (id) => document.getElementById(id);
+  document.body.insertAdjacentHTML('beforeend', `
+    <dialog class="favorite-editor" id="favorite-editor" aria-labelledby="favorite-title">
+      <form id="favorite-form">
+        <h2 id="favorite-title">Add favorite</h2>
+        <label for="favorite-url">Website address</label>
+        <input id="favorite-url" type="text" autocomplete="off" required maxlength="16384">
+        <label for="favorite-name">Name <span>(optional)</span></label>
+        <input id="favorite-name" type="text" autocomplete="off" maxlength="160">
+        <label for="favorite-folder">Folder <span>(optional)</span></label>
+        <input id="favorite-folder" type="text" autocomplete="off" maxlength="120">
+        <p id="favorite-error" role="status" hidden></p>
+        <div class="favorite-actions">
+          <button type="button" id="remove-favorite" class="settings-button" hidden>Remove</button>
+          <button type="button" id="cancel-favorite" class="settings-button">Cancel</button>
+          <button type="submit" class="settings-button">Save favorite</button>
+        </div>
+      </form>
+    </dialog>
+  `);
   const favorites = byId('favorite-list');
   const history = byId('history-list');
   const editor = byId('favorite-editor');
@@ -10,6 +29,21 @@
   const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
   let editedId;
   let saving = false;
+
+  function bookmarkIcon(entry) {
+    const icon = document.createElement(entry.icon ? 'img' : 'span');
+    icon.className = 'bookmark-site-icon';
+    icon.setAttribute('aria-hidden', 'true');
+    if (entry.icon) {
+      icon.alt = '';
+      icon.draggable = false;
+      icon.src = entry.icon;
+    } else {
+      icon.classList.add('glyph');
+      icon.textContent = '\uE774';
+    }
+    return icon;
+  }
 
   function button(label, className) {
     const item = document.createElement('button');
@@ -102,7 +136,7 @@
     }));
   }
 
-  byId('add-favorite').addEventListener('click', () => showEditor());
+  byId('add-favorite')?.addEventListener('click', () => showEditor());
   byId('cancel-favorite').addEventListener('click', () => editor.close());
   byId('remove-favorite').addEventListener('click', () => save({ id: editedId, remove: true }));
   byId('favorite-form').addEventListener('submit', (event) => {
@@ -112,15 +146,14 @@
 
   window.paperLibrary = {
     edit: showEditor,
+    bookmarkIcon,
     render(state, previous) {
-      byId('history').hidden = state.panel !== 'history';
-      if (state.libraryRevision !== previous?.libraryRevision) renderFavorites(state.favorites);
-      if (state.panel === 'history' && (previous?.panel !== 'history' ||
+      if (favorites && state.libraryRevision !== previous?.libraryRevision) renderFavorites(state.favorites);
+      if (history && state.panel === 'history' && (previous?.panel !== 'history' ||
           state.libraryRevision !== previous.libraryRevision)) {
         renderHistory(state.searchHistory, state.libraryError);
       }
       if (state.panel !== 'bookmarks' && (state.panel || state.active.url) && editor.open) editor.close();
-      if (state.panel === 'history' && previous?.panel !== 'history') byId('close-history').focus();
     },
   };
 })();

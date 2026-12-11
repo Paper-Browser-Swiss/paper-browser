@@ -1,5 +1,18 @@
 # Paper Windows build record
 
+## 0.2.8 addressable Settings and public repository
+
+Built and installed on 11 December 2026 as a per-user Windows x64 update.
+
+| Artifact | Value |
+| --- | --- |
+| Installer | `Paper-Setup-0.2.8-x64.exe` |
+| Bytes | 126,629,074 |
+| SHA-256 | `3ab4c81f4f02e6bcf34ac9fd4ed24f5247e895f57dee8df415523438d3896168` |
+| Update assets | `paper-update.json` and `paper-update.sig` |
+
+All 22 unit tests and the Chromium smoke suite passed. The tests opened an internal Settings URL directly, navigated sections back and forward, checked the minimum window width, and confirmed that the protocol is unavailable to website sessions. Private windows exposed General while withholding the regular bookmark library. Password management, bookmarks, local extension management, and all six themes passed their existing checks in the new workspace. The Windows Settings layout was also inspected on screen. The signed update manifest and installed binaries matched the build. The source and update feed use [Paper-Browser-Swiss/paper-browser](https://github.com/Paper-Browser-Swiss/paper-browser).
+
 ## 0.2.7 tab dragging and bookmark motion
 
 Built and installed on 11 December 2026 as a per-user Windows x64 update.

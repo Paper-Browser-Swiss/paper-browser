@@ -7,6 +7,7 @@ const path = require('node:path');
 const { app } = require('electron');
 const { toolbarMenuChecks } = require('./toolbar-menu-smoke.cjs');
 const { dialogChecks } = require('./dialog-smoke.cjs');
+const { settingsChecks } = require('./settings-smoke.cjs');
 
 const hosts = ['login.paper.test', 'other.paper.test'];
 
@@ -88,6 +89,7 @@ async function runPasswordChecks({ window, activeTab, until, click, navigate, in
   const password = 'Paper fixture - \u00E9 and "quotes"';
   const fields = () => pageJS('[document.querySelector("#user").value, document.querySelector("#pass").value]');
   const panels = dialogChecks(window, until);
+  const settings = settingsChecks(window, until);
   async function rejectedFill(url) {
     await navigateTo(url);
     const [account] = accountItems(await passwordOptions());
@@ -161,15 +163,15 @@ async function runPasswordChecks({ window, activeTab, until, click, navigate, in
     assert.equal(await pageJS('document.querySelector("iframe").contentDocument.querySelector("#pass").value'), '');
     assert.equal(submissions, 0);
 
-    await openSettings();
-    await click('#manage-passwords');
-    await until(() => inspect('document.querySelectorAll("#password-list li").length === 1'), 'saved login listed');
-    assert.ok(!(await inspect('document.querySelector("#password-list").textContent')).includes(password));
-    await click('#password-list button');
+    await openSettings('passwords');
+    await settings.click('#manage-passwords');
+    await until(() => settings.inspect('document.querySelectorAll("#password-list li").length === 1'), 'saved login listed');
+    assert.ok(!(await settings.inspect('document.querySelector("#password-list").textContent')).includes(password));
+    await settings.click('#password-list button');
     await panels.waitForDialog('Remove saved login');
     await panels.respond('Remove');
-    await until(() => inspect('document.querySelectorAll("#password-list li").length === 0'), 'saved login removed');
-    await click('#close-settings');
+    await until(() => settings.inspect('document.querySelectorAll("#password-list li").length === 0'), 'saved login removed');
+    await settings.click('#close-settings');
     await navigateTo(origin + '/login');
     await checkNoAccounts();
 

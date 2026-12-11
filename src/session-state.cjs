@@ -1,5 +1,6 @@
 const fs = require('node:fs');
 const { webURL } = require('./urls.cjs');
+const { parseSettingsURL } = require('./settings-pages.cjs');
 
 function writeJSON(file, value) {
   const temporary = file + '.tmp';
@@ -16,7 +17,7 @@ class SessionState {
       if (!Array.isArray(windows)) return [];
       return windows.filter((entry) => Array.isArray(entry?.tabs) && entry.tabs.length).slice(0, 15)
         .map(({ tabs, activeIndex }) => ({ tabs: tabs.slice(0, 100).map((url) => typeof url === 'string' &&
-          url.length <= 16_384 ? webURL(url)?.href || '' : ''), activeIndex: Number.isInteger(activeIndex) ? activeIndex : 0 }));
+          url.length <= 16_384 ? webURL(url)?.href || parseSettingsURL(url)?.url || '' : ''), activeIndex: Number.isInteger(activeIndex) ? activeIndex : 0 }));
     } catch { return []; }
   }
 

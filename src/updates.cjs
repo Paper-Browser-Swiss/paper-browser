@@ -5,7 +5,7 @@ const { spawn } = require('node:child_process');
 const { app } = require('electron');
 const { fetchAsset } = require('./network-asset.cjs');
 
-const release = 'https://github.com/lhauri/paper/releases/latest/download/';
+const release = require('../package.json').repository.replace(/\.git$/, '') + '/releases/latest/download/';
 const allowed = new Set(['github.com', 'release-assets.githubusercontent.com', 'objects.githubusercontent.com']);
 const maxInstaller = 200 * 1024 * 1024;
 const versionPattern = /^\d{1,5}\.\d{1,5}\.\d{1,5}$/;

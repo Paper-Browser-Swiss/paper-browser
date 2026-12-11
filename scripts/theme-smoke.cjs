@@ -3,11 +3,12 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { setTimeout: wait } = require('node:timers/promises');
 const { nativeTheme } = require('electron');
+const { settingsChecks } = require('./settings-smoke.cjs');
 
 const loadedFont = `document.fonts.ready.then(() =>
   [...document.fonts].some((face) => face.family === 'Inter' && face.status === 'loaded'))`;
 
-async function runThemeChecks({ window, services, inspect, click, openSettings, menuItem, panels, until, tabCount, preference, artifacts }) {
+async function runThemeChecks({ window, services, inspect, click, openSettings, menuItem, panels, until, tabCount, preference, artifacts, settings }) {
   const capture = async (name) => {
     window.showInactive();
     try {
@@ -18,15 +19,15 @@ async function runThemeChecks({ window, services, inspect, click, openSettings, 
     } finally { window.hide(); }
   };
   const chooseTheme = async (theme) => {
-    await click(`#appearance-options input[value="${theme}"]`);
-    await until(() => inspect('document.documentElement.dataset.theme === ' + JSON.stringify(theme)), theme + ' palette');
+    await settings.click(`#appearance-options input[value="${theme}"]`);
+    await until(() => settings.inspect('document.documentElement.dataset.theme === ' + JSON.stringify(theme)), theme + ' palette');
     assert.equal(nativeTheme.themeSource, theme === 'dark' ? 'dark' : 'light');
   };
-  const canvas = () => inspect('getComputedStyle(document.querySelector("#settings")).backgroundColor');
+  const canvas = () => settings.inspect('getComputedStyle(document.body).backgroundColor');
 
-  await openSettings();
-  assert.equal(await inspect(loadedFont), true, 'local Inter in the browser interface');
-  assert.deepEqual(await inspect('[...document.querySelectorAll(".theme-picker input")].map((input) => input.value)'),
+  await openSettings('appearance');
+  assert.equal(await settings.inspect(loadedFont), true, 'local Inter in the settings document');
+  assert.deepEqual(await settings.inspect('[...document.querySelectorAll(".theme-picker input")].map((input) => input.value)'),
     ['pink', 'blue', 'red', 'green', 'dark', 'light']);
   const colors = new Set();
   for (const theme of ['light', 'pink', 'blue', 'red', 'green', 'dark']) {
@@ -34,8 +35,7 @@ async function runThemeChecks({ window, services, inspect, click, openSettings, 
     colors.add(await canvas());
   }
   assert.equal(colors.size, 6);
-  await capture('paper-appearance.png');
-  await until(() => inspect('matchMedia("(prefers-color-scheme: dark)").matches'), 'dark mode in the renderer');
+  await until(() => settings.inspect('matchMedia("(prefers-color-scheme: dark)").matches'), 'dark mode in the renderer');
   const saved = JSON.parse(await fs.readFile(preference, 'utf8'));
   assert.equal(saved.theme, 'dark');
 
@@ -49,9 +49,17 @@ async function runThemeChecks({ window, services, inspect, click, openSettings, 
     assert.equal(await privatePage.executeJavaScript('document.querySelector("#address").getAttribute("aria-expanded")'), 'false');
     assert.equal(privateWindow.window.contentView.children.some((view) =>
       view.webContents?.getURL().endsWith('/suggestions.html')), false, 'private address bar has no profile suggestions');
+    const privateSettings = settingsChecks(privateWindow.window, until);
+    privateWindow.perform('navigate', 'paper://settings/bookmarks');
+    await until(() => privatePage.executeJavaScript('document.querySelector("#address-notice").textContent.includes("regular window")'),
+      'personal settings tools stay out of private browsing');
+    assert.equal(privateSettings.page(), undefined);
+    privateWindow.perform('navigate', 'paper://settings/');
+    await until(() => privateSettings.visible('settings'), 'private General settings');
+    assert.equal(await privateSettings.inspect('document.querySelector("[data-section=bookmarks]").hidden'), true);
   } finally { privateWindow.window.close(); }
 
-  await click('#close-settings');
+  await settings.click('#close-settings');
   await menuItem('About Paper');
   await panels.waitForDialog('About Paper');
   assert.equal(await panels.view().webContents.executeJavaScript('document.documentElement.dataset.theme'), 'dark');
@@ -76,9 +84,9 @@ async function runThemeChecks({ window, services, inspect, click, openSettings, 
   }, 'suggestion list uses the selected theme');
 
   for (const theme of ['pink', 'blue', 'red', 'green', 'light']) {
-    await openSettings();
+    await openSettings('appearance');
     await chooseTheme(theme);
-    await click('#close-settings');
+    await settings.click('#close-settings');
     await until(() => inspect('!document.querySelector("#home").hidden'), theme + ' start page');
     await inspect('document.querySelector("#search").value = ""');
     await capture('paper-start-' + theme + '.png');

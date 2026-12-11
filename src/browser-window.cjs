@@ -18,9 +18,15 @@ const { chooseText, saveText, readBookmarks, writeBookmarks, readLogins } = requ
 const { safeSelector } = require('./protection.cjs');
 const { Favicons } = require('./favicons.cjs');
 const { WEB_STORE, storeExtensionId, stageStoreExtension, removeStoreDirectory } = require('./web-store.cjs');
+const { settingsPage, parseSettingsURL, preferenceSections, privateSections } = require('./settings-pages.cjs');
 
 const TAB_ROW_HEIGHT = 34;
 const CHROME_HEIGHT = 76;
+const settingsActions = new Set(['settings-section', 'close-panel', 'setting', 'search-engine', 'clear-data',
+  'clear-history', 'repeat-search', 'remove-search', 'history-page', 'open-favorite', 'toggle-bookmarks-bar',
+  'import-bookmarks', 'export-bookmarks', 'import-passwords', 'export-passwords', 'passkeys', 'autofill-settings',
+  'show-passwords', 'remove-password', 'save-profile', 'clear-profile', 'open-web-store', 'add-extension',
+  'remove-extension', 'download-action', 'default-browser', 'update-check', 'filter-import', 'filter-update', 'suggest-close']);
 const storeInstalls = new Set();
 const uiPath = path.join(__dirname, 'ui', 'index.html');
 const uiURL = pathToFileURL(uiPath).href;
@@ -48,6 +54,7 @@ async function createBrowserWindow(services, options = {}) {
   let dialogs;
   let favicons;
   let panel = '';
+  let settingsView;
   let connectionDialogOpen = false;
   let activeId;
   let attached;
@@ -93,9 +100,11 @@ async function createBrowserWindow(services, options = {}) {
     if (!tab) return;
     const page = contents(tab);
     const storeId = !privateMode && !panel && tab.committed && !tab.error && storeExtensionId(tab.url);
-    window.webContents.send('paper:state', {
+    const state = {
       activeId,
       panel,
+      settingsURL: settingsPage(panel)?.url || '',
+      version: app.getVersion(),
       privateMode,
       theme: services.settings.theme || DEFAULT_THEME,
       libraryRevision: library.revision,
@@ -105,12 +114,12 @@ async function createBrowserWindow(services, options = {}) {
       searchHistory: panel === 'history' ? library.history : [],
       searchEngine: settings.searchEngine,
       searchEngines,
-      tabs: [...tabs.values()].map(({ id, title, url, favicon, audible, muted }) =>
-        ({ id, title, hasPage: Boolean(url), favicon, audible, muted })),
+      tabs: [...tabs.values()].map(({ id, title, url, sections, favicon, audible, muted }) =>
+        ({ id, title, hasPage: Boolean(url || sections), favicon, audible, muted })),
       downloads: panel === 'downloads' && !privateMode ? services.downloads.list() : [],
       visitHistory: panel === 'history' ? library.pages : [],
       find: Boolean(find),
-      options: panel === 'settings' ? {
+      options: preferenceSections.has(panel) ? {
         theme: services.settings.theme || DEFAULT_THEME,
         startupPage: settings.startupPage || '', homePage: settings.homePage || '', restoreSession: settings.restoreSession !== false,
         httpsOnly: Boolean(settings.httpsOnly), blockThirdPartyCookies: Boolean(settings.blockThirdPartyCookies),
@@ -134,10 +143,12 @@ async function createBrowserWindow(services, options = {}) {
         loading: tab.loading,
         blocked: tab.blocked,
         protected: !settings.siteExceptions.has(siteKey(tab.url)),
-        canGoBack: page?.navigationHistory.canGoBack(),
-        canGoForward: page?.navigationHistory.canGoForward(),
+        canGoBack: panel ? tab.sectionIndex > 0 || tabs.size > 1 : page?.navigationHistory.canGoBack(),
+        canGoForward: panel ? tab.sectionIndex < tab.sections.length - 1 : page?.navigationHistory.canGoForward(),
       },
-    });
+    };
+    window.webContents.send('paper:state', state);
+    if (panel) sendSettings('paper:state', state);
     if (!privateMode) services.changed();
   }
 
@@ -152,7 +163,7 @@ async function createBrowserWindow(services, options = {}) {
   function showActivePage() {
     if (!window || window.isDestroyed()) return;
     const tab = activeTab();
-    const view = panel || tab?.error ? undefined : tab?.view;
+    const view = panel ? openSettingsView() : tab?.error ? undefined : tab?.view;
     if (attached === view) return;
     if (attached) window.contentView.removeChildView(attached);
     attached = view;
@@ -161,6 +172,24 @@ async function createBrowserWindow(services, options = {}) {
       layout();
       dialogs.raise();
     }
+  }
+
+  function sendSettings(channel, value) {
+    const page = settingsView?.webContents;
+    if (page && !page.isDestroyed() && parseSettingsURL(page.getURL())) page.send(channel, value);
+  }
+
+  function openSettingsView() {
+    if (settingsView) return settingsView;
+    const view = new WebContentsView({ webPreferences: { ...tabSettings, session: services.settingsSession,
+      preload: path.join(__dirname, 'settings-preload.cjs') } });
+    settingsView = view;
+    view.setBackgroundColor(nativeTheme.shouldUseDarkColors ? '#191b20' : '#eef2f7');
+    view.webContents.on('will-frame-navigate', (event) => event.preventDefault());
+    view.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    installShortcuts(view.webContents);
+    void view.webContents.loadURL(settingsPage(panel).url).catch(() => notice('Paper couldn’t open Settings.'));
+    return view;
   }
 
   function focusAddress(showRecent = false) {
@@ -179,13 +208,14 @@ async function createBrowserWindow(services, options = {}) {
       }
     }
     activeId = id;
-    panel = '';
+    panel = activeTab().sections?.[activeTab().sectionIndex] || '';
     suggestions.clear();
     showActivePage();
     publish();
     if (!focus) return;
     const tab = activeTab();
-    if (tab.view && !tab.error) contents(tab).focus();
+    if (panel) settingsView.webContents.focus();
+    else if (tab.view && !tab.error) contents(tab).focus();
     else focusAddress();
   }
 
@@ -193,8 +223,10 @@ async function createBrowserWindow(services, options = {}) {
     const tab = { id: nextId++, title: 'New tab', url: '', error: '', loading: false, blocked: 0,
       committed: false, navigation: 0, addressRevision: 0 };
     tabs.set(tab.id, tab);
-    if (activate) selectTab(tab.id, !url);
-    if (url) load(tab, url, activate);
+    const route = parseSettingsURL(url);
+    if (route && (!privateMode || privateSections.has(route.section))) setSection(tab, route.section);
+    if (activate) selectTab(tab.id, !url || Boolean(route));
+    if (url && !route) load(tab, url, activate);
     publish();
     return tab;
   }
@@ -216,7 +248,7 @@ async function createBrowserWindow(services, options = {}) {
     }
 
     if (id === activeId && replace) {
-      const next = order[index + 1] || order[index - 1];
+      const next = tabs.has(tab.returnTo) ? tab.returnTo : order[index + 1] || order[index - 1];
       selectTab(next);
     }
     if (tab.view) {
@@ -395,6 +427,13 @@ async function createBrowserWindow(services, options = {}) {
 
   function load(tab, url, focus = true) {
     if (!tab || !canNavigate(tab, url) || clearing) return;
+    if (tab.sections) {
+      delete tab.sections;
+      delete tab.sectionIndex;
+      delete tab.returnTo;
+      delete tab.reusedStartPage;
+      if (tab.id === activeId) panel = '';
+    }
     if (focus && tab.id === activeId) tab.addressRevision++;
     tab.view ??= createView(tab);
     setNavigation(tab, url);
@@ -487,9 +526,10 @@ async function createBrowserWindow(services, options = {}) {
     const tab = tabs.get(id);
     if (!tab) return;
     const url = webURL(tab.url)?.href;
+    const address = settingsPage(tab.sections?.[tab.sectionIndex])?.url || url;
     const otherWindows = services.allWindows().filter((entry) => entry !== api && !entry.privateMode);
     Menu.buildFromTemplate([
-      { label: 'Duplicate tab', click: () => addTab(url) },
+      { label: 'Duplicate tab', click: () => addTab(address) },
       { label: tab.muted ? 'Unmute tab' : 'Mute tab', enabled: Boolean(tab.view), click: () => muteTab(id) },
       { label: 'Move tab to window', enabled: !privateMode && Boolean(url), submenu: [
         { label: 'New window', click: () => moveTab(id) },
@@ -701,6 +741,7 @@ async function createBrowserWindow(services, options = {}) {
     const passwordMenu = await passwords.menu(passwordPage());
     if (!window || window.isDestroyed()) return;
     const tab = activeTab();
+    const address = settingsPage(panel)?.url || tab?.url;
     const favorite = !privateMode && tab?.committed && library.favorites.find((entry) => entry.url === tab.url);
     showMenu([
       { label: 'New window', accelerator: 'Ctrl+N', click: () => services.open({ privateMode }) },
@@ -733,7 +774,7 @@ async function createBrowserWindow(services, options = {}) {
       { label: 'Developer tools', enabled: !privateMode, accelerator: 'Ctrl+Shift+I', click: () => perform('devtools') },
       { label: 'Extensions', enabled: !privateMode, click: () => showPanel('extensions') },
       { type: 'separator' },
-      { label: 'Copy page address', enabled: Boolean(tab?.url), click: () => clipboard.writeText(tab.url) },
+      { label: 'Copy page address', enabled: Boolean(address), click: () => clipboard.writeText(address) },
       { label: 'About Paper', click: () => dialogs.show({
         title: 'About Paper',
         rows: [
@@ -745,22 +786,57 @@ async function createBrowserWindow(services, options = {}) {
     ], position);
   }
 
+  function setSection(tab, section) {
+    const page = settingsPage(section);
+    const sections = tab.sections?.slice(0, tab.sectionIndex + 1) || [];
+    if (sections.at(-1) !== section) sections.push(section);
+    tab.sections = sections.slice(-30);
+    tab.sectionIndex = tab.sections.length - 1;
+    tab.title = page.title;
+    tab.addressRevision++;
+  }
+
   function showPanel(next) {
-    if (next === panel) return;
-    suggestions.clear();
-    closeFind();
-    panel = next;
-    showActivePage();
-    if (panel) window.webContents.focus();
-    publish();
-    if (!panel) {
-      if (attached) attached.webContents.focus();
-      else focusAddress();
+    const current = activeTab();
+    if (!next) {
+      if (!current?.sections) return;
+      if (tabs.size > 1 && !current.reusedStartPage) closeTab(current.id);
+      else {
+        delete current.sections;
+        delete current.sectionIndex;
+        delete current.returnTo;
+        delete current.reusedStartPage;
+        current.title = 'New tab';
+        current.addressRevision++;
+        selectTab(current.id);
+      }
+      return;
     }
+    if (!settingsPage(next) || (privateMode && !privateSections.has(next))) return;
+    const existing = current?.sections ? current : [...tabs.values()].find((tab) => tab.sections);
+    if (existing && existing !== current) existing.returnTo = current?.id;
+    const reuseBlank = !existing && current && !current.view && !current.url;
+    const tab = existing || (reuseBlank ? current : addTab(undefined, false));
+    if (reuseBlank) tab.reusedStartPage = true;
+    if (!existing && !reuseBlank) tab.returnTo = current?.id;
+    if (tab.sections?.[tab.sectionIndex] !== next) setSection(tab, next);
+    selectTab(tab.id);
+  }
+
+  function navigateSettingsHistory(direction) {
+    const tab = activeTab();
+    const index = tab.sectionIndex + direction;
+    if (index < 0) return showPanel('');
+    if (index >= tab.sections.length) return;
+    tab.sectionIndex = index;
+    tab.title = settingsPage(tab.sections[index]).title;
+    tab.addressRevision++;
+    selectTab(tab.id);
   }
 
   function notice(message) {
     if (window && !window.isDestroyed()) window.webContents.send('paper:notice', message);
+    if (panel) sendSettings('paper:notice', message);
   }
 
   function updateLibrary(operation) {
@@ -805,6 +881,13 @@ async function createBrowserWindow(services, options = {}) {
   }
 
   function submitAddress(value) {
+    if (typeof value === 'string' && /^paper:/i.test(value.trim())) {
+      const route = parseSettingsURL(value.trim());
+      if (!route) notice('Unknown Paper address. Try paper://settings/.');
+      else if (privateMode && !privateSections.has(route.section)) notice('Open a regular window for this section of Settings.');
+      else showPanel(route.section);
+      return;
+    }
     let destination;
     if (typeof value === 'string' && value.length <= 16_384) {
       const keyword = settings.searchKeyword;
@@ -863,7 +946,7 @@ async function createBrowserWindow(services, options = {}) {
   }
 
   function changeOption({ name, value } = {}) {
-    if (privateMode || (panel !== 'settings' && name !== 'toolbarBookmarks')) return;
+    if (privateMode || (!preferenceSections.has(panel) && name !== 'toolbarBookmarks')) return;
     const valid = validateSetting(name, value);
     if (valid === undefined) { notice('Enter a valid value for this setting.'); publish(); return; }
     const next = { ...settings, [name]: valid };
@@ -878,7 +961,7 @@ async function createBrowserWindow(services, options = {}) {
   }
 
   async function transfer(action) {
-    if (privateMode || !['settings', 'bookmarks'].includes(panel)) return;
+    if (privateMode || panel !== (action.endsWith('bookmarks') ? 'bookmarks' : 'passwords')) return;
     if (action === 'import-bookmarks') {
       const data = await chooseText(window, ['html', 'htm']);
       if (data) { library.importFavorites(readBookmarks(data.text)); services.publishAll(); layout(); }
@@ -1001,7 +1084,7 @@ async function createBrowserWindow(services, options = {}) {
   }
 
   async function protectionAction(action) {
-    if (privateMode || panel !== 'settings') return;
+    if (privateMode || panel !== 'privacy') return;
     if (action === 'filter-import') {
       const data = await chooseText(window, ['txt']);
       if (!data) return;
@@ -1193,9 +1276,10 @@ async function createBrowserWindow(services, options = {}) {
       case 'open-web-store': if (!privateMode && panel === 'extensions') addTab(WEB_STORE + '/'); break;
       case 'install-store-extension': void installStoreExtension(tab).catch((error) => notice(error.message)); break;
       case 'close-panel': if (panel === value) showPanel(''); break;
+      case 'settings-section': if (panel) showPanel(value); break;
       case 'setting': changeOption(value); break;
       case 'filter-import': case 'filter-update': void protectionAction(action).catch((error) => notice(error.message)); break;
-      case 'update-check': if (panel === 'settings') void checkUpdate(); break;
+      case 'update-check': if (panel === 'about') void checkUpdate(); break;
       case 'hide-element': void hideElement(tab).catch(() => {}); break;
       case 'clear-site': void clearSite(tab).catch(() => notice('Paper couldn’t clear the site data.')); break;
       case 'passkeys': void shell.openExternal('ms-settings:savedpasskeys').catch(() => notice('Open Windows Settings → Accounts → Passkeys.')); break;
@@ -1217,21 +1301,22 @@ async function createBrowserWindow(services, options = {}) {
       case 'close': closeTab(Number.isInteger(value) ? value : activeId); break;
       case 'select': selectTab(value); break;
       case 'back':
-        if (panel) showPanel('');
+        if (panel) navigateSettingsHistory(-1);
         else if (page?.navigationHistory.canGoBack()) {
           tab.addressRevision++;
           page.navigationHistory.goBack();
         }
         break;
       case 'forward':
-        if (!panel && page?.navigationHistory.canGoForward()) {
+        if (panel) navigateSettingsHistory(1);
+        else if (page?.navigationHistory.canGoForward()) {
           tab.addressRevision++;
           page.navigationHistory.goForward();
         }
         break;
       case 'reload':
-        if (panel) break;
-        if (tab?.loading) page?.stop();
+        if (panel) settingsView.webContents.reload();
+        else if (tab?.loading) page?.stop();
         else if (tab?.error) load(tab, tab.url);
         else if (page) {
           tab.addressRevision++;
@@ -1246,7 +1331,7 @@ async function createBrowserWindow(services, options = {}) {
       case 'close-settings': if (panel === 'settings') showPanel(''); break;
       case 'close-history': if (panel === 'history') showPanel(''); break;
       case 'search-engine': if (panel === 'settings') changeSearchEngine(value); break;
-      case 'clear-data': if (panel === 'settings') clearBrowsingData(); break;
+      case 'clear-data': if (panel === 'privacy' || (privateMode && panel === 'settings')) clearBrowsingData(); break;
       case 'clear-history': if (panel === 'history') clearSearchHistory(); break;
       case 'favorite-page': favoritePage(tab); break;
       case 'open-favorite': openLibraryItem({ kind: 'favorite', id: value }); break;
@@ -1319,9 +1404,16 @@ async function createBrowserWindow(services, options = {}) {
       event.senderFrame === window.webContents.mainFrame && event.senderFrame.url === uiURL;
   }
 
+  function trustedSettings(event) {
+    const page = settingsView?.webContents;
+    return Boolean(panel && page && !page.isDestroyed() && event.sender === page &&
+      event.senderFrame && event.senderFrame === page.mainFrame && parseSettingsURL(event.senderFrame.url));
+  }
+
   passwords = new Passwords(services.vault, {
     getWindow: () => window, currentPage: passwordPage,
-    settingsVisible: () => !privateMode && panel === 'settings' && Boolean(window && !window.isDestroyed()),
+    settingsVisible: () => !privateMode && panel === 'passwords' && Boolean(window && !window.isDestroyed()),
+    sendSaved: (value) => sendSettings('paper:saved-passwords', value),
     showDialog: (options) => dialogs.show(options),
   });
   favicons = new Favicons(browsing, { ...tabSettings, session: iconSession });
@@ -1375,6 +1467,7 @@ async function createBrowserWindow(services, options = {}) {
     if (blockUpdate) clearTimeout(blockUpdate);
     if (attached) window.contentView.removeChildView(attached);
     attached = undefined;
+    if (settingsView && !settingsView.webContents.isDestroyed()) settingsView.webContents.close();
     for (const id of tabs.keys()) closeTab(id, false);
     activeId = undefined;
   });
@@ -1392,7 +1485,7 @@ async function createBrowserWindow(services, options = {}) {
 
   const api = {
     window, privateMode, browsing, activeTab, toggleSite, settings, publish,
-    snapshot: () => ({ tabs: [...tabs.values()].map(({ url }) => webURL(url)?.href || ''),
+    snapshot: () => ({ tabs: [...tabs.values()].map((tab) => settingsPage(tab.sections?.[tab.sectionIndex])?.url || webURL(tab.url)?.href || ''),
       activeIndex: [...tabs.keys()].indexOf(activeId) }),
     accept(tab, replaceBlank, focus = true) {
       if (replaceBlank && tabs.size === 1 && !activeTab()?.url) tabs.delete(activeId);
@@ -1403,7 +1496,8 @@ async function createBrowserWindow(services, options = {}) {
     },
     moveTab,
     open: (url) => { if (activeTab()?.url || panel) addTab(url); else load(activeTab(), url); },
-    trusted,
+    trusted, trustedSettings,
+    settingsAction(name, value) { if (settingsActions.has(name)) perform(name, value); },
     perform, passwordIntent,
     editFavorite(change) {
       if (privateMode || dialogs.isOpen || (panel !== 'bookmarks' && (panel || activeTab()?.url))) return 'Open Bookmarks or a normal new tab to edit favorites.';
@@ -1417,12 +1511,14 @@ async function createBrowserWindow(services, options = {}) {
   };
   services.register(api);
   installShortcuts(window.webContents);
-  for (const url of initialTabs.length ? initialTabs : ['']) addTab(webURL(url)?.href, false);
+  for (const url of initialTabs.length ? initialTabs : ['']) addTab(webURL(url)?.href || parseSettingsURL(url)?.url, false);
   activeId = [...tabs.keys()][Math.max(0, Math.min(activeIndex, tabs.size - 1))];
+  panel = activeTab().sections?.[activeTab().sectionIndex] || '';
   showActivePage();
   if (!hidden) window.once('ready-to-show', () => {
     window.show();
-    if (!activeTab()?.url) focusAddress();
+    if (panel) settingsView.webContents.focus();
+    else if (!activeTab()?.url) focusAddress();
   });
   await window.loadFile(uiPath);
   publish();

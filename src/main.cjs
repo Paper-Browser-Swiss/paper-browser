@@ -17,12 +17,16 @@ const { Permissions } = require('./permissions.cjs');
 const { Protection } = require('./protection.cjs');
 const { Updates } = require('./updates.cjs');
 const { Autofill } = require('./autofill.cjs');
+const { registerSettingsPages } = require('./settings-pages.cjs');
 const smokeTest = !app.isPackaged && process.argv.includes('--paper-smoke-test');
 
 app.setName('Paper');
 app.enableSandbox();
 app.commandLine.appendSwitch('site-per-process');
-protocol.registerSchemesAsPrivileged([{ scheme: 'paper-document', privileges: { standard: true, secure: true, stream: true } }]);
+protocol.registerSchemesAsPrivileged([
+  { scheme: 'paper-document', privileges: { standard: true, secure: true, stream: true } },
+  { scheme: 'paper', privileges: { standard: true, secure: true } },
+]);
 if (smokeTest) {
   app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'paper-smoke-')));
   app.commandLine.appendSwitch('no-proxy-server');
@@ -89,6 +93,8 @@ async function start() {
   const protection = new Protection(directory);
   const downloads = new Downloads(guests, () => publishAll(), (url) => protection.dangerous(url), path.join(directory, 'downloads.json'));
   const regular = session.fromPartition('persist:paper-web');
+  const settingsSession = session.fromPartition('paper-settings');
+  registerSettingsPages(settingsSession);
   let privateSerial = 0;
   let quitting = false;
   let exitCleaned = false;
@@ -115,7 +121,7 @@ async function start() {
   }
 
   services = {
-    settings, settingsPath, guests, library, vault, documents, downloads, protection, updates, autofill,
+    settings, settingsPath, settingsSession, guests, library, vault, documents, downloads, protection, updates, autofill,
     engine: () => protection.engine,
     chromeSession: lockLocalSession('paper-chrome'),
     iconSession: lockLocalSession('paper-icons', true),
@@ -157,6 +163,9 @@ async function start() {
   };
   ipcMain.on('paper:ready', (event) => caller(event)?.publish());
   ipcMain.on('paper:action', (event, name, value) => caller(event)?.perform(name, value));
+  const settingsCaller = (event) => [...windows.values()].find((entry) => entry.trustedSettings(event));
+  ipcMain.on('paper:settings-ready', (event) => settingsCaller(event)?.publish());
+  ipcMain.on('paper:settings-action', (event, name, value) => settingsCaller(event)?.settingsAction(name, value));
   ipcMain.on('paper:video-scriptlets', (event, url) => {
     const tab = guests.get(event.sender.id);
     const target = typeof url === 'string' && url.length <= 16_384 && webURL(url);
@@ -179,7 +188,7 @@ async function start() {
     ipcMain.on(channel, (event, ...args) => { for (const entry of windows.values()) entry[method](event, ...args); });
   }
   ipcMain.handle('paper:edit-favorite', (event, change) =>
-    caller(event)?.editFavorite(change) ?? 'Open a normal new tab to edit favorites.');
+    (caller(event) || settingsCaller(event))?.editFavorite(change) ?? 'Open a regular new tab or Bookmarks to edit favorites.');
   app.on('before-quit', (event) => {
     quitting = true;
     if (regularWindows().length) state.write(snapshots());

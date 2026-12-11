@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Paper Settings</title>
+  <link rel="stylesheet" href="/assets/themes.css">
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/settings.css">
+  <script src="/assets/library.js" defer></script>
+  <script src="/assets/settings.js" defer></script>
+</head>
+<body class="settings-document">
+  <aside class="settings-rail">
+    <div class="settings-brand"><img src="/assets/logo.png" alt="" width="28" height="28">Settings</div>
+    <nav aria-label="Settings sections" id="settings-nav">
+      <a href="/" data-section="settings" aria-current="page"><span class="glyph" aria-hidden="true">&#xE713;</span>General</a>
+      <a href="/appearance" data-section="appearance" data-regular><span class="glyph" aria-hidden="true">&#xE790;</span>Appearance</a>
+      <a href="/privacy" data-section="privacy" data-regular><span class="glyph" aria-hidden="true">&#xEA18;</span>Privacy</a>
+      <a href="/passwords" data-section="passwords" data-regular><span class="glyph" aria-hidden="true">&#xE8D7;</span>Passwords</a>
+      <a href="/autofill" data-section="autofill" data-regular><span class="glyph" aria-hidden="true">&#xE8A1;</span>Autofill</a>
+      <div class="rail-rule" data-regular></div>
+      <a href="/bookmarks" data-section="bookmarks" data-regular><span class="glyph" aria-hidden="true">&#xE734;</span>Bookmarks</a>
+      <a href="/history" data-section="history" data-regular><span class="glyph" aria-hidden="true">&#xE823;</span>History</a>
+      <a href="/downloads" data-section="downloads" data-regular><span class="glyph" aria-hidden="true">&#xE896;</span>Downloads</a>
+      <a href="/extensions" data-section="extensions" data-regular><span class="glyph" aria-hidden="true">&#xEA86;</span>Extensions</a>
+      <a href="/about" data-section="about"><span class="glyph" aria-hidden="true">&#xE946;</span>About Paper</a>
+    </nav>
+  </aside>
+  <main id="settings-content" class="settings-content">
+    <div class="settings-frame">
+      <button id="close-settings" class="icon-button workspace-close" type="button" title="Close settings" aria-label="Close settings"><span class="glyph" aria-hidden="true">&#xE8BB;</span></button>
+      <section id="settings" class="settings-pane" aria-labelledby="general-title" hidden>
+        <header class="pane-heading"><h1 id="general-title" tabindex="-1">General</h1></header>
+        <div class="settings-group">
+          <label class="setting-line" for="search-engine"><span>Search engine<small>Used by the address bar and start page.</small></span><select id="search-engine"></select></label>
+          <label class="setting-line" data-regular><span>Custom search URL</span><input data-setting="customSearch" placeholder="https://example.com/search?q={query}"></label>
+          <label class="setting-line" data-regular><span>Custom search keyword</span><input data-setting="searchKeyword" placeholder="Keyword"></label>
+        </div>
+        <div data-regular>
+          <h2 class="group-heading">Startup</h2>
+          <div class="settings-group">
+            <label class="setting-line"><span>Restore open tabs at startup</span><input type="checkbox" data-setting="restoreSession"></label>
+            <label class="setting-line"><span>Startup page</span><input data-setting="startupPage" placeholder="Start page"></label>
+            <label class="setting-line"><span>Home page</span><input data-setting="homePage" placeholder="Start page"></label>
+          </div>
+          <div class="pane-actions"><button class="settings-button" type="button" data-action="default-browser">Make Paper the default browser</button></div>
+        </div>
+        <div data-private-only hidden class="pane-actions"><button class="settings-button" type="button" data-action="clear-data">Clear private browsing data</button></div>
+      </section>
+      <section id="appearance" class="settings-pane" aria-labelledby="appearance-title" hidden>
+        <header class="pane-heading"><h1 id="appearance-title" tabindex="-1">Appearance</h1></header>
+        <h2 class="group-heading">Theme</h2>
+        <section id="appearance-options" class="settings-group theme-group" aria-label="Theme colors">
+          <fieldset class="theme-picker" aria-label="Themes">
+            <label><input type="radio" name="theme" data-setting="theme" value="pink"><span class="theme-swatch" data-swatch="pink" aria-hidden="true"></span><span>Pink</span></label>
+            <label><input type="radio" name="theme" data-setting="theme" value="blue"><span class="theme-swatch" data-swatch="blue" aria-hidden="true"></span><span>Blue</span></label>
+            <label><input type="radio" name="theme" data-setting="theme" value="red"><span class="theme-swatch" data-swatch="red" aria-hidden="true"></span><span>Red</span></label>
+            <label><input type="radio" name="theme" data-setting="theme" value="green"><span class="theme-swatch" data-swatch="green" aria-hidden="true"></span><span>Green</span></label>
+            <label><input type="radio" name="theme" data-setting="theme" value="dark"><span class="theme-swatch" data-swatch="dark" aria-hidden="true"></span><span>Dark</span></label>
+            <label><input type="radio" name="theme" data-setting="theme" value="light"><span class="theme-swatch" data-swatch="light" aria-hidden="true"></span><span>Light</span></label>
+          </fieldset>
+          <label class="setting-line"><span>Show bookmarks bar</span><input type="checkbox" data-setting="toolbarBookmarks"></label>
+        </section>
+      </section>
+      <section id="privacy" class="settings-pane" aria-labelledby="privacy-title" hidden>
+        <header class="pane-heading"><h1 id="privacy-title" tabindex="-1">Privacy</h1></header>
+        <div class="settings-group">
+          <label class="setting-line"><span>Block cross-site cookies on requests</span><input type="checkbox" data-setting="blockThirdPartyCookies"></label>
+          <label class="setting-line"><span>Upgrade HTTP pages to HTTPS</span><input type="checkbox" data-setting="httpsOnly"></label>
+          <label class="setting-line"><span>Restrict canvas and WebGL fingerprinting</span><input type="checkbox" data-setting="fingerprintProtection"></label>
+          <label class="setting-line"><span>Secure DNS</span><select data-setting="secureDns"><option value="automatic">Automatic</option><option value="off">Off</option><option value="cloudflare">Cloudflare</option><option value="quad9">Quad9</option></select></label>
+        </div>
+        <h2 class="group-heading">Browsing data</h2>
+        <div class="settings-group">
+          <div class="setting-line"><span>Clear browsing data<small>History, cookies, cache, and site storage.</small></span><button id="clear-data" class="settings-button" type="button" data-action="clear-data">Clear data</button></div>
+          <label class="setting-line"><span>Clear selected data when Paper quits</span><input type="checkbox" data-setting="clearOnExit"></label>
+          <label class="setting-line"><span>Cookies and site data</span><input type="checkbox" data-setting="clearExitCookies"></label>
+          <label class="setting-line"><span>Cached files</span><input type="checkbox" data-setting="clearExitCache"></label>
+          <label class="setting-line"><span>Search and browsing history</span><input type="checkbox" data-setting="clearExitHistory"></label>
+        </div>
+        <h2 class="group-heading">Filter lists</h2>
+        <div class="settings-group"><label class="setting-line"><span>Refresh bundled filters automatically</span><input type="checkbox" data-setting="autoFilterUpdates"></label></div>
+        <div class="pane-actions"><button class="settings-button" type="button" data-action="filter-update">Refresh filters</button><button class="settings-button" type="button" data-action="filter-import">Import filter list</button></div>
+      </section>
+      <section id="passwords" class="settings-pane" aria-labelledby="passwords-title" hidden>
+        <header class="pane-heading"><h1 id="passwords-title" tabindex="-1">Passwords</h1><p>Windows encrypts saved logins on this device.</p></header>
+        <div class="settings-group">
+          <label class="setting-line"><span>Offer to save passwords</span><input type="checkbox" data-setting="offerPasswords"></label>
+          <div class="setting-line"><span>Saved logins</span><button id="manage-passwords" class="settings-button" type="button" aria-controls="saved-passwords" aria-expanded="false">Manage passwords</button></div>
+        </div>
+        <section id="saved-passwords" class="saved-passwords" aria-label="Saved logins" hidden><p id="passwords-status" role="status"></p><ul id="password-list"></ul></section>
+        <div class="pane-actions">
+          <button class="settings-button" type="button" data-action="import-passwords">Import passwords</button>
+          <button class="settings-button" type="button" data-action="export-passwords">Export passwords</button>
+          <button class="settings-button" type="button" data-action="passkeys">Manage Windows passkeys</button>
+        </div>
+      </section>
+      <section id="autofill" class="settings-pane" aria-labelledby="autofill-title" hidden>
+        <header class="pane-heading"><h1 id="autofill-title" tabindex="-1">Autofill</h1><p>Save a local profile and fill it from a page’s right-click menu.</p></header>
+        <form id="autofill-profile" autocomplete="off">
+          <div class="settings-group">
+            <label class="setting-line"><span>Name</span><input name="name" maxlength="200" autocomplete="off"></label>
+            <label class="setting-line"><span>Email</span><input name="email" type="email" maxlength="200" autocomplete="off"></label>
+            <label class="setting-line"><span>Phone</span><input name="tel" type="tel" maxlength="200" autocomplete="off"></label>
+            <label class="setting-line"><span>Street address</span><input name="street-address" maxlength="200" autocomplete="off"></label>
+            <label class="setting-line"><span>City</span><input name="address-level2" maxlength="200" autocomplete="off"></label>
+            <label class="setting-line"><span>State or region</span><input name="address-level1" maxlength="200" autocomplete="off"></label>
+            <label class="setting-line"><span>Postal code</span><input name="postal-code" maxlength="40" autocomplete="off"></label>
+            <label class="setting-line"><span>Country</span><input name="country-name" maxlength="200" autocomplete="off"></label>
+            <label class="setting-line"><span>Cardholder</span><input name="cc-name" maxlength="200" autocomplete="off"></label>
+            <label class="setting-line"><span>Card number</span><input name="cc-number" type="password" inputmode="numeric" maxlength="25" autocomplete="off"></label>
+            <fieldset class="setting-line expiration"><legend>Expires</legend><input name="cc-exp-month" aria-label="Month" inputmode="numeric" maxlength="2" placeholder="MM" autocomplete="off"><input name="cc-exp-year" aria-label="Year" inputmode="numeric" maxlength="4" placeholder="YYYY" autocomplete="off"></fieldset>
+          </div>
+          <div class="pane-actions"><button class="settings-button" type="submit">Save profile</button><button class="settings-button" type="button" data-action="clear-profile">Remove saved profile</button></div>
+        </form>
+      </section>
+      <section id="bookmarks" class="settings-pane" aria-labelledby="bookmarks-title" hidden>
+        <header class="pane-heading"><h1 id="bookmarks-title" tabindex="-1">Bookmarks</h1></header>
+        <div class="pane-actions">
+          <button id="bookmark-add" class="settings-button" type="button">Add bookmark</button>
+          <button id="bookmark-toolbar-toggle" class="settings-button" type="button" data-action="toggle-bookmarks-bar" aria-pressed="false">Show bookmarks bar</button>
+          <button class="settings-button" type="button" data-action="import-bookmarks">Import</button>
+          <button class="settings-button" type="button" data-action="export-bookmarks">Export</button>
+        </div>
+        <p class="empty-state" id="bookmarks-empty" hidden>No saved bookmarks. Use the star in the address bar to save a page.</p>
+        <div id="bookmark-manager"></div>
+      </section>
+      <section id="history" class="settings-pane" aria-labelledby="history-title" hidden>
+        <header class="pane-heading"><h1 id="history-title" tabindex="-1">History</h1></header>
+        <div class="pane-actions"><button class="settings-button" id="clear-history" type="button" data-action="clear-history" disabled>Clear history</button></div>
+        <h2 class="group-heading">Searches</h2><p class="empty-state" id="history-empty">No searches yet.</p>
+        <ul id="history-list" class="history-list"></ul>
+        <h2 class="group-heading">Visited pages</h2>
+        <input class="tool-input" id="history-filter" aria-label="Search visited pages" placeholder="Search visited pages">
+        <ul id="visited-pages" class="history-list"></ul>
+      </section>
+      <section id="downloads" class="settings-pane" aria-labelledby="downloads-title" hidden>
+        <header class="pane-heading"><h1 id="downloads-title" tabindex="-1">Downloads</h1></header>
+        <p class="empty-state" id="downloads-empty" hidden>No downloads yet.</p>
+        <ul id="download-list" class="history-list"></ul>
+      </section>
+      <section id="extensions" class="settings-pane" aria-labelledby="extensions-title" hidden>
+        <header class="pane-heading"><h1 id="extensions-title" tabindex="-1">Extensions</h1><p>On a store listing, select <strong>Install extension</strong> in Paper’s address bar.</p></header>
+        <div class="pane-actions"><button class="settings-button" type="button" data-action="open-web-store">Open Chrome Web Store</button><button class="settings-button" type="button" data-action="add-extension">Load unpacked extension</button></div>
+        <p class="empty-state" id="extensions-empty" hidden>No extensions installed.</p>
+        <ul id="extension-list" class="history-list"></ul>
+      </section>
+      <section id="about" class="settings-pane" aria-labelledby="about-title" hidden>
+        <header class="pane-heading"><h1 id="about-title" tabindex="-1">About Paper</h1><p id="paper-version"></p></header>
+        <div data-regular>
+          <div class="settings-group"><label class="setting-line"><span>Install browser updates at startup</span><input type="checkbox" data-setting="autoUpdates"></label></div>
+          <div class="pane-actions"><button class="settings-button" type="button" data-action="update-check">Check for update</button></div>
+        </div>
+      </section>
+      <p id="settings-notice" class="settings-notice" role="status" hidden></p>
+    </div>
+  </main>
+</body>
+</html>

@@ -7,6 +7,7 @@ const { setTimeout: wait } = require('node:timers/promises');
 const { app, BrowserWindow } = require('electron');
 const { dialogChecks } = require('./dialog-smoke.cjs');
 const { toolbarMenuChecks } = require('./toolbar-menu-smoke.cjs');
+const { settingsChecks } = require('./settings-smoke.cjs');
 
 async function until(check, label) {
   for (let attempt = 0; attempt < 200; attempt++) {
@@ -64,15 +65,17 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
   const tabCount = (count) => inspect('document.querySelectorAll(".tab").length === ' + count);
   const preference = path.join(app.getPath('userData'), 'settings.json');
   const panels = dialogChecks(window, until);
+  const settings = settingsChecks(window, until);
   const menu = toolbarMenuChecks(window, until, click);
   async function menuItem(label) {
     await menu.open();
     await menu.select(label);
   }
 
-  async function openSettings() {
+  async function openSettings(section = 'settings') {
     await menuItem('Settings');
-    await until(() => inspect('!document.querySelector("#settings").hidden'), 'Settings page');
+    await until(() => settings.visible('settings'), 'Settings page');
+    if (section !== 'settings') await settings.select(section);
   }
 
   async function connectionInfo() {
@@ -125,20 +128,43 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
     assert.equal(await inspect('document.querySelector("#home img").draggable'), false);
 
     await openSettings();
-    assert.equal(await inspect('document.querySelector("#search-engine").value'), 'google');
-    const settingsPreview = await ui.capturePage(undefined, { stayHidden: true });
-    await fs.writeFile(path.join(artifacts, 'paper-settings.png'), settingsPreview.toPNG());
-    await inspect('const select = document.querySelector("#search-engine"); select.value = "duckduckgo"; ' +
+    assert.equal(await settings.inspect('document.querySelector("#search-engine").value'), 'google');
+    assert.equal(await inspect('document.querySelector("#address").value'), 'paper://settings/');
+    if (process.env.PAPER_SMOKE_SETTINGS_PREVIEW === '1') {
+      window.setTitle('Paper Settings preview');
+      window.setAlwaysOnTop(true);
+      window.show();
+      window.moveTop();
+      await wait(12_000);
+      window.hide();
+      window.setAlwaysOnTop(false);
+    }
+    await settings.inspect('const select = document.querySelector("#search-engine"); select.value = "duckduckgo"; ' +
       'select.dispatchEvent(new Event("change", { bubbles: true }));');
     await until(async () => {
       const saved = await fs.readFile(preference, 'utf8').catch(() => '{}');
       return JSON.parse(saved).searchEngine === 'duckduckgo';
     }, 'search engine preference saved');
-    await click('#close-settings');
-    await until(() => inspect('document.querySelector("#settings").hidden'), 'leaving Settings');
-    await openSettings();
-    assert.equal(await inspect('document.querySelector("#search-engine").value'), 'duckduckgo');
-    await click('#close-settings');
+    await settings.click('#close-settings');
+    await until(() => !settings.page(), 'leaving Settings');
+    await navigate('paper://settings/bookmarks');
+    await until(() => settings.visible('bookmarks'), 'deep-linked bookmarks');
+    await settings.select('settings');
+    assert.equal(await settings.inspect('document.querySelector("#search-engine").value'), 'duckduckgo');
+    await click('#back');
+    await until(() => settings.visible('bookmarks'), 'back to bookmarks');
+    await click('#forward');
+    await until(() => settings.visible('settings'), 'forward to General');
+    const normalSize = window.getContentSize();
+    window.setContentSize(640, 460);
+    await until(() => settings.inspect('innerWidth === 640'), 'settings at the minimum window width');
+    assert.equal(await settings.inspect(`(() => {
+      const rail = document.querySelector('.settings-rail').getBoundingClientRect();
+      const area = document.querySelector('#settings-content').getBoundingClientRect();
+      return rail.left === 0 && rail.right === area.left && area.right === innerWidth && area.width > 400;
+    })()`), true);
+    window.setContentSize(...normalSize);
+    await settings.click('#close-settings');
 
     await navigate('file:///C:/Windows/win.ini');
     await until(() => inspect('!document.querySelector("#address-notice").hidden'), 'rejecting a local-file URL');
@@ -188,9 +214,12 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
     if (preview) await wait(22_000);
     await panels.respond('Done');
     if (preview) window.hide();
+    const livePage = activeTab().view;
+    assert.equal(await livePage.webContents.session.protocol.isProtocolHandled('paper'), false);
     await openSettings();
-    assert.equal(window.contentView.children.includes(activeTab().view), false);
-    await click('#close-settings');
+    assert.equal(window.contentView.children.includes(livePage), false);
+    assert.equal(await settings.page().session.protocol.isProtocolHandled('paper'), true);
+    await settings.click('#close-settings');
     await until(() => window.contentView.children.includes(activeTab().view), 'restoring the page after Settings');
     assert.match((await connectionInfo()).detail, /HTTP.*unencrypted/);
     assert.equal(received.filter(({ url }) => url.endsWith('.js')).length, 0);
@@ -282,7 +311,7 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
     }
     await runLibraryChecks({ window, activeTab, site, until, click, inspect, artifacts, services });
     const { runThemeChecks } = require('./theme-smoke.cjs');
-    await runThemeChecks({ window, services, inspect, click, openSettings, menuItem, panels, until, tabCount, preference, artifacts });
+    await runThemeChecks({ window, services, inspect, click, openSettings, menuItem, panels, until, tabCount, preference, artifacts, settings });
     if (process.env.PAPER_SMOKE_WEB_STORE_ID) {
       const { runWebStoreChecks } = require('./web-store-smoke.cjs');
       await runWebStoreChecks({ services, until, id: process.env.PAPER_SMOKE_WEB_STORE_ID });

@@ -10,6 +10,7 @@ const { addressTarget, resolveAddress, webURL } = require('../src/urls.cjs');
 const { readSettings, saveSettings } = require('../src/settings.cjs');
 const { passwordOrigin, validLogin } = require('../src/password-vault.cjs');
 const { Library } = require('../src/library.cjs');
+const { parseSettingsURL, settingsPage } = require('../src/settings-pages.cjs');
 const { storeExtensionId, verifyCRX } = require('../src/web-store.cjs');
 const { faviconCandidates } = require('../src/favicons.cjs');
 const { shouldBlock, siteKey, loadFilterSources } = require('../src/privacy.cjs');
@@ -104,6 +105,16 @@ test('local site completions keep only the origin and support a previous YouTube
   assert.equal(reopened.resolveSite('https://www.youtube.com'), null);
   assert.deepEqual(reopened.recentSuggestions().map(({ kind }) => kind), ['favorite']);
   assert.deepEqual(new Library(null).recentSuggestions(), []);
+});
+
+test('Paper settings routes are canonical and explicitly allowlisted', () => {
+  assert.deepEqual(parseSettingsURL('paper://settings'), settingsPage('settings'));
+  assert.deepEqual(parseSettingsURL('paper://settings/bookmarks/'), settingsPage('bookmarks'));
+  for (const value of ['https://settings/', 'paper://other/', 'paper://settings/assets/library.js',
+    'paper://settings//', 'paper://settings/appearance/../privacy', 'paper://settings/%62ookmarks',
+    'paper://settings:42/', 'paper://settings/bookmarks?q=local', 'paper://settings/bookmarks#test']) {
+    assert.equal(parseSettingsURL(value), undefined);
+  }
 });
 
 test('extension install requires a real store listing and a signed package', () => {

@@ -1,0 +1,58 @@
+const fs = require('node:fs/promises');
+const path = require('node:path');
+
+const settingsOrigin = 'paper://settings';
+const sections = new Map([
+  ['settings', ['/', 'Settings']], ['appearance', ['/appearance', 'Appearance']],
+  ['privacy', ['/privacy', 'Privacy']], ['passwords', ['/passwords', 'Passwords']],
+  ['autofill', ['/autofill', 'Autofill']], ['bookmarks', ['/bookmarks', 'Bookmarks']],
+  ['history', ['/history', 'Search history']], ['downloads', ['/downloads', 'Downloads']],
+  ['extensions', ['/extensions', 'Extensions']], ['about', ['/about', 'About Paper']],
+]);
+const preferenceSections = new Set(['settings', 'appearance', 'privacy', 'passwords', 'about']);
+const privateSections = new Set(['settings', 'about']);
+const assets = new Map([
+  ['settings.css', 'text/css'], ['style.css', 'text/css'], ['themes.css', 'text/css'],
+  ['settings.js', 'text/javascript'], ['library.js', 'text/javascript'], ['logo.png', 'image/png'],
+  ['fonts/InterVariable.woff2', 'font/woff2'],
+]);
+const policy = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
+function settingsPage(section) {
+  const page = sections.get(section);
+  return page && { section, url: settingsOrigin + page[0], title: page[1] };
+}
+
+function parseSettingsURL(input) {
+  if (typeof input !== 'string' || !/^paper:\/\/settings(?:\/(?:[a-z]+\/?)?)?$/i.test(input)) return undefined;
+  const pathname = (input.slice(settingsOrigin.length).toLowerCase().replace(/\/$/, '') || '/');
+  const match = [...sections].find(([, [name]]) => name === pathname);
+  return match && settingsPage(match[0]);
+}
+
+function settingsResource(url) {
+  if (parseSettingsURL(url)) return ['settings.html', 'text/html'];
+  const prefix = settingsOrigin + '/assets/';
+  if (!url.startsWith(prefix)) return undefined;
+  const asset = url.slice(prefix.length);
+  const mime = assets.get(asset);
+  return mime && [asset, mime];
+}
+
+function registerSettingsPages(settingsSession) {
+  settingsSession.webRequest.onBeforeRequest({ urls: ['<all_urls>'] }, ({ url }, respond) =>
+    respond({ cancel: !settingsResource(url) && !url.startsWith('data:image/png;base64,') }));
+  settingsSession.setPermissionCheckHandler(() => false);
+  settingsSession.setPermissionRequestHandler((_page, _permission, decide) => decide(false));
+  settingsSession.protocol.handle('paper', async ({ url, method }) => {
+    const resource = method === 'GET' && settingsResource(url);
+    if (!resource) return new Response(null, { status: 404 });
+    const [file, mime] = resource;
+    const body = await fs.readFile(path.join(__dirname, 'ui', file)).catch(() => null);
+    if (!body) return new Response(null, { status: 404 });
+    return new Response(body, { headers: { 'Content-Type': mime, 'Content-Security-Policy': policy,
+      'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
+  });
+}
+
+module.exports = { settingsPage, parseSettingsURL, preferenceSections, privateSections, registerSettingsPages };

@@ -9,12 +9,13 @@ class Passwords {
   #requests = new Map();
   #working = false;
 
-  constructor(vault, { getWindow, currentPage, settingsVisible, showDialog }) {
+  constructor(vault, { getWindow, currentPage, settingsVisible, showDialog, sendSaved }) {
     this.vault = vault;
     this.getWindow = getWindow;
     this.currentPage = currentPage;
     this.settingsVisible = settingsVisible;
     this.showDialog = showDialog;
+    this.sendSaved = sendSaved;
 
     this.receive = (event, id, result) => {
       if (typeof id !== 'string') return;
@@ -182,7 +183,7 @@ class Passwords {
     } catch {
       error = 'Paper couldn’t open the password vault.';
     }
-    if (this.settingsVisible()) this.getWindow().webContents.send('paper:saved-passwords', { logins, error });
+    if (this.settingsVisible()) this.sendSaved({ logins, error });
   }
 
   remove(id) {

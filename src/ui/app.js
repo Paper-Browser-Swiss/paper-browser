@@ -3,11 +3,6 @@ const address = byId('address');
 const search = byId('search');
 const tabs = byId('tabs');
 const tabElements = new Map();
-const searchEngine = byId('search-engine');
-const passwordPanel = byId('saved-passwords');
-const passwordList = byId('password-list');
-const passwordStatus = byId('passwords-status');
-const managePasswords = byId('manage-passwords');
 const act = (name, value) => window.paper.action(name, value);
 let currentState;
 let addressEdited = false;
@@ -103,7 +98,6 @@ function render(state) {
   if (document.documentElement.dataset.theme !== state.theme) document.documentElement.dataset.theme = state.theme;
   syncTabs(state);
   const previous = currentState;
-  const openingSettings = state.panel === 'settings' && previous?.panel !== 'settings';
   if (state.activeId !== previous?.activeId || state.panel !== previous?.panel ||
       state.active.addressRevision !== previous?.active.addressRevision) {
     addressEdited = false;
@@ -111,22 +105,19 @@ function render(state) {
     renderSuggestions(null);
     byId('address-notice').hidden = true;
   }
-  if (!currentState) {
-    searchEngine.replaceChildren(...state.searchEngines.map(({ id, label }) => new Option(label, id)));
-  }
   currentState = state;
   const { active } = state;
-  const shownURL = state.panel ? '' : active.document || active.url;
+  const shownURL = state.settingsURL || active.document || active.url;
   if (!addressEdited && address.value !== shownURL) address.value = shownURL;
   const secure = shownURL.startsWith('https:') && active.committed && !active.error;
   const connection = byId('connection');
-  connection.disabled = !shownURL || Boolean(active.document);
+  connection.disabled = !shownURL || Boolean(state.settingsURL || active.document);
   const connectionLabel = secure ? 'Connection information and certificate' : 'Connection information';
   connection.title = connectionLabel;
   connection.setAttribute('aria-label', connectionLabel);
-  connection.firstElementChild.textContent = String.fromCodePoint(secure ? 0xe72e : shownURL ? 0xe774 : 0xe721);
-  byId('back').disabled = !state.panel && !active.canGoBack;
-  byId('forward').disabled = Boolean(state.panel) || !active.canGoForward;
+  connection.firstElementChild.textContent = String.fromCodePoint(state.settingsURL ? 0xe713 : secure ? 0xe72e : shownURL ? 0xe774 : 0xe721);
+  byId('back').disabled = !active.canGoBack;
+  byId('forward').disabled = !active.canGoForward;
 
   const reload = byId('reload');
   const label = active.loading ? 'Stop loading' : 'Reload';
@@ -153,47 +144,10 @@ function render(state) {
   const badge = byId('blocked-count');
   badge.hidden = !active.blocked || !active.protected;
   badge.textContent = active.blocked > 999 ? '999+' : active.blocked;
-  byId('settings').hidden = state.panel !== 'settings';
-  if (state.panel !== 'settings' && !passwordPanel.hidden) showPasswords(false);
-  searchEngine.value = state.searchEngine;
   byId('home').hidden = Boolean(state.panel || active.url);
   byId('error').hidden = Boolean(state.panel) || !active.error;
   byId('error-message').textContent = active.error;
-  if (openingSettings) searchEngine.focus();
   window.paperLibrary.render(state, previous);
-}
-
-function showPasswords(open) {
-  managePasswords.setAttribute('aria-expanded', String(open));
-  passwordPanel.hidden = !open;
-  passwordList.replaceChildren();
-  passwordStatus.hidden = false;
-  passwordStatus.textContent = open ? 'Loading saved logins…' : '';
-  if (open) act('show-passwords');
-}
-
-function renderPasswords({ logins, error }) {
-  if (passwordPanel.hidden || currentState?.panel !== 'settings') return;
-  passwordStatus.textContent = error || (logins.length ? '' : 'No saved logins. Use the Passwords menu on a sign-in page to save one.');
-  passwordStatus.hidden = !passwordStatus.textContent;
-  passwordList.replaceChildren();
-  for (const { id, origin, username } of logins) {
-    const row = document.createElement('li');
-    const identity = document.createElement('div');
-    const site = document.createElement('strong');
-    const account = document.createElement('bdi');
-    const remove = document.createElement('button');
-    site.textContent = origin;
-    account.textContent = username || 'Password only';
-    identity.append(site, account);
-    remove.type = 'button';
-    remove.className = 'settings-button';
-    remove.textContent = 'Remove';
-    remove.setAttribute('aria-label', 'Remove saved login for ' + origin);
-    remove.addEventListener('click', () => act('remove-password', id));
-    row.append(identity, remove);
-    passwordList.append(row);
-  }
 }
 
 function selectedCompletion(input) {
@@ -332,16 +286,10 @@ function bindSearch(form, input, anchor = form) {
   });
 }
 
-for (const id of ['back', 'forward', 'reload', 'retry', 'connection', 'close-settings', 'clear-data',
-  'close-history', 'clear-history']) {
+for (const id of ['back', 'forward', 'reload', 'retry', 'connection']) {
   byId(id).addEventListener('click', () => act(id));
 }
-searchEngine.addEventListener('change', () => act('search-engine', searchEngine.value));
 byId('bookmark').addEventListener('click', () => act('toggle-bookmark'));
-managePasswords.addEventListener('click', () => showPasswords(passwordPanel.hidden));
-document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape' && currentState?.panel && event.target !== address) act('close-' + currentState.panel);
-});
 byId('new-tab').addEventListener('click', () => act('new'));
 for (const id of ['protection', 'menu']) {
   byId(id).addEventListener('click', () => {
@@ -359,7 +307,6 @@ bindSearch(byId('address-form'), address, address.closest('.address'));
 bindSearch(byId('search-form'), search);
 
 window.paper.onState(render);
-window.paper.onSavedPasswords(renderPasswords);
 window.paper.onSuggestions(renderSuggestions);
 function showNotice(message) {
   const notice = byId('address-notice');

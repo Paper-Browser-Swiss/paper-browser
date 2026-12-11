@@ -2,10 +2,11 @@
 
 ## Browser shell
 
-Paper 0.2.7 uses Electron 45.7.0 and Chromium 156.0.8078.129. Electron supplies the renderer, compositor, JavaScript engine, network stack, storage, and operating-system integration. The browser interface uses local HTML, CSS, JavaScript, and a bundled font.
+Paper 0.2.8 uses Electron 45.7.0 and Chromium 156.0.8078.129. Electron supplies the renderer, compositor, JavaScript engine, network stack, storage, and operating-system integration. The browser interface uses local HTML, CSS, JavaScript, and a bundled font.
 
 - `src/main.cjs` owns application startup, sessions, and routing for trusted IPC. `src/browser-window.cjs` owns each window’s tabs, navigation, shortcuts, and menus. A tab allocates a `WebContentsView` when first navigated. Only the active page view is attached to each window.
 - `src/ui/` contains the toolbar, start page, and error screen. `src/preload.cjs` exposes a small IPC bridge. The main process verifies the sender, frame, and URL before accepting actions. A Content Security Policy and a dedicated session keep the interface local.
+- `src/settings-pages.cjs` serves `paper://settings/` and its section URLs as a local HTML document in a separate in-memory session. It accepts a fixed list of routes and assets and applies a Content Security Policy. Only the active settings view’s main frame can invoke the settings bridge. Regular website sessions have no protocol handler for these pages. The address bar and tab show the current section, and the main process handles section Back and Forward within the settings tab. [Electron custom protocols and sessions](https://www.electronjs.org/docs/latest/api/protocol#using-protocol-with-a-custom-partition-or-session)
 - The tab strip captures the pointer during a drag and springs neighboring tabs from their current positions. It commits the final order to the main process. Crossing the strip’s detach threshold transfers the existing view into a window under the desktop cursor while the drag is active. A detached private tab retains its in-memory session until the last window using that session closes. [Electron window positioning](https://www.electronjs.org/docs/latest/api/browser-window#winsetpositionx-y-animate) · [Electron screen coordinates](https://www.electronjs.org/docs/latest/api/screen#screengetcursorscreenpoint)
 - The bookmark bar reports its animated height from the trusted renderer. The main process positions the page view to follow that edge. The bar and bookmark manager use the favicon already saved with the bookmark, with a globe for sites without one.
 - Websites run with a Chromium sandbox, context isolation, site isolation, and no Node integration. A sandboxed preload handles password requests addressed to the active top-level frame. It exposes no API to site scripts. Paper accepts HTTP and HTTPS at the top level, starts typed hostnames over HTTPS, and rejects certificate failures.
@@ -47,7 +48,7 @@ Clicking the empty address bar, pressing Ctrl+L into an empty bar, or pressing D
 
 Paper focuses the address field when a window opens to a blank tab. The text the user typed stays in the field when a suggestion closes or focus moves away. While the address is being edited, page-driven URL updates leave the draft in place. Tab or panel changes and explicit browser navigation reset the address draft. When Enter arrives before the renderer displays a completion, the main process can accept the corresponding suggestion using the field, query, and edit number. Otherwise it can submit the text the user entered.
 
-The address bar star saves or removes from the same local bookmark library used by the start page, bookmarks bar, and manager. The toolbar menus use a trusted in-window view. They pass display data and action indexes to that view. Main-process callbacks stay bound to the current menu and session.
+The address bar star saves or removes from the same local bookmark library used by the start page, bookmarks bar, and `paper://settings/bookmarks`. The toolbar menus use a trusted in-window view. They pass display data and action indexes to that view. Main-process callbacks stay bound to the current menu and session.
 
 ## Chrome Web Store
 

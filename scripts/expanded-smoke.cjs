@@ -2,9 +2,11 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { app } = require('electron');
+const { settingsChecks } = require('./settings-smoke.cjs');
 
 async function expandedChecks({ services, window, activeTab, inspect, site, until, click, tabCount }) {
   const normal = services.allWindows()[0];
+  const settings = settingsChecks(window, until);
   const perform = (action, value) => normal.perform(action, value);
   const page = () => activeTab().view.webContents;
   perform('navigate', site + '/next');
@@ -21,10 +23,10 @@ async function expandedChecks({ services, window, activeTab, inspect, site, unti
   assert.equal(page().getZoomFactor(), 1);
 
   perform('downloads');
-  await until(() => inspect('document.querySelector("#download-list").textContent.includes("Show in folder")'), 'completed download manager entry');
+  await until(() => settings.inspect('document.querySelector("#download-list")?.textContent.includes("Show in folder")'), 'completed download manager entry');
   perform('close-panel', 'downloads');
   perform('history');
-  await until(() => inspect('document.querySelector("#visited-pages").textContent.includes("/next")'), 'full browsing history');
+  await until(() => settings.inspect('document.querySelector("#visited-pages")?.textContent.includes("/next")'), 'full browsing history');
   perform('close-history');
 
   perform('print-preview');
@@ -76,7 +78,7 @@ async function expandedChecks({ services, window, activeTab, inspect, site, unti
     await until(() => activeTab().committed && !activeTab().loading && activeTab().url.endsWith('/extension-fixture'), 'extension test navigation');
     await until(() => page().executeJavaScript('document.documentElement.dataset.paperExtension === "loaded"'), 'unpacked extension content script');
     perform('extensions');
-    await until(() => inspect('document.querySelector("#extension-list").textContent.includes("Paper fixture extension")'), 'extension manager listing');
+    await until(() => settings.inspect('document.querySelector("#extension-list")?.textContent.includes("Paper fixture extension")'), 'extension manager listing');
     perform('close-panel', 'extensions');
   } finally {
     extensionAPI.removeExtension(extension.id);

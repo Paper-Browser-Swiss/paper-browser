@@ -1,11 +1,11 @@
 {
   "name": "paper-browser",
   "productName": "Paper",
-  "version": "0.2.7",
+  "version": "0.2.8",
   "private": true,
   "description": "A small, privacy-first Chromium browser for Windows.",
   "author": "Paper contributors",
-  "repository": "https://github.com/lhauri/paper.git",
+  "repository": "https://github.com/Paper-Browser-Swiss/paper-browser.git",
   "main": "src/main.cjs",
   "scripts": {
     "start": "electron .",
