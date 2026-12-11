@@ -1,5 +1,17 @@
 # Paper Windows build record
 
+## 0.3.0-beta.12 Windows browsing shortcuts
+
+Built for Windows x64 on 11 December 2026.
+
+| Artifact | Value |
+| --- | --- |
+| Installer | `Paper-Setup-0.3.0-beta.12-x64.exe` |
+| Bytes | 127,366,775 |
+| SHA-256 | `370ef1e36af2018cda93250f7ca1118d96141ad7303cdfab50b03bba4739de8e` |
+
+All 25 unit tests and the Chromium smoke suite passed. The browser checks confirmed cache-bypass request headers, tab duplication and movement, the MHTML save, read-only HTML source, and hiding an address suggestion while retaining its bookmark. A native Windows Ctrl+wheel check zoomed from 100% to 110% and back to 100%. The packaged app contains the tested changes, and the Ed25519 update manifest matches the installer.
+
 ## 0.3.0-beta.11 visible Windows updater
 
 Built and installed on 11 December 2026 as a per-user Windows x64 update.

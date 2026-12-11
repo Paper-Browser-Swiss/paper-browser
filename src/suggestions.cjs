@@ -97,6 +97,19 @@ class Suggestions {
     return false;
   }
 
+  dismiss({ field, term, edit } = {}, getRemaining) {
+    const state = this.state;
+    if (!state || state.field !== field || field === 'password' || state.term !== term || state.edit !== edit) return;
+    const item = state.items[state.selected];
+    if (!item) return;
+    const remaining = getRemaining(item);
+    if (!remaining) return;
+    if (!remaining.length) return this.clear(field);
+    this.state = { ...state, items: remaining, selected: Math.min(state.selected, remaining.length - 1),
+      inline: -1, token: ++this.serial };
+    this.render();
+  }
+
   pick(token, index) {
     if (this.state?.token !== token || !Number.isInteger(index)) return false;
     const item = this.state.items[index];

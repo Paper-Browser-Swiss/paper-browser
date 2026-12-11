@@ -4,7 +4,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const http = require('node:http');
 const { setTimeout: wait } = require('node:timers/promises');
-const { app, BrowserWindow } = require('electron');
+const { app, BrowserWindow, dialog } = require('electron');
 const { dialogChecks } = require('./dialog-smoke.cjs');
 const { toolbarMenuChecks } = require('./toolbar-menu-smoke.cjs');
 const { settingsChecks } = require('./settings-smoke.cjs');
@@ -23,7 +23,7 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
   const ui = window.webContents;
   let port;
   const server = http.createServer((request, response) => {
-    received.push({ host: request.headers.host, url: request.url, gpc: request.headers['sec-gpc'],
+    received.push({ host: request.headers.host, url: request.url, gpc: request.headers['sec-gpc'], cache: request.headers['cache-control'],
       cookie: request.headers.cookie });
     response.setHeader('Cache-Control', 'no-store');
     const nested = request.url === '/next';
@@ -89,6 +89,58 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
   }
   const artifacts = path.resolve(__dirname, '..', '..', 'paper-verification');
   await fs.mkdir(artifacts, { recursive: true });
+
+  async function shortcutChecks() {
+    const key = (target, keyCode, modifiers) => {
+      for (const type of ['keyDown', 'keyUp']) target.sendInputEvent({ type, keyCode, modifiers });
+    };
+    const original = activeTab();
+    for (const [code, modifiers] of [['R', ['control', 'shift']], ['F5', ['shift']]]) {
+      const start = received.length;
+      key(page(), code, modifiers);
+      await until(() => !activeTab().loading && received.slice(start).some(({ url, cache }) =>
+        url === '/' && cache === 'no-cache'), 'cache bypass with ' + code);
+    }
+    // Electron's synthetic wheel input does not carry Chromium's native page-zoom action.
+    page().emit('zoom-changed', {}, 'in');
+    assert.ok(Math.abs(page().getZoomFactor() - 1.1) < 0.005);
+    page().emit('zoom-changed', {}, 'out');
+    assert.ok(Math.abs(page().getZoomFactor() - 1) < 0.005);
+
+    key(page(), 'D', ['control']);
+    await until(() => activeTab().id !== original.id && activeTab().committed && !activeTab().loading &&
+      activeTab().url === original.url, 'Ctrl+D duplicates the active page');
+    const duplicate = activeTab().id;
+    key(page(), 'PageUp', ['control', 'shift']);
+    await until(() => inspect('document.querySelector(".tab:first-child").classList.contains("active")'),
+      'Ctrl+Shift+Page Up moves the active tab left');
+    key(page(), 'PageDown', ['control', 'shift']);
+    await until(() => inspect('document.querySelector(".tab:last-child").classList.contains("active")'),
+      'Ctrl+Shift+Page Down moves the active tab right');
+    assert.equal(activeTab().id, duplicate);
+    await click('.tab.active .tab-close');
+    await until(() => activeTab().id === original.id, 'restore original tab');
+
+    key(page(), 'U', ['control']);
+    await until(() => activeTab().source && activeTab().committed && !activeTab().loading,
+      'Ctrl+U opens a source tab');
+    assert.equal(page().getURL(), 'view-source:' + original.url);
+    assert.match(await page().executeJavaScript('document.body.innerText'), /<video id="video"/);
+    assert.equal(await page().executeJavaScript('document.querySelector("#video") === null'), true);
+    await click('.tab.active .tab-close');
+    await until(() => activeTab().id === original.id, 'close source tab');
+
+    const filename = path.join(app.getPath('userData'), 'Saved webpage.mhtml');
+    const showSaveDialog = dialog.showSaveDialog;
+    dialog.showSaveDialog = async () => ({ canceled: false, filePath: filename });
+    try {
+      key(page(), 'S', ['control']);
+      await until(async () => (await fs.readFile(filename, 'utf8').catch(() => '')).includes('Paper smoke page'),
+        'Ctrl+S saves the webpage archive');
+      await checkNotice(window, until, 'Webpage saved');
+    } finally { dialog.showSaveDialog = showSaveDialog; }
+    console.log('Browser shortcut checks verified cache bypass, mouse zoom, tab duplication and movement, inert page source, and MHTML saving.');
+  }
 
   try {
     await until(() => tabCount(1), 'new tab');
@@ -211,6 +263,7 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
     window.show();
     window.focus();
     await until(() => window.isFocused(), 'focused video test window');
+    await shortcutChecks();
     page().focus();
     assert.equal(await page().executeJavaScript(`document.querySelector('#video').dispatchEvent(new MouseEvent('dblclick'));
       typeof window.fullscreenAttempt;`, true), 'object', 'the fixture received the double-click');
@@ -256,7 +309,7 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
     assert.equal(activeTab().blocked, 0);
     assert.notEqual(await page().executeJavaScript('getComputedStyle(document.querySelector("#ad-slot")).display'), 'none');
     assert.deepEqual(JSON.parse(await fs.readFile(preference, 'utf8')), {
-      searchEngine: 'duckduckgo', customSearch, siteExceptions: ['paper.test'],
+      searchEngine: 'duckduckgo', customSearch, siteExceptions: ['paper.test'], zoomLevels: {},
     });
     toggleSite(activeTab());
     await until(() => !activeTab().loading && activeTab().blocked >= 2, 'site exception being removed');

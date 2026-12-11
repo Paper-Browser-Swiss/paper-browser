@@ -37,13 +37,19 @@ Paper fills visible top-level sign-in forms whose controls submit by POST to the
 | Ctrl+1 through Ctrl+8 | Select that tab from the left |
 | Ctrl+9 | Select the rightmost tab |
 | Ctrl+Left / Ctrl+Right | Switch to the previous or next tab, wrapping at the ends |
-| Ctrl+D | Bookmark the current page |
+| Ctrl+D | Duplicate the current tab |
+| Ctrl+Shift+Page Up / Page Down | Move the current tab left or right |
 | Ctrl+Shift+B | Toggle the bookmarks bar |
 | Ctrl+Shift+O | Open Bookmarks |
 | Ctrl+H | Open search history |
 | Ctrl+, | Open Settings |
 | Ctrl+Tab / Ctrl+Shift+Tab | Switch tabs |
 | Ctrl+R or F5 | Reload or stop loading |
+| Ctrl+Shift+R or Shift+F5 | Reload and bypass the cache |
+| Shift+Delete | Hide the highlighted address-bar suggestion |
+| Ctrl+S | Save the current webpage as an MHTML archive |
+| Ctrl+U | Open the current webpage’s HTML source in a new tab |
+| Ctrl+mouse wheel | Zoom the webpage |
 | Alt+Left / Alt+Right | Go back or forward |
 
 ## Develop and build on Windows

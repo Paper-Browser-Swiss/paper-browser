@@ -164,7 +164,8 @@ function render(state) {
 
   const bookmark = byId('bookmark');
   const bookmarkLabel = active.bookmarked ? 'Remove bookmark' : 'Bookmark this page';
-  bookmark.hidden = Boolean(state.panel || state.privateMode || !active.committed || !active.url || active.document || active.error);
+  bookmark.hidden = Boolean(state.panel || state.privateMode || !active.committed || !active.url || active.document ||
+    active.error || active.source);
   bookmark.title = bookmarkLabel;
   bookmark.setAttribute('aria-label', bookmarkLabel);
   bookmark.setAttribute('aria-pressed', String(Boolean(active.bookmarked)));
@@ -267,6 +268,15 @@ function bindSearch(form, input, anchor = form) {
     }
     const selected = selectedCompletion(input);
     const hasSuggestions = suggestionState?.field === field && suggestionState.term === query().term;
+    if (hasSuggestions && suggestionState.selected >= 0 && event.key === 'Delete' && event.shiftKey &&
+        !event.ctrlKey && !event.altKey && !event.metaKey) {
+      event.preventDefault();
+      if (!event.repeat) {
+        discardCompletion(input);
+        act('suggest-dismiss', { ...query(), edit: suggestionState.edit });
+      }
+      return;
+    }
     if (selected && !event.shiftKey && !event.ctrlKey && !event.altKey && ['Tab', 'ArrowRight', 'End'].includes(event.key)) {
       event.preventDefault();
       input.setSelectionRange(input.value.length, input.value.length);

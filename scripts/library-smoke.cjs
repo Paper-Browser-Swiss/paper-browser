@@ -343,6 +343,19 @@ async function runLibraryChecks({ window, activeTab, site, until, click, inspect
     document.querySelector('#address-form').requestSubmit();`);
   await until(() => videoNavigations.includes('https://youtube.com/'), 'submitted the displayed address as suggestions closed');
 
+  await type('address', 'paper second');
+  const dismissPopup = await popupContaining('Paper second page');
+  await key('address', 'ArrowDown');
+  await until(() => dismissPopup.webContents.executeJavaScript('!!document.querySelector("button.active")'),
+    'highlighted the bookmark suggestion');
+  for (const type of ['keyDown', 'keyUp']) window.webContents.sendInputEvent({ type, keyCode: 'Delete', modifiers: ['shift'] });
+  await until(() => !suggestionsView(), 'Shift+Delete dismisses the highlighted suggestion');
+  const savedLibrary = await readLibrary();
+  assert.ok(savedLibrary.favorites.some(({ id }) => id === first.id), 'the dismissed suggestion retains its bookmark');
+  assert.ok(savedLibrary.dismissedSuggestions.includes('favorite:' + first.id));
+  await type('address', 'paper second');
+  assert.equal(await inspect('document.querySelector("#address").getAttribute("aria-expanded")'), 'false');
+
   await menuItem('Search history');
   await until(() => settings.visible('history'), 'reopened search history');
   await settings.click('#clear-history');

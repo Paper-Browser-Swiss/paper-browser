@@ -25,6 +25,11 @@ class Documents {
   }
 
   remove(url) { this.#files.delete(url); }
+
+  duplicate(session, url) {
+    const entry = this.#files.get(url);
+    if (entry?.session === session) return this.add(session, entry.bytes);
+  }
 }
 
 module.exports = { Documents, PDF_LIMIT };

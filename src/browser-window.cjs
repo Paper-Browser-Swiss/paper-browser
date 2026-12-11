@@ -81,6 +81,7 @@ async function createBrowserWindow(services, options = {}) {
   let browserFullscreen = false;
   let find;
   let bookmarkBarHeight = 0;
+  let savingPage = false;
   let tabWindowDrag;
   let passwordSuggestion;
   const extensionIcons = new Map();
@@ -102,7 +103,7 @@ async function createBrowserWindow(services, options = {}) {
   function passwordPage() {
     if (privateMode || !window || window.isDestroyed() || panel) return null;
     const tab = activeTab();
-    if (!tab?.committed || tab.error) return null;
+    if (!tab?.committed || tab.error || tab.source) return null;
     const origin = passwordOrigin(tab.url);
     const page = contents(tab);
     if (!origin || !page || page.isDestroyed() || page.getURL() !== tab.url) return null;
@@ -132,7 +133,7 @@ async function createBrowserWindow(services, options = {}) {
     const tab = activeTab();
     if (!tab) return;
     const page = contents(tab);
-    const storeId = !privateMode && !panel && tab.committed && !tab.error && storeExtensionId(tab.url);
+    const storeId = !privateMode && !panel && tab.committed && !tab.error && !tab.source && storeExtensionId(tab.url);
     if (storeId && page && !page.isDestroyed()) page.send('paper:store-state', {
       id: storeId, busy: storeInstalls.has(storeId), installed: Boolean(browsing.extensions.getExtension(storeId)),
     });
@@ -161,8 +162,8 @@ async function createBrowserWindow(services, options = {}) {
       searchEngines,
       settingAvailability: panel ? { 'custom-search': settings.searchEngine === 'custom', 'clear-on-exit': Boolean(settings.clearOnExit),
         'password-saving': settings.offerPasswords !== false } : undefined,
-      tabs: [...tabs.values()].map(({ id, title, url, sections, favicon, audible, muted }) =>
-        ({ id, title, paperPage: !url || Boolean(sections), favicon, audible, muted })),
+      tabs: [...tabs.values()].map(({ id, title, url, sections, source, favicon, audible, muted }) =>
+        ({ id, title, paperPage: !url || Boolean(sections) || source, favicon, audible, muted })),
       downloads: panel === 'downloads' && !privateMode ? services.downloads.list() : [],
       visitHistory: panel === 'history' ? library.pages : [],
       historyIcons: panel === 'history' ? library.historyIcons() : {},
@@ -189,8 +190,9 @@ async function createBrowserWindow(services, options = {}) {
         return extension ? [describeExtension(extension)] : [];
       }),
       active: tab && {
-        url: tab.url,
-        bookmarked: !privateMode && tab.committed && library.favorites.some(({ url }) => url === tab.url),
+        url: tab.source ? 'view-source:' + tab.url : tab.url,
+        source: tab.source,
+        bookmarked: !privateMode && tab.committed && !tab.source && library.favorites.some(({ url }) => url === tab.url),
         document: tab.url === tab.documentURL ? tab.documentTitle : '',
         addressRevision: tab.addressRevision,
         error: tab.error,
@@ -304,7 +306,7 @@ async function createBrowserWindow(services, options = {}) {
     const index = order.indexOf(id);
     tabs.delete(id);
     if (tab.documentURL) services.documents.remove(tab.documentURL);
-    if (replace && webURL(tab.url)) {
+    if (replace && !tab.source && webURL(tab.url)) {
       closedTabs.unshift(tab.url);
       closedTabs.length = Math.min(closedTabs.length, 30);
     }
@@ -351,9 +353,9 @@ async function createBrowserWindow(services, options = {}) {
       if (tab.id === activeId) clearSuggestions();
       tab.navigation++;
       tab.blocked = 0;
-      tab.title = tab.documentURL === url ? tab.documentTitle : target.hostname;
+      tab.title = tab.source ? 'Source · ' + target.hostname : tab.documentURL === url ? tab.documentTitle : target.hostname;
       tab.faviconSource = undefined;
-      tab.favicon = favicons.get(target.origin) ||
+      tab.favicon = tab.source ? undefined : favicons.get(target.origin) ||
         library.favorites.find((entry) => entry.icon && new URL(entry.url).origin === target.origin)?.icon;
     }
     if (tab.id === activeId) showActivePage();
@@ -382,6 +384,7 @@ async function createBrowserWindow(services, options = {}) {
       webPreferences: { ...tabSettings, session: browsing, plugins: true, devTools: !privateMode, ...(!privateMode && { preload: path.join(__dirname, 'password-forms.cjs') }) },
     });
     const page = view.webContents;
+    page.setZoomMode('manual');
     const listeners = [];
     function on(event, listener) {
       listeners.push([event, listener]);
@@ -394,7 +397,7 @@ async function createBrowserWindow(services, options = {}) {
       blockUpdate = setTimeout(() => { blockUpdate = undefined; publish(); }, 80);
     };
     tab.isForeground = () => Boolean(window && !window.isDestroyed() && tab.id === activeId &&
-      tab.committed && !tab.error && !panel && !dialogs.isOpen);
+      tab.committed && !tab.error && !tab.source && !panel && !dialogs.isOpen);
     tab.settings = settings;
     tab.privateMode = privateMode;
     tab.owner = () => window;
@@ -407,7 +410,7 @@ async function createBrowserWindow(services, options = {}) {
       return { action: 'deny' };
     });
     on('will-frame-navigate', (event) => {
-      if (event.isMainFrame && !canNavigate(tab, event.url)) event.preventDefault();
+      if (event.isMainFrame && (tab.source || !canNavigate(tab, event.url))) event.preventDefault();
     });
     on('will-redirect', (event) => {
       if (event.isMainFrame && !canNavigate(tab, event.url)) event.preventDefault();
@@ -421,10 +424,11 @@ async function createBrowserWindow(services, options = {}) {
     on('did-navigate', (_event, url, status) => {
       setNavigation(tab, url, false);
       setZoom(tab);
+      if (tab.source) return;
       tab.previousPasswordDocument = tab.passwordDocument;
       tab.passwordDocument = { frame: page.mainFrame, url, navigation: tab.navigation, seen: Date.now() };
       tab.responseStatus = status;
-    if (status >= 200 && status < 400 && !privateMode) {
+      if (status >= 200 && status < 400 && !privateMode) {
         try {
           library.visit(url, tab.title);
         } catch {
@@ -435,14 +439,14 @@ async function createBrowserWindow(services, options = {}) {
     on('did-navigate-in-page', (_event, url, isMainFrame) => {
       if (isMainFrame) {
         setNavigation(tab, url, false);
-        if (!privateMode && webURL(url)) {
+        if (!privateMode && !tab.source && webURL(url)) {
           try { library.visit(url, tab.title); } catch { /* A profile error must leave the page usable. */ }
         }
       }
     });
     on('dom-ready', () => {
       const url = page.getURL();
-      if (url !== tab.url || settings.siteExceptions.has(siteKey(url))) return;
+      if (tab.source || url !== tab.url || settings.siteExceptions.has(siteKey(url))) return;
       const { styles } = getPageFilters(services.engine(), url);
       const hidden = settings.hiddenElements?.[webURL(url)?.hostname] || [];
       const custom = hidden.length ? hidden.join(',') + '{display:none!important}' : '';
@@ -454,25 +458,28 @@ async function createBrowserWindow(services, options = {}) {
     });
     on('did-stop-loading', () => {
       tab.loading = false;
-      if (!tab.favicon) refreshTabFavicon(tab);
-      if (!privateMode && tab.committed && webURL(tab.url)) {
+      if (!tab.source && !tab.favicon) refreshTabFavicon(tab);
+      if (!privateMode && !tab.source && tab.committed && webURL(tab.url)) {
         try { library.visit(tab.url, tab.title); } catch { /* Continue browsing if history cannot be written. */ }
       }
       publish();
-      checkSubmittedLogin(tab);
+      if (!tab.source) checkSubmittedLogin(tab);
     });
     on('did-fail-load', (_event, code, description, url, isMainFrame) => {
       if (isMainFrame && code !== -3) markFailed(tab, url, errorMessage(description));
     });
     on('render-process-gone', () => markFailed(tab, tab.url, 'This tab stopped responding.'));
     on('page-title-updated', (_event, title) => {
-      if (title?.trim()) tab.title = title.trim().slice(0, 256);
+      if (!tab.source && title?.trim()) tab.title = title.trim().slice(0, 256);
       publish();
     });
-    on('page-favicon-updated', (_event, icons) => refreshTabFavicon(tab, icons));
+    on('page-favicon-updated', (_event, icons) => { if (!tab.source) refreshTabFavicon(tab, icons); });
     on('audio-state-changed', ({ audible }) => { tab.audible = audible; publish(); });
     on('found-in-page', (_event, result) => {
       if (find?.request === result.requestId && tab.id === activeId) window.webContents.send('paper:find-result', result);
+    });
+    on('zoom-changed', (_event, direction) => {
+      if (tab.id === activeId && !panel && !dialogs.isOpen) setZoom(tab, direction === 'in' ? 1 : -1);
     });
     on('enter-html-full-screen', () => {
       clearSuggestions();
@@ -493,7 +500,7 @@ async function createBrowserWindow(services, options = {}) {
     return view;
   }
 
-  function load(tab, url, focus = true) {
+  function load(tab, url, focus = true, source = false) {
     if (!tab || !canNavigate(tab, url) || clearing) return;
     clearLoginAttempt(tab);
     if (tab.sections) {
@@ -504,10 +511,11 @@ async function createBrowserWindow(services, options = {}) {
       if (tab.id === activeId) panel = '';
     }
     if (focus && tab.id === activeId) tab.addressRevision++;
+    tab.source = source;
     tab.view ??= createView(tab);
     setNavigation(tab, url);
     const page = contents(tab);
-    page.loadURL(url).catch((error) => {
+    page.loadURL(source ? 'view-source:' + url : url).catch((error) => {
       if (error.code !== 'ERR_ABORTED') markFailed(tab, url, errorMessage(error.code || ''));
     });
     if (focus && tab.id === activeId) page.focus();
@@ -561,8 +569,16 @@ async function createBrowserWindow(services, options = {}) {
     const levels = settings.zoomLevels || {};
     const scale = steps === undefined ? levels[origin] || 1 : steps === 0 ? 1 :
       Math.min(3, Math.max(0.5, Math.round((page.getZoomFactor() + steps * 0.1) * 100) / 100));
-    page.setZoomFactor(scale);
-    if (steps === undefined) return;
+    if (steps === undefined) {
+      page.setZoomFactor(scale);
+      return;
+    }
+    for (const candidate of guests.values()) {
+      if (candidate.settings === settings && webURL(candidate.url)?.origin === origin) {
+        const targetPage = contents(candidate);
+        if (targetPage && !targetPage.isDestroyed()) targetPage.setZoomFactor(scale);
+      }
+    }
     settings.zoomLevels = levels;
     if (scale === 1) delete levels[origin];
     else levels[origin] = scale;
@@ -591,14 +607,29 @@ async function createBrowserWindow(services, options = {}) {
     if (announce) publish();
   }
 
+  function shiftTab(offset) {
+    const order = [...tabs.keys()];
+    const index = order.indexOf(activeId);
+    if (!order[index + offset]) return;
+    reorderTabs({ id: activeId, before: order[index + (offset < 0 ? -1 : 2)] ?? null });
+  }
+
+  function duplicateTab(tab) {
+    if (tab.source) return openSource(tab.url);
+    if (tab.documentURL === tab.url) {
+      const copy = services.documents.duplicate(browsing, tab.documentURL);
+      if (copy) return openDocumentTab(copy, tab.documentTitle);
+    }
+    return addTab(settingsPage(tab.sections?.[tab.sectionIndex])?.url || webURL(tab.url)?.href);
+  }
+
   function tabMenu(id) {
     const tab = tabs.get(id);
     if (!tab) return;
     const url = webURL(tab.url)?.href;
-    const address = settingsPage(tab.sections?.[tab.sectionIndex])?.url || url;
     const otherWindows = services.allWindows().filter((entry) => entry !== api && !entry.privateMode);
     Menu.buildFromTemplate([
-      { label: 'Duplicate tab', click: () => addTab(address) },
+      { label: 'Duplicate tab', click: () => duplicateTab(tab) },
       { label: tab.muted ? 'Unmute tab' : 'Mute tab', enabled: Boolean(tab.view), click: () => muteTab(id) },
       { label: 'Move tab to window', enabled: !privateMode && Boolean(url), submenu: [
         { label: 'New window', click: () => moveTab(id) },
@@ -764,11 +795,46 @@ async function createBrowserWindow(services, options = {}) {
   }
 
   function openDocument(bytes, title) {
-    const documentURL = services.documents.add(browsing, bytes);
+    return openDocumentTab(services.documents.add(browsing, bytes), title);
+  }
+
+  function openDocumentTab(documentURL, title) {
     const tab = addTab();
     tab.documentURL = documentURL;
     tab.documentTitle = title;
     load(tab, tab.documentURL);
+  }
+
+  function openSource(url) {
+    const tab = addTab();
+    load(tab, url, true, true);
+  }
+
+  function isWebPage(tab) {
+    return Boolean(!panel && tab?.committed && !tab.error && !tab.source && webURL(tab.url));
+  }
+
+  async function savePage(tab) {
+    if (savingPage || !isWebPage(tab)) return;
+    const page = contents(tab);
+    const revision = tab.navigation;
+    const url = tab.url;
+    savingPage = true;
+    try {
+      const result = await dialog.showSaveDialog(window, {
+        title: 'Save webpage', defaultPath: 'Paper webpage.mhtml',
+        filters: [{ name: 'Webpage archive', extensions: ['mhtml', 'mht'] }],
+      });
+      if (result.canceled || !result.filePath || closing || page.isDestroyed()) return;
+      if (tab.navigation !== revision || tab.url !== url || !tab.committed) {
+        notice('The page changed before it could be saved.');
+        return;
+      }
+      await page.savePage(result.filePath, 'MHTML');
+      notice('Webpage saved');
+    } finally {
+      savingPage = false;
+    }
   }
 
   async function pickPDF() {
@@ -917,8 +983,8 @@ async function createBrowserWindow(services, options = {}) {
     const passwordMenu = await passwords.menu(passwordPage());
     if (!window || window.isDestroyed()) return;
     const tab = activeTab();
-    const address = settingsPage(panel)?.url || tab?.url;
-    const favorite = !privateMode && tab?.committed && library.favorites.find((entry) => entry.url === tab.url);
+    const address = settingsPage(panel)?.url || (tab?.source ? 'view-source:' + tab.url : tab?.url);
+    const favorite = !privateMode && isWebPage(tab) && library.favorites.find((entry) => entry.url === tab.url);
     showMenu([
       { label: 'New window', accelerator: 'Ctrl+N', click: () => services.open({ privateMode }) },
       { label: 'New private window', accelerator: 'Ctrl+Shift+N', click: () => services.open({ privateMode: true }) },
@@ -932,7 +998,7 @@ async function createBrowserWindow(services, options = {}) {
         enabled: !privateMode, click: () => perform('toggle-bookmarks-bar') },
       favorite
         ? { label: 'Remove bookmark', enabled: !panel, click: () => toggleBookmark(tab) }
-        : { label: 'Bookmark this page', accelerator: 'Ctrl+D', enabled: !privateMode && !panel && Boolean(tab?.committed),
+        : { label: 'Bookmark this page', enabled: !privateMode && isWebPage(tab),
           click: () => favoritePage(tab) },
       passwordMenu,
       { label: 'Page', submenu: [
@@ -943,7 +1009,9 @@ async function createBrowserWindow(services, options = {}) {
         { label: 'Open PDF…', accelerator: 'Ctrl+O', click: () => perform('open-pdf') },
         { label: 'Print…', accelerator: 'Ctrl+P', click: () => perform('print') },
         { label: 'Print preview', click: () => perform('print-preview') },
+        { label: 'Save webpage…', accelerator: 'Ctrl+S', enabled: isWebPage(tab), click: () => perform('save-page') },
         { label: 'Save as PDF…', click: () => perform('save-pdf') },
+        { label: 'View page source', accelerator: 'Ctrl+U', enabled: isWebPage(tab), click: () => perform('view-source') },
         { label: 'Picture-in-picture', click: () => perform('pip') },
         { label: 'Fullscreen', accelerator: 'F11', click: () => perform('fullscreen') },
       ] },
@@ -1059,7 +1127,7 @@ async function createBrowserWindow(services, options = {}) {
   }
 
   function toggleBookmark(tab) {
-    if (privateMode || panel || !tab?.committed || !webURL(tab.url)) return;
+    if (privateMode || !isWebPage(tab)) return;
     const bookmark = library.favorites.find(({ url }) => url === tab.url);
     if (!bookmark) return favoritePage(tab);
     const error = updateLibrary(() => library.removeFavorite(bookmark.id));
@@ -1389,6 +1457,10 @@ async function createBrowserWindow(services, options = {}) {
     suggestions.clear(field);
   }
 
+  function matchingSuggestions(field, term) {
+    return field === 'address' && term === '' ? library.recentSuggestions() : library.suggest(term);
+  }
+
   function currentPasswordSuggestion(context) {
     const stored = passwordSuggestion?.context;
     return stored && context && stored.frame === context.frame && stored.url === context.url &&
@@ -1575,11 +1647,14 @@ async function createBrowserWindow(services, options = {}) {
     const page = contents(tab);
     switch (action) {
       case 'new': addTab(); break;
+      case 'duplicate': if (tab) duplicateTab(tab); break;
       case 'new-window': services.open({ privateMode }); break;
       case 'private-window': services.open({ privateMode: true }); break;
       case 'reopen': if (closedTabs.length) addTab(closedTabs.shift()); break;
       case 'home': addTab(!privateMode && settings.homePage || undefined); break;
       case 'reorder': reorderTabs(value); break;
+      case 'shift-tab-left': shiftTab(-1); break;
+      case 'shift-tab-right': shiftTab(1); break;
       case 'tab-window-drag': void beginTabWindowDrag(value); break;
       case 'tab-menu': tabMenu(value); break;
       case 'mute-tab': muteTab(value); break;
@@ -1602,6 +1677,8 @@ async function createBrowserWindow(services, options = {}) {
       case 'print': if (page && !panel) page.print({}, (ok) => { if (!ok) notice('Printing was cancelled or unavailable.'); }); break;
       case 'print-preview': if (!panel) void exportPDF(true).catch(() => notice('Paper couldn’t preview this page.')); break;
       case 'save-pdf': if (!panel) void exportPDF(false).catch(() => notice('Paper couldn’t save the PDF.')); break;
+      case 'save-page': void savePage(tab).catch(() => notice('Paper couldn’t save this webpage.')); break;
+      case 'view-source': if (isWebPage(tab)) openSource(tab.url); break;
       case 'pip': if (!panel) void pictureInPicture(); break;
       case 'fullscreen':
         if (tab?.fullscreen) page.executeJavaScript('document.exitFullscreen()').catch(() => {});
@@ -1662,16 +1739,21 @@ async function createBrowserWindow(services, options = {}) {
           page.navigationHistory.goForward();
         }
         break;
-      case 'reload':
-        if (panel) settingsView.webContents.reload();
-        else if (tab?.loading) page?.stop();
-        else if (tab?.error) load(tab, tab.url);
+      case 'reload': case 'reload-hard': {
+        const hard = action === 'reload-hard';
+        if (panel) {
+          if (hard) settingsView.webContents.reloadIgnoringCache();
+          else settingsView.webContents.reload();
+        } else if (tab?.loading && !hard) page?.stop();
+        else if (tab?.error) load(tab, tab.url, true, tab.source);
         else if (page) {
           clearLoginAttempt(tab);
           tab.addressRevision++;
-          page.reload();
+          if (hard) page.reloadIgnoringCache();
+          else page.reload();
         }
         break;
+      }
       case 'retry': load(tab, tab?.url); break;
       case 'navigate': submitAddress(value); break;
       case 'focus': focusAddress(true); break;
@@ -1682,7 +1764,6 @@ async function createBrowserWindow(services, options = {}) {
       case 'search-engine': if (panel === 'settings') changeSearchEngine(value); break;
       case 'clear-data': if (panel === 'privacy' || (privateMode && panel === 'settings')) clearBrowsingData(); break;
       case 'clear-history': if (panel === 'history') clearSearchHistory(); break;
-      case 'favorite-page': favoritePage(tab); break;
       case 'open-favorite': openLibraryItem({ kind: 'favorite', id: value }); break;
       case 'bookmark-menu': bookmarkMenu(value); break;
       case 'reorder-bookmark': {
@@ -1702,13 +1783,19 @@ async function createBrowserWindow(services, options = {}) {
         if (typeof value?.term === 'string' && value.term.length <= 16_384 &&
             ['address', 'search'].includes(value.field) &&
             (value.field === 'address' || (!panel && !tab?.url))) {
-          const items = value.field === 'address' && value.term === ''
-            ? library.recentSuggestions() : library.suggest(value.term);
+          const items = matchingSuggestions(value.field, value.term);
           clearSuggestions('password');
           suggestions.update(value, items);
         }
         break;
       case 'suggest-step': if (value) suggestions.step(value); break;
+      case 'suggest-dismiss':
+        if (!privateMode && value) suggestions.dismiss(value, (item) => {
+          const error = updateLibrary(() => library.dismissSuggestion(item));
+          if (error) { notice(error); return null; }
+          return matchingSuggestions(value.field, value.term);
+        });
+        break;
       case 'suggest-accept':
         if (value && !suggestions.accept(value) && value.fallback) submitAddress(value.fallback);
         break;
@@ -1744,13 +1831,14 @@ async function createBrowserWindow(services, options = {}) {
         return;
       }
       let action;
-      if (unmodifiedControl) action = { n: 'new-window', l: 'focus', t: 'new', w: 'close', r: 'reload', d: 'favorite-page',
-        h: 'history', ',': 'settings', f: 'find', j: 'downloads', p: 'print', o: 'open-pdf',
+      if (unmodifiedControl) action = { n: 'new-window', l: 'focus', t: 'new', w: 'close', r: 'reload', d: 'duplicate',
+        h: 'history', ',': 'settings', f: 'find', j: 'downloads', p: 'print', o: 'open-pdf', s: 'save-page', u: 'view-source',
         '+': 'zoom-in', '=': 'zoom-in', '-': 'zoom-out', '0': 'zoom-reset' }[key];
       else if (input.control && input.shift && !input.alt) action = { n: 'private-window', t: 'reopen', i: 'devtools',
-        b: 'toggle-bookmarks-bar', o: 'books', '+': 'zoom-in' }[key];
+        b: 'toggle-bookmarks-bar', o: 'books', '+': 'zoom-in', r: 'reload-hard',
+        pageup: 'shift-tab-left', pagedown: 'shift-tab-right' }[key];
       else if (input.alt && !input.control) action = { arrowleft: 'back', arrowright: 'forward' }[key];
-      else if (key === 'f5') action = 'reload';
+      else if (key === 'f5') action = input.shift ? 'reload-hard' : 'reload';
       else if (key === 'f11') action = 'fullscreen';
       else if (key === 'escape' && find) action = 'find-close';
 
@@ -1871,7 +1959,8 @@ async function createBrowserWindow(services, options = {}) {
   const api = {
     window, privateMode, browsing, activeTab, toggleSite, settings, publish, updateTheme,
     extensionUnloaded(id) { extensionIcons.delete(id); extensionPanels.unload(id); },
-    snapshot: () => ({ tabs: [...tabs.values()].map((tab) => settingsPage(tab.sections?.[tab.sectionIndex])?.url || webURL(tab.url)?.href || ''),
+    snapshot: () => ({ tabs: [...tabs.values()].map((tab) =>
+      settingsPage(tab.sections?.[tab.sectionIndex])?.url || (!tab.source && webURL(tab.url)?.href) || ''),
       activeIndex: [...tabs.keys()].indexOf(activeId) }),
     accept(tab, replaceBlank, focus = true, before = null) {
       if (replaceBlank && tabs.size === 1 && !activeTab()?.url) tabs.delete(activeId);
