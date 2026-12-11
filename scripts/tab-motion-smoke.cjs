@@ -11,7 +11,7 @@ async function checkWindowsPointer({ services, site, until }) {
   const destination = await services.open({ hidden: true, tabs: [site + '/next'],
     bounds: { x: x + 820, y: y + 250, width: 640, height: 460 } });
   const { window } = source;
-  const drivePointer = async (steps) => {
+  const drivePointer = async (steps, measuredWindow = window) => {
     const { stdout } = await promisify(execFile)('node', ['-e', `
       const koffi = require(process.env.PAPER_NATIVE_TEST_KOFFI);
       const user32 = koffi.load('user32.dll');
@@ -19,6 +19,9 @@ async function checkWindowsPointer({ services, site, until }) {
       const setCursor = user32.func('int __stdcall SetCursorPos(int x, int y)');
       const mouse = user32.func('void __stdcall mouse_event(uint32_t flags, uint32_t x, uint32_t y, uint32_t data, uintptr_t extra)');
       const visible = user32.func('int __stdcall IsWindowVisible(uintptr_t hwnd)');
+      const pointType = koffi.struct({ x: 'int', y: 'int' });
+      const windowAt = user32.func('WindowFromPoint', 'uintptr_t', [pointType]);
+      const root = user32.func('uintptr_t __stdcall GetAncestor(uintptr_t hwnd, uint32_t flag)');
       const rect = koffi.struct({ left: 'int', top: 'int', right: 'int', bottom: 'int' });
       const getBounds = user32.func('GetWindowRect', 'int', ['uintptr_t', koffi.out(koffi.pointer(rect))]);
       const wait = require('node:timers/promises').setTimeout;
@@ -32,10 +35,11 @@ async function checkWindowsPointer({ services, site, until }) {
             } else if (action === 'wait') await wait(point);
             else if (action === 'down') mouse(2, 0, 0, 0, 0);
             else if (action === 'up') mouse(4, 0, 0, 0, 0);
-            else if (action === 'measure') {
+            else if (action === 'measure' || action === 'measure-point') {
+              const measuredHandle = action === 'measure' ? handle : root(windowAt(point), 2);
               const bounds = {};
-              getBounds(handle, bounds);
-              console.log(JSON.stringify({ ...bounds, visible: Boolean(visible(handle)) }));
+              getBounds(measuredHandle, bounds);
+              console.log(JSON.stringify({ ...bounds, handle: String(measuredHandle), visible: Boolean(visible(measuredHandle)) }));
             }
           }
         } finally {
@@ -44,7 +48,7 @@ async function checkWindowsPointer({ services, site, until }) {
         }
       })().catch(error => { console.error(error); process.exitCode = 1; });
     `], { windowsHide: true, env: { ...process.env, PAPER_NATIVE_TEST_KOFFI: require.resolve('koffi'),
-      PAPER_NATIVE_TEST_INPUT: JSON.stringify({ steps, handle: String(window.getNativeWindowHandle().readBigUInt64LE()),
+      PAPER_NATIVE_TEST_INPUT: JSON.stringify({ steps, handle: String(measuredWindow.getNativeWindowHandle().readBigUInt64LE()),
         restore: screen.dipToScreenPoint(screen.getCursorScreenPoint()) }) } });
     return JSON.parse(stdout.trim());
   };
@@ -53,6 +57,8 @@ async function checkWindowsPointer({ services, site, until }) {
     ['move', point(bounds, 65, 16)], ['wait', 90], ['down'], ['wait', 65],
     ['move', point(bounds, 77, 16)], ['wait', 150],
   ];
+  let floatWindow;
+  const open = services.open;
   try {
     destination.window.showInactive();
     window.setAlwaysOnTop(true);
@@ -80,8 +86,42 @@ async function checkWindowsPointer({ services, site, until }) {
     ]);
     assert.equal(joined.visible, false, 'the single-tab window hides when its page joins another strip before mouse-up');
     await until(() => window.isDestroyed() && destination.activeTab().view.webContents === page, 'native window drag joins live page');
+
+    const origin = destination.window;
+    const originBounds = origin.getContentBounds();
+    const firstTab = destination.snapshot().tabs[0];
+    origin.setAlwaysOnTop(true);
+    origin.focus();
+    origin.webContents.focus();
+    let initialFloatX;
+    let floatHandle;
+    let floatTimerMoves = 0;
+    services.open = async (options) => {
+      const entry = await open(options);
+      floatWindow = entry.window;
+      initialFloatX = floatWindow.getBounds().x;
+      floatHandle = String(floatWindow.getNativeWindowHandle().readBigUInt64LE());
+      const set = floatWindow.setPosition.bind(floatWindow);
+      floatWindow.setPosition = (...args) => { floatTimerMoves++; set(...args); };
+      return entry;
+    };
+    const away = point(originBounds, -100, 210);
+    const tornOut = await drivePointer([
+      ...start(originBounds), ['move', point(originBounds, 75, 110)], ['wait', 320],
+      ['move', point(originBounds, -20, 155)], ['wait', 110],
+      ['move', away], ['wait', 160], ['measure-point', away],
+      ['move', point(originBounds, 150, 16)], ['wait', 320], ['up'], ['wait', 180],
+    ], origin);
+    assert.equal(tornOut.handle, floatHandle, 'the detached window follows the held pointer across the screen');
+    assert.ok(tornOut.left < screen.dipToScreenPoint({ x: initialFloatX - 80, y: originBounds.y }).x);
+    assert.ok(floatTimerMoves <= 1, 'the detached window uses native movement after its initial placement');
+    await until(() => floatWindow.isDestroyed() && destination.snapshot().tabs.includes(firstTab),
+      'the same native drag rejoins the source tab strip');
+    console.log('Real Windows pointer verified that a torn-out tab moves natively and can rejoin its strip while held.');
     console.log('Real Windows pointer verified native whole-window movement and joining another strip while held.');
   } finally {
+    services.open = open;
+    if (floatWindow && !floatWindow.isDestroyed()) floatWindow.close();
     if (!window.isDestroyed()) window.close();
     if (!destination.window.isDestroyed()) destination.window.close();
   }
@@ -150,7 +190,60 @@ async function checkSingleTabDrag({ services, site, until }) {
   }
 }
 
+async function checkTabSwapOverlap({ services, site, until }) {
+  const source = await services.open({ hidden: true, tabs: [site, site + '/next'] });
+  const { window } = source;
+  const chrome = window.webContents;
+  const inspect = (code) => chrome.executeJavaScript(code);
+  try {
+    window.show();
+    window.focus();
+    chrome.focus();
+    await until(() => window.isFocused() && source.activeTab()?.committed, 'two-tab drag fixture');
+    const [first, second] = await inspect(`Array.from(document.querySelectorAll('.tab'), row => {
+      const { left, top, width } = row.getBoundingClientRect();
+      return { left, top, width, id: Number(row.dataset.tabId) };
+    })`);
+    const plusLeft = await inspect('document.querySelector("#new-tab").getBoundingClientRect().left');
+    const order = () => inspect('Array.from(document.querySelectorAll(".tab"), row => Number(row.dataset.tabId))');
+    const plusVisibility = () => inspect('getComputedStyle(document.querySelector("#new-tab")).visibility');
+    const grab = 28;
+    const y = Math.round(first.top + 15);
+    const mouse = (type, x) => chrome.sendInputEvent({ type, x, y, button: 'left', clickCount: 1,
+      ...(type === 'mouseMove' && { modifiers: ['leftButtonDown'] }) });
+    const dragTo = async (left) => {
+      const x = Math.round(left + grab);
+      mouse('mouseMove', x);
+      await until(() => inspect(`Math.abs(document.querySelector('.tab.dragging')?.getBoundingClientRect().left -
+        ${x - grab}) <= 1`), 'dragged tab tracks the requested overlap');
+      return x;
+    };
+    const coverage = Math.min(first.width, second.width) * 0.7;
+    const forwardThreshold = second.left - first.width + coverage;
+    const reverseThreshold = first.left + second.width - coverage;
+    mouse('mouseDown', Math.round(first.left + grab));
+    await dragTo(forwardThreshold - 4);
+    assert.deepEqual(await order(), [first.id, second.id], 'just under 70% overlap keeps the right tab in place');
+    assert.equal(await plusVisibility(), 'hidden');
+    assert.equal(await inspect('document.querySelector("#new-tab").getBoundingClientRect().left'), plusLeft);
+    await dragTo(forwardThreshold + 4);
+    assert.deepEqual(await order(), [second.id, first.id], 'just over 70% overlap swaps the tabs');
+    await dragTo(reverseThreshold + 4);
+    assert.deepEqual(await order(), [second.id, first.id], 'reversing keeps the left tab until 70% overlap');
+    await dragTo(reverseThreshold - 4);
+    assert.deepEqual(await order(), [first.id, second.id], 'the left tab swaps after 70% overlap on reversal');
+    const x = await dragTo(forwardThreshold + 4);
+    mouse('mouseUp', x);
+    await until(async () => (await plusVisibility()) === 'visible', 'new-tab button returns on release');
+    await until(() => source.snapshot().tabs.at(-1) === site + '/', 'overlap-based order persists');
+    console.log('Tab overlap verified swaps in both directions and a hidden new-tab button while held.');
+  } finally {
+    if (!window.isDestroyed()) window.close();
+  }
+}
+
 async function runTabMotionChecks({ services, site, until }) {
+  await checkTabSwapOverlap({ services, site, until });
   await checkSingleTabDrag({ services, site, until });
   if (process.platform === 'win32' && process.env.PAPER_SMOKE_NATIVE_TAB_MOTION === '1') {
     await checkWindowsPointer({ services, site, until });

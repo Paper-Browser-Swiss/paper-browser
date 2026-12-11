@@ -1,3 +1,5 @@
+const TAB_SWAP_OVERLAP = 0.7;
+
 function tabDropSlot(x) {
   const strip = document.getElementById('tabs');
   const start = strip.getBoundingClientRect().left - strip.scrollLeft;
@@ -112,14 +114,29 @@ function createTabMotion(strip, send, restore) {
       else if (x > right - 22) strip.scrollLeft += 12;
     }
     const width = row.offsetWidth;
-    const desired = x - grabX;
-    const center = desired + width / 2;
+    const draggedLeft = Math.max(track.left, Math.min(right - width, x - grabX));
+    const draggedRight = draggedLeft + width;
     const start = track.left - strip.scrollLeft;
-    const before = [...strip.children].find((other) =>
-      other !== row && center < start + other.offsetLeft + other.offsetWidth / 2) || null;
+    let before = null;
+    let afterDraggedTab = false;
+    for (const other of strip.children) {
+      if (other === row) {
+        afterDraggedTab = true;
+        continue;
+      }
+      const otherLeft = start + other.offsetLeft;
+      const otherWidth = other.offsetWidth;
+      const overlap = Math.min(width, otherWidth) * TAB_SWAP_OVERLAP;
+      const staysBefore = afterDraggedTab ? draggedRight < otherLeft + overlap :
+        draggedLeft <= otherLeft + otherWidth - overlap;
+      if (staysBefore) {
+        before = other;
+        break;
+      }
+    }
     const previous = before !== row.nextElementSibling && capture();
     if (previous) strip.insertBefore(row, before);
-    current.offset = Math.max(track.left, Math.min(right - width, desired)) - left(row);
+    current.offset = draggedLeft - left(row);
     if (previous) animateFrom(previous);
     place(row, current.offset);
   }

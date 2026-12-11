@@ -823,7 +823,7 @@ async function createBrowserWindow(services, options = {}) {
     if (!drag.floating.window.isDestroyed()) drag.floating.window.close();
   }
 
-  function followTabWindow(drag) {
+  function followTabWindow(drag, useNativeMove = true) {
     const { floating, offset } = drag;
     const target = floating.window;
     const follow = () => {
@@ -866,6 +866,7 @@ async function createBrowserWindow(services, options = {}) {
         }
         drag.source.setDraggedTabPosition(null);
         drag.source = floating;
+        useNativeMove = true;
       }
       if (x !== drag.lastX || y !== drag.lastY) {
         target.setPosition(x, y);
@@ -877,23 +878,43 @@ async function createBrowserWindow(services, options = {}) {
         target.moveTop();
       }
       if (released) void finishTabWindowDrag(drag.id, true);
+      else if (useNativeMove && drag.mouse) moveTabWindowNatively(drag);
     };
     follow();
-    if (tabWindowDrag === drag && !drag.released) drag.timer = setInterval(follow, 16);
+    if (tabWindowDrag === drag && !drag.released && !drag.nativeMoving) drag.timer = setInterval(follow, 16);
+  }
+
+  function moveTabWindowNatively(drag) {
+    const target = drag.floating.window;
+    const { mouse } = drag;
+    clearInterval(drag.timer);
+    drag.nativeMoving = true;
+    let entered = false;
+    let released = false;
+    let joining = false;
+    target.hookWindowMessage(WM_ENTERSIZEMOVE, () => { entered = true; });
+    target.hookWindowMessage(WM_MOVING, () => {
+      if (tabWindowDrag !== drag || joining || services.allWindows().length < 2 || !mouse.primaryDown()) return;
+      if (findTabDropTarget(drag, screen.getCursorScreenPoint())) joining = Boolean(mouse.cancelMove(target));
+    });
+    target.hookWindowMessage(WM_EXITSIZEMOVE, () => { released = !mouse.primaryDown(); });
+    mouse.move(target, () => {
+      if (!target.isDestroyed()) {
+        target.unhookWindowMessage(WM_ENTERSIZEMOVE);
+        target.unhookWindowMessage(WM_MOVING);
+        target.unhookWindowMessage(WM_EXITSIZEMOVE);
+      }
+      if (tabWindowDrag !== drag) return;
+      drag.nativeMoving = false;
+      if (drag.released) void finishTabWindowDrag(drag.id, drag.focus);
+      else if (joining) followTabWindow(drag);
+      else if (!entered && mouse.primaryDown()) followTabWindow(drag, false);
+      else void finishTabWindowDrag(drag.id, released);
+    });
   }
 
   function moveSingleTabWindow(drag) {
-    if (drag.mouse) {
-      drag.nativeMoving = true;
-      drag.mouse.move(window, () => {
-        if (tabWindowDrag !== drag) return;
-        drag.nativeMoving = false;
-        if (drag.released) void finishTabWindowDrag(drag.id, drag.focus);
-        else if (drag.joinRequested || (!drag.nativeEntered && drag.mouse.primaryDown())) followTabWindow(drag);
-        else void finishTabWindowDrag(drag.id, drag.nativeReleased);
-      });
-      return;
-    }
+    if (drag.mouse) return moveTabWindowNatively(drag);
     try {
       if (window.isMaximized()) restoreWindowForDrag(window);
     } catch (error) {
@@ -2094,22 +2115,6 @@ async function createBrowserWindow(services, options = {}) {
     webPreferences: { ...tabSettings, session: chromeSession, preload: path.join(__dirname, 'preload.cjs') },
   });
   window.setMenu(null);
-  if (process.platform === 'win32') {
-    window.hookWindowMessage(WM_ENTERSIZEMOVE, () => {
-      if (tabWindowDrag?.nativeMoving) tabWindowDrag.nativeEntered = true;
-    });
-    window.hookWindowMessage(WM_MOVING, () => {
-      const drag = tabWindowDrag;
-      if (!drag?.nativeMoving || drag.joinRequested || services.allWindows().length < 2 || !drag.mouse.primaryDown()) return;
-      if (findTabDropTarget(drag, screen.getCursorScreenPoint())) {
-        drag.joinRequested = Boolean(drag.mouse.cancelMove(window));
-      }
-    });
-    window.hookWindowMessage(WM_EXITSIZEMOVE, () => {
-      const drag = tabWindowDrag;
-      if (drag?.nativeMoving) drag.nativeReleased = !drag.mouse.primaryDown();
-    });
-  }
   suggestions = new Suggestions(window, { ...tabSettings, session: chromeSession }, (item) => {
     if (item.kind === 'password') {
       const context = passwordSuggestion?.context;

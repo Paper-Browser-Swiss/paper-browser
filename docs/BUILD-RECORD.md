@@ -1,5 +1,17 @@
 # Paper Windows build record
 
+## 0.3.0-beta.17 Detached tab movement and reordering
+
+Built for Windows x64 on 11 December 2026.
+
+| Artifact | Value |
+| --- | --- |
+| Installer | `Paper-Setup-0.3.0-beta.17-x64.exe` |
+| Bytes | 127,372,669 |
+| SHA-256 | `a14d1ef955e209293511078230f3fe7bb1a018d63fc2f3177f346bc7f4fad59b` |
+
+All 25 unit tests and the Chromium smoke suite passed. Real Windows mouse input verified native movement after a tab tears out and reinsertion while the button is still held. Chromium checked the 70% reorder threshold in both directions and that the new-tab button hides during the drag and returns on release. The packaged files match the tested source, and the Ed25519 update manifest matches the installer.
+
 ## 0.3.0-beta.16 Tab dragging
 
 Built for Windows x64 on 11 December 2026.
