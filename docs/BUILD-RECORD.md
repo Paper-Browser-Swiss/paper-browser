@@ -1,5 +1,17 @@
 # Paper Windows build record
 
+## 0.3.0-beta.21 Site controls icon
+
+Built for Windows x64 on 11 December 2026.
+
+| Artifact | Value |
+| --- | --- |
+| Installer | `Paper-Setup-0.3.0-beta.21-x64.exe` |
+| Bytes | 127,378,165 |
+| SHA-256 | `a3c0e1cdff334bea52840897e0b20e68dcce82baffef65a3b4207155ce2ff361` |
+
+All 26 unit tests and the Chromium smoke suite passed at the default scale. The Lucide toolbar icon was visually checked in light and dark at 100% and 125% scaling. The package contains the upstream SVG and license, and the Ed25519 update manifest matches the installer.
+
 ## 0.3.0-beta.20 Site controls and passwords
 
 Built for Windows x64 on 11 December 2026.
