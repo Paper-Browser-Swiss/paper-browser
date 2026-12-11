@@ -61,17 +61,31 @@
       <section id="appearance" class="settings-pane" aria-labelledby="appearance-title" hidden>
         <header class="pane-heading"><h1 id="appearance-title" tabindex="-1">Appearance</h1></header>
         <h2 class="group-heading">Theme</h2>
-        <section id="appearance-options" class="settings-group theme-group" aria-label="Theme colors">
-          <fieldset class="theme-picker" aria-label="Themes">
+        <section id="appearance-options" class="settings-group theme-group" aria-label="Theme">
+          <label class="setting-line"><span>Mode</span><select data-setting="themeMode">
+            <option value="light">Light</option><option value="dark">Dark</option>
+          </select></label>
+          <fieldset class="theme-picker" aria-label="Theme color" data-search-terms="theme palette accent">
+            <label><input type="radio" name="theme" data-setting="theme" value="default"><span class="theme-swatch" data-swatch="light" aria-hidden="true"></span><span>Default</span></label>
             <label><input type="radio" name="theme" data-setting="theme" value="pink"><span class="theme-swatch" data-swatch="pink" aria-hidden="true"></span><span>Pink</span></label>
             <label><input type="radio" name="theme" data-setting="theme" value="blue"><span class="theme-swatch" data-swatch="blue" aria-hidden="true"></span><span>Blue</span></label>
             <label><input type="radio" name="theme" data-setting="theme" value="red"><span class="theme-swatch" data-swatch="red" aria-hidden="true"></span><span>Red</span></label>
             <label><input type="radio" name="theme" data-setting="theme" value="green"><span class="theme-swatch" data-swatch="green" aria-hidden="true"></span><span>Green</span></label>
-            <label><input type="radio" name="theme" data-setting="theme" value="dark"><span class="theme-swatch" data-swatch="dark" aria-hidden="true"></span><span>Dark</span></label>
-            <label><input type="radio" name="theme" data-setting="theme" value="light"><span class="theme-swatch" data-swatch="light" aria-hidden="true"></span><span>Light</span></label>
           </fieldset>
           <label class="setting-line"><span>Show bookmarks bar</span><input type="checkbox" data-setting="toolbarBookmarks"></label>
         </section>
+        <h2 class="group-heading">Wallpaper</h2>
+        <div class="settings-group">
+          <div class="setting-line wallpaper-setting" aria-label="Start page wallpaper"
+            data-search-terms="new tab background image photo picture custom wallpaper">
+            <div class="wallpaper-sample" aria-hidden="true"><img id="wallpaper-preview" alt="" hidden></div>
+            <span>Start page wallpaper<small id="wallpaper-status" role="status">Theme background</small></span>
+            <div class="wallpaper-actions">
+              <button id="choose-wallpaper" class="settings-button" type="button" data-action="choose-wallpaper">Choose image</button>
+              <button id="reset-wallpaper" class="settings-button" type="button" data-action="reset-wallpaper" hidden>Use theme background</button>
+            </div>
+          </div>
+        </div>
         <h2 class="group-heading">Websites</h2>
         <div class="settings-group">
           <label class="setting-line"><span>Website theme<small>Used by sites set to their system appearance.</small></span><select data-setting="websiteTheme"><option value="system">Match Windows</option><option value="light">Light</option><option value="dark">Dark</option></select></label>

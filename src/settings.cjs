@@ -6,12 +6,14 @@ const switches = new Set(['restoreSession', 'httpsOnly', 'blockThirdPartyCookies
   'clearOnExit', 'clearExitHistory', 'clearExitCookies', 'clearExitCache', 'autoFilterUpdates', 'autoUpdates',
   'offerPasswords', 'autoSavePasswords', 'toolbarBookmarks']);
 const DEFAULT_THEME = 'blue';
-const themes = new Set(['pink', 'blue', 'red', 'green', 'dark', 'light']);
+const DEFAULT_THEME_MODE = 'light';
+const themes = new Set(['default', 'pink', 'blue', 'red', 'green']);
 const previousThemes = new Map([['paper', 'blue'], ['linen', 'red'], ['forest', 'green'], ['dusk', 'pink']]);
 
 function validateSetting(name, value) {
   if (switches.has(name)) return typeof value === 'boolean' ? value : undefined;
   if (name === 'theme') return themes.has(value) ? value : undefined;
+  if (name === 'themeMode') return ['light', 'dark'].includes(value) ? value : undefined;
   if (name === 'websiteTheme') return ['system', 'light', 'dark'].includes(value) ? value : undefined;
   if (name === 'startupPage' || name === 'homePage') return value === '' ? '' :
     typeof value === 'string' && value.length <= 16_384 ? webURL(value)?.href : undefined;
@@ -34,15 +36,18 @@ function readSettings(file) {
       ? saved.siteExceptions.filter((key) => typeof key === 'string')
       : []),
   };
-  for (const key of [...switches, 'theme', 'websiteTheme', 'startupPage', 'homePage', 'customSearch', 'searchKeyword', 'secureDns']) {
+  for (const key of [...switches, 'theme', 'themeMode', 'websiteTheme', 'startupPage', 'homePage', 'customSearch', 'searchKeyword', 'secureDns']) {
     const value = validateSetting(key, saved?.[key]);
     if (value !== undefined) result[key] = value;
   }
   if (!result.theme) {
     const previous = previousThemes.get(saved?.theme);
-    if (saved?.appearance === 'dark') result.theme = 'dark';
-    else if (previous) result.theme = previous;
-    else if (saved?.appearance === 'light') result.theme = 'light';
+    const previousNeutral = validateSetting('themeMode', saved?.theme);
+    if (previousNeutral || saved?.appearance === 'dark') {
+      result.theme = 'default';
+      result.themeMode = previousNeutral || 'dark';
+    } else if (previous) result.theme = previous;
+    else if (saved?.appearance === 'light') result.theme = 'default';
   }
   if (saved?.zoomLevels) result.zoomLevels = Object.fromEntries(Object.entries(saved.zoomLevels)
     .filter(([origin, scale]) => webURL(origin)?.origin === origin && typeof scale === 'number' && scale >= 0.5 && scale <= 3).slice(-300));
@@ -57,8 +62,13 @@ function readSettings(file) {
   return result;
 }
 
+function appearanceTheme({ theme = DEFAULT_THEME, themeMode = DEFAULT_THEME_MODE }) {
+  if (theme === 'default') return themeMode;
+  return themeMode === 'dark' ? theme + '-dark' : theme;
+}
+
 function saveSettings(file, { siteExceptions, ...value }) {
   writeJSON(file, { ...value, siteExceptions: [...siteExceptions].sort() });
 }
 
-module.exports = { DEFAULT_THEME, readSettings, saveSettings, validateSetting };
+module.exports = { DEFAULT_THEME, DEFAULT_THEME_MODE, readSettings, saveSettings, validateSetting, appearanceTheme };

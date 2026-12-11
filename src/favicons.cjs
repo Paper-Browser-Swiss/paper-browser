@@ -1,12 +1,10 @@
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const { createHash } = require('node:crypto');
-const { setTimeout: wait } = require('node:timers/promises');
-const { WebContentsView } = require('electron');
 const { isFavicon, iconType, MAX_ICON_BYTES, ICON_SIZE } = require('./favicon-data.cjs');
+const { ImageDecoder } = require('./image-decoder.cjs');
 const { webURL } = require('./urls.cjs');
 
-const decoderPath = path.join(__dirname, 'ui', 'favicon-decoder.html');
 const cacheLimit = 128;
 
 function faviconCandidates(pageURL, declared) {
@@ -59,7 +57,7 @@ async function readImage(response) {
 class Favicons {
   constructor(browsing, webPreferences) {
     this.browsing = browsing;
-    this.webPreferences = webPreferences;
+    this.decoder = new ImageDecoder(webPreferences);
     this.cache = new Map();
     this.pending = new Map();
     this.origins = new Map();
@@ -139,40 +137,13 @@ class Favicons {
   }
 
   async #decode(image) {
-    if (!image?.type || !image.bytes.length || this.closed) return null;
-    if (!this.decoder) {
-      const view = new WebContentsView({ webPreferences: { ...this.webPreferences, backgroundThrottling: false } });
-      this.decoder = view;
-      view.webContents.on('will-frame-navigate', (event) => event.preventDefault());
-      view.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-      view.webContents.on('render-process-gone', () => this.#releaseDecoder());
-      this.ready = view.webContents.loadFile(decoderPath).catch((error) => {
-        if (this.decoder === view) this.#releaseDecoder();
-        throw error;
-      });
-    }
-    const view = this.decoder;
-    await this.ready;
-    if (this.closed || view !== this.decoder || view.webContents.isDestroyed()) return null;
-    const source = 'data:' + image.type + ';base64,' + image.bytes.toString('base64');
-    const icon = await Promise.race([
-      view.webContents.executeJavaScript('window.normalizeFavicon(' + JSON.stringify(source) + ', ' + ICON_SIZE + ')'),
-      wait(2400, undefined, { ref: false }),
-    ]);
-    if (icon === undefined && this.decoder === view) this.#releaseDecoder();
+    const icon = await this.decoder.normalize(image, 'normalizeFavicon', ICON_SIZE, 2400);
     return isFavicon(icon) ? icon : null;
-  }
-
-  #releaseDecoder() {
-    const view = this.decoder;
-    this.decoder = undefined;
-    this.ready = undefined;
-    if (view && !view.webContents.isDestroyed()) view.webContents.close();
   }
 
   dispose() {
     this.closed = true;
-    this.#releaseDecoder();
+    this.decoder.dispose();
   }
 }
 

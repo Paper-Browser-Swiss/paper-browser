@@ -75,7 +75,6 @@
   --paper-logo: url("logo-dark.png");
   --paper-favicon: url("favicon-dark.png");
   --paper-wordmark: #f4f5fa;
-  color-scheme: dark;
   --canvas: #14161d;
   --ink: #eff1f7;
   --accent: #d6dcee;
@@ -83,9 +82,63 @@
   --tint: #494d5d;
   --wallpaper: #373e4e;
   --haze: #212530;
-  --art-opacity: .36;
-  --art-brightness: .52;
   --art-saturation: 0;
+}
+
+:root[data-theme="pink-dark"], [data-swatch="pink-dark"] {
+  --paper-logo: url("logo-pink-dark.png");
+  --paper-favicon: url("favicon-pink-dark.png");
+  --paper-wordmark: var(--ink);
+  --canvas: #211621;
+  --ink: #fff0f9;
+  --accent: #ffb4df;
+  --accent-ink: #301429;
+  --tint: #914776;
+  --wallpaper: #542944;
+  --haze: #382537;
+  --art-hue: 83deg;
+}
+
+:root[data-theme="blue-dark"], [data-swatch="blue-dark"] {
+  --paper-logo: url("logo-blue-dark.png");
+  --paper-favicon: url("favicon-blue-dark.png");
+  --paper-wordmark: var(--ink);
+  --canvas: #151d2d;
+  --ink: #edf4ff;
+  --accent: #aecbff;
+  --accent-ink: #15274a;
+  --tint: #496db0;
+  --wallpaper: #234477;
+  --haze: #24384f;
+  --art-hue: -12deg;
+}
+
+:root[data-theme="red-dark"], [data-swatch="red-dark"] {
+  --paper-logo: url("logo-red-dark.png");
+  --paper-favicon: url("favicon-red-dark.png");
+  --paper-wordmark: var(--ink);
+  --canvas: #26181d;
+  --ink: #fff0f2;
+  --accent: #ffb5bd;
+  --accent-ink: #381921;
+  --tint: #ac4b5a;
+  --wallpaper: #652e3b;
+  --haze: #432731;
+  --art-hue: 127deg;
+}
+
+:root[data-theme="green-dark"], [data-swatch="green-dark"] {
+  --paper-logo: url("logo-green-dark.png");
+  --paper-favicon: url("favicon-green-dark.png");
+  --paper-wordmark: var(--ink);
+  --canvas: #14231e;
+  --ink: #e9fff4;
+  --accent: #a0eec0;
+  --accent-ink: #143022;
+  --tint: #397554;
+  --wallpaper: #254a38;
+  --haze: #25382e;
+  --art-hue: -90deg;
 }
 
 :root {
@@ -141,13 +194,16 @@
   font: 650 10px/1 Inter, "Segoe UI", sans-serif;
 }
 
-:root[data-theme="dark"] {
+:root:is([data-theme="dark"], [data-theme$="-dark"]) {
+  color-scheme: dark;
   --panel: color-mix(in srgb, var(--canvas) 91%, white);
   --shadow: #0006;
+  --art-opacity: .36;
+  --art-brightness: .52;
 }
 
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-  :root, :root[data-theme="dark"] {
+  :root, :root:is([data-theme="dark"], [data-theme$="-dark"]) {
     --glass: var(--panel);
     --rim: color-mix(in srgb, var(--ink) 44%, transparent);
     --art-opacity: .25;

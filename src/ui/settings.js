@@ -256,6 +256,23 @@
       else if (control.type === 'radio') control.checked = control.value === value;
       else if (document.activeElement !== control) control.value = value || '';
     }
+    if (state.panel === 'appearance') {
+      const { themeMode } = state.options;
+      for (const input of document.querySelectorAll('input[name="theme"]')) {
+        input.nextElementSibling.dataset.swatch = input.value === 'default' ? themeMode :
+          input.value + (themeMode === 'dark' ? '-dark' : '');
+      }
+      const preview = byId('wallpaper-preview');
+      const choose = byId('choose-wallpaper');
+      const reset = byId('reset-wallpaper');
+      preview.hidden = !state.wallpaperURL;
+      if (state.wallpaperURL && preview.getAttribute('src') !== state.wallpaperURL) preview.src = state.wallpaperURL;
+      if (!state.wallpaperURL) preview.removeAttribute('src');
+      reset.hidden = !state.wallpaperURL;
+      choose.disabled = reset.disabled = state.wallpaperBusy;
+      const status = state.wallpaperBusy ? 'Updating wallpaper…' : state.wallpaperURL ? 'Custom image' : 'Theme background';
+      if (byId('wallpaper-status').textContent !== status) byId('wallpaper-status').textContent = status;
+    }
     const toggleBar = byId('bookmark-toolbar-toggle');
     toggleBar.textContent = state.toolbarBookmarks ? 'Hide bookmarks bar' : 'Show bookmarks bar';
     toggleBar.setAttribute('aria-pressed', String(state.toolbarBookmarks));

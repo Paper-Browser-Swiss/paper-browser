@@ -9,7 +9,7 @@ Paper is a small Windows browser built on Chromium via Electron. It has visible 
 - Open `paper://settings/` from the address bar or press **Ctrl+,**. The sidebar brings together browser preferences, bookmarks, history, downloads, and extensions. You can open any section directly, such as `paper://settings/bookmarks`.
 - Use **Search settings** to find controls across sections, including settings for features that are turned off. Paper keeps those values for the next time you enable the feature.
 - Use the top strip to switch or close tabs. Drag a tab along the strip to reorder it, pull it out into a window, or drop it onto another window’s tab strip where the insertion marker appears. Dragging the only tab moves its window. Titles include a site icon when available. Select **+** to open a tab.
-- Open **Settings → Appearance** to choose a Paper theme and a separate light, dark, or Windows appearance preference for websites.
+- Open **Settings → Appearance → Theme** to choose Light or Dark mode and a color independently. **Default** uses the neutral palette. Under **Wallpaper**, choose a PNG, JPEG, or WebP for new tabs, or return to the theme background. Websites have their own appearance preference.
 - Paper checks GitHub Releases for a signed update at startup. If the feed is unavailable, Paper opens normally. Settings can turn automatic installation off.
 - Closing the last tab closes Paper.
 - Select the lock in the address field to view the HTTPS certificate issuer, subject, validity, and connection details. For HTTP sites, the connection panel identifies the page as unencrypted. Connection details and **⋯ → About Paper** display inside the browser window.

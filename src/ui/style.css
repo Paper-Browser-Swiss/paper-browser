@@ -346,6 +346,11 @@ input::placeholder { color: var(--muted); opacity: 1; }
 }
 #home .hero { width: min(100%, 588px); }
 #home input { user-select: text; }
+#home {
+  background: radial-gradient(ellipse at center, color-mix(in srgb, var(--canvas) 87%, transparent),
+    color-mix(in srgb, var(--canvas) 67%, transparent) 36%, color-mix(in srgb, var(--canvas) 12%, transparent)),
+    var(--custom-wallpaper) center / cover no-repeat;
+}
 .wordmark {
   display: flex;
   align-items: center;

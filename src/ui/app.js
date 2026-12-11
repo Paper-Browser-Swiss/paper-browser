@@ -114,6 +114,11 @@ function render(state) {
     renderSuggestions(null);
   }
   currentState = state;
+  const home = byId('home');
+  if (previous?.wallpaperURL !== state.wallpaperURL) {
+    if (state.wallpaperURL) home.style.setProperty('--custom-wallpaper', `url("${state.wallpaperURL}")`);
+    else home.style.removeProperty('--custom-wallpaper');
+  }
   const { active } = state;
   byId('extension-menu').hidden = !state.hasExtensions;
   const pinned = byId('pinned-extensions');
@@ -173,7 +178,7 @@ function render(state) {
   const badge = byId('blocked-count');
   badge.hidden = !active.blocked || !active.protected;
   badge.textContent = active.blocked > 999 ? '999+' : active.blocked;
-  byId('home').hidden = Boolean(state.panel || active.url);
+  home.hidden = Boolean(state.panel || active.url);
   byId('error').hidden = Boolean(state.panel) || !active.error;
   byId('error-message').textContent = active.error;
   window.paperLibrary.render(state, previous);

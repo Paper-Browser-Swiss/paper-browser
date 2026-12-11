@@ -6,7 +6,7 @@ const {
 } = require('electron');
 const { getPageFilters, siteKey } = require('./privacy.cjs');
 const { resolveAddress, searchTarget, webURL, SEARCH_ENGINES, isSearchEngine } = require('./urls.cjs');
-const { DEFAULT_THEME, validateSetting } = require('./settings.cjs');
+const { DEFAULT_THEME, DEFAULT_THEME_MODE, appearanceTheme, validateSetting } = require('./settings.cjs');
 const { observePageCertificate, readPageCertificate, certificateRows } = require('./certificate.cjs');
 const { passwordOrigin, validLogin } = require('./password-vault.cjs');
 const { Passwords } = require('./passwords.cjs');
@@ -30,6 +30,7 @@ const settingsActions = new Set(['settings-section', 'close-panel', 'setting', '
   'import-bookmarks', 'export-bookmarks', 'import-passwords', 'export-passwords', 'passkeys', 'autofill-settings',
   'show-passwords', 'edit-password', 'remove-password', 'open-web-store', 'add-extension',
   'remove-extension', 'open-extension', 'extension-options', 'pin-extension', 'download-action',
+  'choose-wallpaper', 'reset-wallpaper',
   'default-browser', 'update-check', 'filter-import', 'filter-update', 'suggest-close']);
 const storeInstalls = new Set();
 const uiPath = path.join(__dirname, 'ui', 'index.html');
@@ -148,7 +149,9 @@ async function createBrowserWindow(services, options = {}) {
       settingsURL: settingsPage(panel)?.url || '',
       version: app.getVersion(),
       privateMode,
-      theme: services.settings.theme || DEFAULT_THEME,
+      theme: appearanceTheme(settings),
+      wallpaperURL: services.wallpaper.url || '',
+      wallpaperBusy: Boolean(services.wallpaper.busy),
       libraryRevision: library.revision,
       libraryError: library.readError,
       favorites: library.favorites,
@@ -165,7 +168,8 @@ async function createBrowserWindow(services, options = {}) {
       historyIcons: panel === 'history' ? library.historyIcons() : {},
       find: Boolean(find),
       options: panel ? {
-        theme: services.settings.theme || DEFAULT_THEME,
+        theme: settings.theme || DEFAULT_THEME,
+        themeMode: settings.themeMode || DEFAULT_THEME_MODE,
         websiteTheme: settings.websiteTheme || 'system',
         startupPage: settings.startupPage || '', homePage: settings.homePage || '', restoreSession: settings.restoreSession !== false,
         httpsOnly: Boolean(settings.httpsOnly), blockThirdPartyCookies: Boolean(settings.blockThirdPartyCookies),
@@ -240,7 +244,7 @@ async function createBrowserWindow(services, options = {}) {
     const view = new WebContentsView({ webPreferences: { ...tabSettings, session: services.settingsSession,
       preload: path.join(__dirname, 'settings-preload.cjs') } });
     settingsView = view;
-    view.setBackgroundColor(services.settings.theme === 'dark' ? '#191b20' : '#eef2f7');
+    view.setBackgroundColor(settings.themeMode === 'dark' ? '#191b20' : '#eef2f7');
     view.webContents.on('will-frame-navigate', (event) => event.preventDefault());
     view.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     installShortcuts(view.webContents);
@@ -1011,6 +1015,30 @@ async function createBrowserWindow(services, options = {}) {
     if (!closing) notices.show(message);
   }
 
+  async function changeWallpaper(action) {
+    const wallpaper = services.wallpaper;
+    if (privateMode || panel !== 'appearance' || wallpaper.busy || closing) return;
+    wallpaper.busy = true;
+    services.publishAll();
+    try {
+      if (action === 'reset-wallpaper') {
+        await wallpaper.reset();
+      } else {
+        const result = await dialog.showOpenDialog(window, {
+          title: 'Choose a start page wallpaper',
+          properties: ['openFile'],
+          filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp'] }],
+        });
+        if (!result.canceled && result.filePaths[0] && !closing) await wallpaper.import(result.filePaths[0]);
+      }
+    } catch (error) {
+      notice(error.message);
+    } finally {
+      wallpaper.busy = false;
+      services.publishAll();
+    }
+  }
+
   function updateLibrary(operation) {
     try {
       const error = operation();
@@ -1596,6 +1624,7 @@ async function createBrowserWindow(services, options = {}) {
       case 'open-web-store': if (!privateMode && panel === 'extensions') addTab(WEB_STORE + '/'); break;
       case 'close-panel': if (panel === value) showPanel(''); break;
       case 'settings-section': if (panel) showPanel(value); break;
+      case 'choose-wallpaper': case 'reset-wallpaper': void changeWallpaper(action); break;
       case 'setting': changeOption(value); break;
       case 'filter-import': case 'filter-update': void protectionAction(action).catch((error) => notice(error.message)); break;
       case 'update-check': if (panel === 'about') void checkUpdate(); break;
@@ -1760,14 +1789,15 @@ async function createBrowserWindow(services, options = {}) {
     notify: notice,
   });
   favicons = new Favicons(browsing, { ...tabSettings, session: iconSession });
+  const theme = () => appearanceTheme(settings);
   const overlay = () => ({
     color: '#00000000',
-    symbolColor: services.settings.theme === 'dark' ? '#dce1fa' : '#2c355c',
+    symbolColor: settings.themeMode === 'dark' ? '#dce1fa' : '#2c355c',
     height: TAB_ROW_HEIGHT,
   });
   const windowIcon = () => {
-    const theme = validateSetting('theme', services.settings.theme) || DEFAULT_THEME;
-    return path.join(__dirname, 'ui', theme === 'blue' ? 'logo.png' : `logo-${theme}.png`);
+    const palette = theme();
+    return path.join(__dirname, 'ui', palette === 'blue' ? 'logo.png' : `logo-${palette}.png`);
   };
   window = new BrowserWindow({
     width: 1260,
@@ -1776,7 +1806,7 @@ async function createBrowserWindow(services, options = {}) {
     minWidth: 640,
     minHeight: 460,
     show: false,
-    backgroundColor: services.settings.theme === 'dark' ? '#15182c' : '#e8eeff',
+    backgroundColor: settings.themeMode === 'dark' ? '#15182c' : '#e8eeff',
     icon: windowIcon(),
     title: privateMode ? 'Paper · Private browsing' : 'Paper',
     titleBarStyle: 'hidden',
@@ -1785,7 +1815,6 @@ async function createBrowserWindow(services, options = {}) {
     webPreferences: { ...tabSettings, session: chromeSession, preload: path.join(__dirname, 'preload.cjs') },
   });
   window.setMenu(null);
-  const theme = () => services.settings.theme || DEFAULT_THEME;
   suggestions = new Suggestions(window, { ...tabSettings, session: chromeSession }, (item) => {
     if (item.kind === 'password') {
       const context = passwordSuggestion?.context;
@@ -1800,6 +1829,7 @@ async function createBrowserWindow(services, options = {}) {
     if (!window || window.isDestroyed()) return;
     window.setTitleBarOverlay(overlay());
     window.setIcon(windowIcon());
+    settingsView?.setBackgroundColor(settings.themeMode === 'dark' ? '#191b20' : '#eef2f7');
   };
   window.webContents.on('will-frame-navigate', (event) => event.preventDefault());
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));

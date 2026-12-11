@@ -1,5 +1,17 @@
 # Paper Windows build record
 
+## 0.3.0-beta.10 start page wallpapers and independent theme modes
+
+Built and installed on 11 December 2026 as a per-user Windows x64 update.
+
+| Artifact | Value |
+| --- | --- |
+| Installer | `Paper-Setup-0.3.0-beta.10-x64.exe` |
+| Bytes | 127,280,457 |
+| SHA-256 | `aea9a370adc73df7c74346d9ca09a6daf937d2d991650d919bfd488847a98720` |
+
+All 25 unit tests and the Chromium smoke suite passed. The tests checked all ten mode and color combinations, their wordmark and favicon assets, migration of older themes, and the independent website theme preference. Wallpaper tests exercised file selection, preview and rendering, invalid-image handling, loading the saved copy after removing the original, isolation from browsing sessions, and reset. The Appearance layout and start page were inspected in Windows with a local JPEG, including the minimum window size. The installed executable, archive, and native module matched the build. Paper reopened all three tabs, including the blank tab, with the previously active tab selected. The session restore preference and encrypted vaults were preserved.
+
 ## 0.3.0-beta.9 paper-plane branding and extension pins
 
 Built and installed on 11 December 2026 as a per-user Windows x64 update.

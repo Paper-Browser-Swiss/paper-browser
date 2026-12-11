@@ -23,7 +23,7 @@ body { margin: 0; padding: 9px 14px 18px; }
   transition: opacity 140ms ease, translate 170ms cubic-bezier(.18,.72,.26,1), scale 170ms cubic-bezier(.18,.72,.26,1);
 }
 #notice-card[data-visible] { opacity: 1; translate: 0; scale: 1; }
-:root[data-theme="dark"] #notice-card {
+:root:is([data-theme="dark"], [data-theme$="-dark"]) #notice-card {
   --surface: color-mix(in srgb, var(--panel) 94%, var(--ink));
   box-shadow: inset 0 1px 0 #ffffff0b, 0 7px 18px -7px #0009, 0 2px 5px #0004;
 }

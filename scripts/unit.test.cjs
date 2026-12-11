@@ -159,19 +159,23 @@ test('custom search preference survives choosing another provider and can be set
   assert.equal(searchTarget('paper', 'custom', saved.customSearch), 'https://search.example.test/?q=paper');
 });
 
-test('former palette settings migrate to the new themes without an obsolete mode', (test) => {
+test('former palettes migrate to independent theme colors and modes', (test) => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'paper-themes-test-'));
   const file = path.join(directory, 'settings.json');
   test.after(() => { fs.unlinkSync(file); fs.rmdirSync(directory); });
-  for (const [original, migrated] of [
-    [{ theme: 'forest', appearance: 'system' }, 'green'],
-    [{ theme: 'linen', appearance: 'dark' }, 'dark'],
-    [{ appearance: 'light' }, 'light'],
-    [{ theme: 'pink' }, 'pink'],
+  for (const [original, theme, mode] of [
+    [{ theme: 'forest', appearance: 'system' }, 'green', 'light'],
+    [{ theme: 'linen', appearance: 'dark' }, 'default', 'dark'],
+    [{ appearance: 'light' }, 'default', 'light'],
+    [{ theme: 'dark' }, 'default', 'dark'],
+    [{ theme: 'light' }, 'default', 'light'],
+    [{ theme: 'pink' }, 'pink', 'light'],
+    [{ theme: 'red', themeMode: 'dark' }, 'red', 'dark'],
   ]) {
     fs.writeFileSync(file, JSON.stringify(original));
     const settings = readSettings(file);
-    assert.equal(settings.theme, migrated);
+    assert.equal(settings.theme, theme);
+    assert.equal(settings.themeMode || 'light', mode);
     assert.equal(settings.appearance, undefined);
   }
 });

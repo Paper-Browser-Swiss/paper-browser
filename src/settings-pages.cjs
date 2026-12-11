@@ -15,7 +15,9 @@ const assets = new Map([
   ['settings.css', 'text/css'], ['style.css', 'text/css'], ['themes.css', 'text/css'],
   ['settings.js', 'text/javascript'], ['settings-search.js', 'text/javascript'], ['library.js', 'text/javascript'], ['logo.png', 'image/png'],
   ['extension-icon.js', 'text/javascript'],
-  ...['pink', 'red', 'green', 'dark', 'light'].map((theme) => [`logo-${theme}.png`, 'image/png']),
+  ['folds.webp', 'image/webp'],
+  ...['pink', 'red', 'green', 'dark', 'light', 'blue-dark', 'pink-dark', 'red-dark', 'green-dark']
+    .map((theme) => [`logo-${theme}.png`, 'image/png']),
   ['fonts/InterVariable.woff2', 'font/woff2'],
 ]);
 const policy = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
@@ -41,12 +43,14 @@ function settingsResource(url) {
   return mime && [asset, mime];
 }
 
-function registerSettingsPages(settingsSession) {
-  settingsSession.webRequest.onBeforeRequest({ urls: ['<all_urls>'] }, ({ url }, respond) =>
-    respond({ cancel: !settingsResource(url) && !url.startsWith('data:image/png;base64,') }));
+function registerSettingsPages(settingsSession, wallpaper) {
+  settingsSession.webRequest.onBeforeRequest({ urls: ['<all_urls>'] }, ({ url, resourceType }, respond) =>
+    respond({ cancel: !settingsResource(url) && !url.startsWith('data:image/png;base64,') &&
+      !wallpaper.allows(url, resourceType) }));
   settingsSession.setPermissionCheckHandler(() => false);
   settingsSession.setPermissionRequestHandler((_page, _permission, decide) => decide(false));
   settingsSession.protocol.handle('paper', async ({ url, method }) => {
+    if (url === wallpaper.url) return wallpaper.response({ url, method });
     const resource = method === 'GET' && settingsResource(url);
     if (!resource) return new Response(null, { status: 404 });
     const [file, mime] = resource;

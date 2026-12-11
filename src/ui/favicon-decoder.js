@@ -35,3 +35,26 @@ window.normalizeFavicon = async (source, size) => {
     image?.close?.();
   }
 };
+
+window.normalizeWallpaper = async (source, maxSide) => {
+  let image;
+  try {
+    const [header, encoded] = source.split(',');
+    const blob = new Blob([Uint8Array.fromBase64(encoded)], { type: header.slice(5, -7) });
+    image = await createImageBitmap(blob);
+    const { width, height } = image;
+    if (width * height > 50_000_000) return null;
+    const scale = Math.min(1, maxSide / Math.max(width, height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(width * scale));
+    canvas.height = Math.max(1, Math.round(height * scale));
+    const context = canvas.getContext('2d');
+    context.imageSmoothingQuality = 'high';
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/webp', 0.9);
+  } catch {
+    return null;
+  } finally {
+    image?.close();
+  }
+};

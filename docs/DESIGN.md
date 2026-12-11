@@ -16,7 +16,9 @@ Favorites appear as compact tiles below the search field. Each tile opens the sa
 
 Bookmark bar items share a height, inset, gap, and icon box. Labels use their natural width up to the item limit, and longer labels truncate. With multiple items in the bar, dragging shows an insertion marker and saves the order on drop. A focused bookmark can also be moved with Shift+Left or Shift+Right.
 
-The start page centers the Paper wordmark, search field, and favorites. Pink, Blue, Red, and Green use saturated accents and wallpaper gradients. Dark and Light use neutral surfaces and monochrome artwork. Paper saves the selected theme locally, and its toolbar, start page, settings, suggestions, and dialogs share the colors in `src/ui/themes.css`. Existing color selections migrate to their closest new theme. An explicit previous Dark mode migrates to Dark.
+The start page centers the Paper wordmark, search field, and favorites. Light and Dark modes each offer Default, Pink, Blue, Red, and Green. Default uses neutral surfaces and monochrome artwork. Colored dark palettes use tinted surfaces and pale accents. The toolbar, start page, Settings, suggestions, and dialogs share these colors. Existing color selections retain their light palette. Previous Dark and Light selections use Default in their corresponding mode.
+
+The Wallpaper control directly below Theme previews the current background. A custom image fills the start page below the toolbar and crops to fit. A soft, theme-colored gradient behind the wordmark and controls keeps them legible over bright and dark regions. Show **Use theme background** while a custom image is active.
 
 Apple's Liquid Glass guidance inspired the translucent controls, bright edges, and press feedback. Zen Browser's compact mode informed the space given to browsing content. Paper uses its own layout, icon, palette, and start page. Reduced-motion and forced-color preferences are supported. [Apple Materials](https://developer.apple.com/design/human-interface-guidelines/materials) · [Apple WWDC design system](https://developer.apple.com/videos/play/wwdc2025/356/) · [Zen Compact Mode](https://docs.zen-browser.app/user-manual/compact-mode).
 
@@ -40,7 +42,7 @@ Inspect every new or changed icon by eye at its shipped size, inside its actual 
 
 The Paper mark has a sharp nose, an open fold, and a tapered tail. The start page pairs it with the upright Paper wordmark. Settings, Paper’s own tabs, notices, and the running window use the plane alone. The mark follows the selected Paper theme. The Windows executable and installed shortcuts use the blue mark. The browser updates open window icons with Electron’s window icon API as the theme changes. [Windows app icons](https://learn.microsoft.com/en-us/windows/apps/design/style/iconography/app-icon-design) · [Electron window icons](https://www.electronjs.org/docs/latest/api/browser-window#winseticonicon-windows-linux)
 
-Run `python scripts/make-icon.py` with Pillow to regenerate the six 512 × 512 transparent plane marks, the six 32 × 32 tab assets, and the blue `assets/icon.ico`. The ICO includes 16, 24, 32, 48, 64, 128, and 256 pixel images. The tab assets and the two smallest Windows sizes use a slightly wider fold to keep the plane readable.
+Run `python scripts/make-icon.py` with Pillow to regenerate the ten 512 × 512 transparent plane marks, the ten 32 × 32 tab assets, and the blue `assets/icon.ico`. The ICO includes 16, 24, 32, 48, 64, 128, and 256 pixel images. The tab assets and the two smallest Windows sizes use a slightly wider fold to keep the plane readable.
 
 The start-page wordmark uses Segoe UI Variable Display on Windows, with the bundled Inter as a fallback. The rest of the interface loads Inter Variable 4.1 locally. Windows provides the symbol glyphs and fallback text. [Inter](https://rsms.me/inter/) · [Segoe UI Variable](https://learn.microsoft.com/en-us/windows/apps/design/signature-experiences/typography)
 

@@ -15,6 +15,10 @@ PALETTES = {
     "green": ("#0d563e", "#137c54"),
     "light": ("#333b50", "#596982"),
     "dark": ("#eef2ff", "#aabaff"),
+    "pink-dark": ("#fff0f9", "#f694cf"),
+    "blue-dark": ("#edf4ff", "#94b8ff"),
+    "red-dark": ("#fff0f2", "#ff9da9"),
+    "green-dark": ("#e9fff4", "#83dfac"),
 }
 
 

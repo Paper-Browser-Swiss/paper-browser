@@ -83,6 +83,12 @@ For supported sign-ins, the isolated preload captures a user-initiated submissio
 
 Autofill stores one encrypted profile in the local `autofill.bin` vault. The Settings form groups personal information, contact details, address, and payment card fields. Opening Autofill loads the saved values into the trusted Settings view and masks the card number. Saving applies edited fields, with blanks clearing the corresponding saved value. **Remove saved profile** clears all groups. Birthday values are stored as ISO calendar dates and fill either a full-date field or separate day, month, and year controls when the site declares supported HTML autocomplete tokens. The same form and origin checks apply, and the site can read the values after the user confirms. [HTML autocomplete tokens](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Attributes/autocomplete)
 
+## Start page wallpaper
+
+Appearance opens a native file picker for PNG, JPEG, or WebP images up to 20 MB. Paper checks the file signature, decodes the image in a sandboxed local view, and re-encodes it as WebP with a maximum side of 3840 pixels. It writes a local copy to `wallpaper.webp` in the profile with an atomic replacement. The original can be moved or deleted. Using the theme background again deletes the profile copy.
+
+The start page and Settings preview use a versioned image URL in their trusted sessions. The guest browsing and extension sessions have no wallpaper protocol handler. Light or Dark mode and the theme color are stored separately from the wallpaper.
+
 ## Verification
 
 `npm test` checks address handling, site comparisons, filter exceptions, the snapshot manifest, and representative tracker and ad requests. `npm run test:smoke` opens Paper with an isolated profile and loopback HTTP fixtures. It checks navigation, redirects, history, downloads, tab controls, guest isolation, the permission policy, the GPC header, and both themes. The test checks that blocked ad and tracker requests never arrive at the server, that both arrive after enabling a site exception, and that removing the exception restores blocking.

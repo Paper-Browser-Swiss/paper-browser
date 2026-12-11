@@ -17,6 +17,7 @@ const { Permissions } = require('./permissions.cjs');
 const { Protection } = require('./protection.cjs');
 const { Updates } = require('./updates.cjs');
 const { Autofill } = require('./autofill.cjs');
+const { Wallpaper } = require('./wallpaper.cjs');
 const { isExtensionPage } = require('./extension-panels.cjs');
 const { parseSettingsURL, registerSettingsPages } = require('./settings-pages.cjs');
 const smokeTest = !app.isPackaged && process.argv.includes('--paper-smoke-test');
@@ -36,12 +37,14 @@ if (smokeTest) {
   app.commandLine.appendSwitch('host-resolver-rules', mappings.join(', '));
 }
 
-function lockLocalSession(partition, decodeIcons = false) {
+function lockLocalSession(partition, { decodeImages, wallpaper } = {}) {
   const local = session.fromPartition(partition);
-  local.webRequest.onBeforeRequest({ urls: ['<all_urls>'] }, ({ url }, respond) =>
-    respond({ cancel: !(url.startsWith(uiRoot) || (decodeIcons && url.startsWith('data:'))) }));
+  local.webRequest.onBeforeRequest({ urls: ['<all_urls>'] }, ({ url, resourceType }, respond) =>
+    respond({ cancel: !(url.startsWith(uiRoot) || (decodeImages && url.startsWith('data:')) ||
+      wallpaper?.allows(url, resourceType)) }));
   local.setPermissionCheckHandler(() => false);
   local.setPermissionRequestHandler((_page, _permission, decide) => decide(false));
+  if (wallpaper) local.protocol.handle('paper', (request) => wallpaper.response(request));
   return local;
 }
 
@@ -51,11 +54,14 @@ let preserveStartupLinks;
 
 function recoverStartupLinks(file) {
   try {
-    const links = JSON.parse(fs.readFileSync(file, 'utf8'));
-    if (!Array.isArray(links)) return [];
-    return links.slice(0, 20).filter((url) => typeof url === 'string' && url.length <= 16_384)
-      .map((url) => webURL(url)?.href || parseSettingsURL(url)?.url).filter(Boolean);
-  } catch { return []; }
+    const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const links = Array.isArray(saved) ? saved : saved?.tabs;
+    if (!Array.isArray(links)) return { tabs: [], activeIndex: 0 };
+    const tabs = links.slice(0, 20).filter((url) => typeof url === 'string' && url.length <= 16_384)
+      .map((url) => url === '' ? '' : webURL(url)?.href || parseSettingsURL(url)?.url)
+      .filter((url) => url !== undefined);
+    return { tabs, activeIndex: Number.isInteger(saved.activeIndex) ? saved.activeIndex : 0 };
+  } catch { return { tabs: [], activeIndex: 0 }; }
   finally {
     try { fs.rmSync(file, { force: true }); } catch { /* Continue opening the browser. */ }
   }
@@ -67,13 +73,17 @@ async function start() {
   const settings = readSettings(settingsPath);
   const updates = new Updates(app.getPath('temp'));
   const pendingLinks = path.join(directory, 'update-startup-links.json');
-  requestedLinks.unshift(...recoverStartupLinks(pendingLinks));
+  const recovery = recoverStartupLinks(pendingLinks);
+  requestedLinks.unshift(...recovery.tabs);
   const updating = await updates.applyAtStartup({
     enabled: !smokeTest && settings.autoUpdates !== false,
     restarted: process.argv.includes('--updated'),
     beforeLaunch() {
       preserveStartupLinks = () => {
-        if (requestedLinks.length) writeJSON(pendingLinks, requestedLinks.filter((url) => url.length <= 16_384).slice(0, 20));
+        if (requestedLinks.length) writeJSON(pendingLinks, {
+          tabs: requestedLinks.filter((url) => url.length <= 16_384).slice(0, 20),
+          activeIndex: recovery.activeIndex,
+        });
       };
       preserveStartupLinks();
     },
@@ -96,8 +106,13 @@ async function start() {
   const protection = new Protection(directory);
   const downloads = new Downloads(guests, () => publishAll(), (url) => protection.dangerous(url), path.join(directory, 'downloads.json'));
   const regular = session.fromPartition('persist:paper-web');
+  const iconSession = lockLocalSession('paper-icons', { decodeImages: true });
   const settingsSession = session.fromPartition('paper-settings');
-  registerSettingsPages(settingsSession);
+  const wallpaper = new Wallpaper(path.join(directory, 'wallpaper.webp'), {
+    session: iconSession, sandbox: true, contextIsolation: true, nodeIntegration: false, devTools: false,
+  });
+  await wallpaper.load();
+  registerSettingsPages(settingsSession, wallpaper);
   let privateSerial = 0;
   let quitting = false;
   let exitCleaned = false;
@@ -118,7 +133,7 @@ async function start() {
   }
 
   function configureOptions(name) {
-    if (name === 'theme') for (const entry of windows.values()) entry.updateTheme();
+    if (name === 'theme' || name === 'themeMode') for (const entry of windows.values()) entry.updateTheme();
     if (name === 'websiteTheme') nativeTheme.themeSource = settings.websiteTheme || 'system';
     if (name === 'secureDns') {
       const dns = settings.secureDns;
@@ -131,8 +146,9 @@ async function start() {
   services = {
     settings, settingsPath, settingsSession, guests, extensionViews, library, vault, documents, downloads, protection, updates, autofill,
     engine: () => protection.engine,
-    chromeSession: lockLocalSession('paper-chrome'),
-    iconSession: lockLocalSession('paper-icons', true),
+    chromeSession: lockLocalSession('paper-chrome', { wallpaper }),
+    iconSession,
+    wallpaper,
     open: (options) => createBrowserWindow(services, options).catch((error) => {
       console.error(error);
       if (!smokeTest) dialog.showErrorBox('Paper couldn’t open a window', error.message);
@@ -226,7 +242,10 @@ async function start() {
     }
   });
 
-  const first = await services.open(restored[0] || { hidden: smokeTest, tabs: requestedLinks.length ? requestedLinks : [settings.startupPage] });
+  const first = await services.open(restored[0] || {
+    hidden: smokeTest, tabs: requestedLinks.length ? requestedLinks : [settings.startupPage],
+    activeIndex: recovery.activeIndex,
+  });
   requestedLinks = [];
   for (const entry of restored.slice(1)) await services.open(entry);
   if (!smokeTest && app.isPackaged) {

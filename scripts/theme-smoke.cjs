@@ -2,9 +2,10 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { setTimeout: wait } = require('node:timers/promises');
-const { nativeTheme } = require('electron');
+const { app, dialog, nativeTheme } = require('electron');
 const { settingsChecks } = require('./settings-smoke.cjs');
 const { checkNotice } = require('./notice-smoke.cjs');
+const { Wallpaper } = require('../src/wallpaper.cjs');
 
 const loadedFont = `document.fonts.ready.then(() =>
   [...document.fonts].some((face) => face.family === 'Inter' && face.status === 'loaded'))`;
@@ -19,32 +20,49 @@ async function runThemeChecks({ window, services, inspect, click, openSettings, 
       await fs.writeFile(path.join(artifacts, name), image.toPNG());
     } finally { window.hide(); }
   };
-  const chooseTheme = async (theme) => {
-    await settings.click(`#appearance-options input[value="${theme}"]`);
-    await until(() => settings.inspect('document.documentElement.dataset.theme === ' + JSON.stringify(theme)), theme + ' palette');
+  const chooseMode = async (mode) => {
+    await settings.inspect(`(() => {
+      const select = document.querySelector('[data-setting="themeMode"]');
+      select.value = ${JSON.stringify(mode)};
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+    await until(() => settings.inspect('getComputedStyle(document.documentElement).colorScheme === ' + JSON.stringify(mode)),
+      mode + ' browser color scheme');
+  };
+  const chooseTheme = async (color, mode = 'light') => {
+    await chooseMode(mode);
+    const palette = color === 'default' ? mode : color + (mode === 'dark' ? '-dark' : '');
+    await settings.click(`#appearance-options input[value="${color}"]`);
+    await until(() => settings.inspect('document.documentElement.dataset.theme === ' + JSON.stringify(palette)), palette + ' palette');
     assert.equal(nativeTheme.themeSource, 'system');
+    return palette;
   };
   const canvas = () => settings.inspect('getComputedStyle(document.body).backgroundColor');
 
   await openSettings('appearance');
   assert.equal(await settings.inspect(loadedFont), true, 'local Inter in the settings document');
   assert.deepEqual(await settings.inspect('[...document.querySelectorAll(".theme-picker input")].map((input) => input.value)'),
-    ['pink', 'blue', 'red', 'green', 'dark', 'light']);
+    ['default', 'pink', 'blue', 'red', 'green']);
   const colors = new Set();
-  for (const theme of ['light', 'pink', 'blue', 'red', 'green', 'dark']) {
-    await chooseTheme(theme);
-    colors.add(await canvas());
-    const asset = theme === 'blue' ? 'logo.png' : 'logo-' + theme + '.png';
-    const favicon = theme === 'blue' ? 'favicon.png' : 'favicon-' + theme + '.png';
-    const selectedMark = 'getComputedStyle(document.querySelector(".paper-mark")).content';
-    assert.ok((await settings.inspect(selectedMark)).includes(asset), 'Settings logo follows the ' + theme + ' theme');
-    assert.ok((await inspect(selectedMark)).includes(asset), 'start logo follows the ' + theme + ' theme');
-    assert.ok((await inspect('getComputedStyle(document.querySelector(".tab.active .paper-tab-icon")).backgroundImage'))
-      .includes(favicon), 'Paper’s tabs use the plane-only favicon in ' + theme);
+  for (const mode of ['light', 'dark']) {
+    for (const color of ['default', 'pink', 'blue', 'red', 'green']) {
+      const theme = await chooseTheme(color, mode);
+      colors.add(await canvas());
+      const asset = theme === 'blue' ? 'logo.png' : 'logo-' + theme + '.png';
+      const favicon = theme === 'blue' ? 'favicon.png' : 'favicon-' + theme + '.png';
+      const selectedMark = 'getComputedStyle(document.querySelector(".paper-mark")).content';
+      assert.ok((await settings.inspect(selectedMark)).includes(asset), 'Settings logo follows the ' + theme + ' theme');
+      assert.ok((await inspect(selectedMark)).includes(asset), 'start logo follows the ' + theme + ' theme');
+      assert.ok((await inspect('getComputedStyle(document.querySelector(".tab.active .paper-tab-icon")).backgroundImage'))
+        .includes(favicon), 'Paper’s tabs use the plane-only favicon in ' + theme);
+      assert.equal(await settings.inspect('document.querySelector(":checked + .theme-swatch")?.dataset.swatch'), theme);
+    }
   }
-  assert.equal(colors.size, 6);
+  assert.equal(colors.size, 10);
+  await chooseTheme('default', 'dark');
   const saved = JSON.parse(await fs.readFile(preference, 'utf8'));
-  assert.equal(saved.theme, 'dark');
+  assert.equal(saved.theme, 'default');
+  assert.equal(saved.themeMode, 'dark');
   const probe = await services.open({ hidden: true, tabs: [site] });
   try {
     await until(() => probe.activeTab()?.committed, 'website appearance fixture');
@@ -111,13 +129,62 @@ async function runThemeChecks({ window, services, inspect, click, openSettings, 
     return popup?.webContents.executeJavaScript('document.documentElement.dataset.theme === "dark" && (' + loadedFont + ')');
   }, 'suggestion list uses the selected theme');
 
-  for (const theme of ['pink', 'blue', 'red', 'green', 'light']) {
+  for (const [color, mode] of [['pink', 'light'], ['blue', 'light'], ['red', 'light'], ['green', 'light'], ['default', 'light'],
+    ['pink', 'dark'], ['blue', 'dark'], ['red', 'dark'], ['green', 'dark']]) {
     await openSettings('appearance');
-    await chooseTheme(theme);
+    const theme = await chooseTheme(color, mode);
     await settings.click('#close-settings');
     await until(() => inspect('!document.querySelector("#home").hidden'), theme + ' start page');
     await inspect('document.querySelector("#search").value = ""');
     await capture('paper-start-' + theme + '.png');
+  }
+  await openSettings('appearance');
+  const source = path.join(app.getPath('userData'), 'wallpaper-fixture.webp');
+  const malformed = path.join(app.getPath('userData'), 'wallpaper-invalid.png');
+  await fs.copyFile(path.join(__dirname, '..', 'src', 'ui', 'folds.webp'), source);
+  await fs.writeFile(malformed, '<html>invalid image</html>');
+  const originalChooser = dialog.showOpenDialog;
+  let selected = source;
+  dialog.showOpenDialog = async () => ({ canceled: !selected, filePaths: selected ? [selected] : [] });
+  try {
+    await settings.click('#choose-wallpaper');
+    await until(() => settings.inspect('document.querySelector("#wallpaper-preview").naturalWidth > 0'),
+      'local wallpaper preview decoded in Settings');
+    const url = await settings.inspect('document.querySelector("#wallpaper-preview").src');
+    await fs.unlink(source);
+    const reopened = new Wallpaper(path.join(app.getPath('userData'), 'wallpaper.webp'));
+    await reopened.load();
+    assert.ok(reopened.url, 'wallpaper survives loading the profile after the original disappears');
+    assert.equal(reopened.response({ url: reopened.url, method: 'GET' }).headers.get('Content-Type'), 'image/webp');
+    const guest = await services.open({ hidden: true, tabs: [site] });
+    try {
+      await until(() => guest.activeTab()?.committed, 'wallpaper access fixture loaded');
+      assert.equal(await guest.browsing.protocol.isProtocolHandled('paper'), false);
+    } finally { guest.window.close(); }
+    selected = malformed;
+    await settings.click('#choose-wallpaper');
+    await checkNotice(window, until, 'Choose a PNG, JPEG, or WebP image.');
+    assert.equal(await settings.inspect('document.querySelector("#wallpaper-preview").src'), url);
+    await chooseTheme('blue', 'light');
+    await chooseMode('dark');
+    assert.equal(await settings.inspect('document.querySelector("input[name=theme]:checked").value'), 'blue');
+    await settings.click('#close-settings');
+    await until(() => inspect('!document.querySelector("#home").hidden'), 'start page with the custom wallpaper');
+    assert.ok((await inspect('getComputedStyle(document.querySelector("#home")).backgroundImage')).includes(url));
+    assert.equal(await inspect(`(() => {
+      const image = new Image();
+      image.src = ${JSON.stringify(url)};
+      return image.decode().then(() => image.naturalWidth > 0);
+    })()`), true, 'the browser chrome can load the saved image');
+    await capture('paper-start-custom-wallpaper.png');
+    await openSettings('appearance');
+    await settings.click('#reset-wallpaper');
+    await until(() => settings.inspect('document.querySelector("#reset-wallpaper").hidden'), 'default wallpaper restored');
+    await assert.rejects(fs.access(path.join(app.getPath('userData'), 'wallpaper.webp')), { code: 'ENOENT' });
+    await settings.click('#close-settings');
+    assert.equal(await inspect('getComputedStyle(document.querySelector("#home")).backgroundImage'), 'none');
+  } finally {
+    dialog.showOpenDialog = originalChooser;
   }
   const size = window.getContentSize();
   window.setContentSize(640, 460);
@@ -126,7 +193,7 @@ async function runThemeChecks({ window, services, inspect, click, openSettings, 
   window.setContentSize(...size);
   await click('.tab.active .tab-close');
   await until(() => tabCount(2), 'closed the theme test tab');
-  console.log('Theme checks passed for all six themes, saved settings, and themed popovers.');
+  console.log('Verified all ten palettes, independent mode and color, and local wallpaper import, persistence, and reset.');
 }
 
 module.exports = { runThemeChecks };
