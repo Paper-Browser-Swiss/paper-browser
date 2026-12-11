@@ -1,5 +1,19 @@
 # Paper Windows build record
 
+## 0.3.0-beta.9 paper-plane branding and extension pins
+
+Built and installed on 11 December 2026 as a per-user Windows x64 update.
+
+| Artifact | Value |
+| --- | --- |
+| Installer | `Paper-Setup-0.3.0-beta.9-x64.exe` |
+| Bytes | 127,184,196 |
+| SHA-256 | `3742ce63fd8e86b7472db5336f42c091abb3d2a1304bbad04489272109d2b7f9` |
+
+All 25 unit tests and the Chromium smoke suite passed. Chromium checked the start-page wordmark and Paper tab favicons in all six themes and retained the website favicon on a normal tab. The extension fixtures verified declared action artwork, the name-initial fallback, pinning and unpinning in the open menu, pinning from Settings, and direct popup access through the pinned button. A signed Chrome Web Store extension was installed, pinned with its icon, opened, and removed. uBlock Origin Lite’s background worker reported an unavailable Electron commands API.
+
+Windows screenshots were used to check the logo at start-page and tab sizes and the outlined and filled pins in the menu. The icon extracted from the installed executable showed the approved blue plane. The installed executable, archive, and native module matched the build. Paper launched with the existing theme, pin preferences, and vaults preserved.
+
 ## 0.3.0-beta.8 password management, tab shortcuts, and notifications
 
 Built and installed on 11 December 2026 as a per-user Windows x64 update.

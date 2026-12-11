@@ -1,4 +1,4 @@
-"""Draw the selected Stencil P and export Paper's themed marks and Windows icon."""
+"""Draw the approved paper plane and export Paper's themed marks and Windows icon."""
 
 from pathlib import Path
 
@@ -6,16 +6,15 @@ from PIL import Image, ImageDraw
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SCALE = 12
-CANVAS = (100 * SCALE, 100 * SCALE)
+SCALE = 8
 ICON_SIZES = (16, 24, 32, 48, 64, 128, 256)
 PALETTES = {
-    "pink": ("#6d1747", "#c42a79"),
-    "blue": ("#172c70", "#2458d7"),
-    "red": ("#6d2026", "#d43642"),
-    "green": ("#104b38", "#167b56"),
-    "dark": ("#f2eff4", "#aab7ff"),
-    "light": ("#242630", "#666e83"),
+    "blue": ("#153994", "#134ebe"),
+    "pink": ("#88144f", "#c52077"),
+    "red": ("#9d1d34", "#d13945"),
+    "green": ("#0d563e", "#137c54"),
+    "light": ("#333b50", "#596982"),
+    "dark": ("#eef2ff", "#aabaff"),
 }
 
 
@@ -31,41 +30,52 @@ def curve(start, first, second, end):
     return points
 
 
-def quadratic(start, control, end):
-    first = tuple(a + (b - a) * 2 / 3 for a, b in zip(start, control))
-    second = tuple(a + (b - a) * 2 / 3 for a, b in zip(end, control))
-    return curve(start, first, second, end)
+NOSE = (592, 357)
+TAIL = (122, 694)
+WING = [(219, 516), NOSE, (384, 511), *curve((384, 511), (379, 515), (375, 516), (368, 516))]
+FOLD = [NOSE, (465, 615), (439, 559)]
+SWEEP = [
+    *FOLD,
+    *curve((439, 559), (367, 625), (242, 677), TAIL),
+    *curve(TAIL, (255, 655), (356, 600), (439, 508)),
+    *curve((439, 508), (495, 454), (551, 398), NOSE),
+]
+SMALL_TAIL = (137, 694)
+SMALL_WING = [(206, 520), NOSE, (371, 509), (354, 520)]
+SMALL_SWEEP = [
+    *FOLD,
+    *curve((439, 559), (363, 630), (243, 681), SMALL_TAIL),
+    *curve(SMALL_TAIL, (252, 650), (347, 583), (432, 501)),
+    *curve((432, 501), (496, 439), (557, 387), NOSE),
+]
 
 
-def polygon(draw, points, fill):
-    draw.polygon([(round(x * SCALE), round(y * SCALE)) for x, y in points], fill=fill)
+def render(size, palette, compact=False):
+    resolution = size * SCALE
+    image = Image.new("RGBA", (resolution, resolution))
+    draw = ImageDraw.Draw(image)
+    scale = resolution * .88 / (NOSE[0] - TAIL[0])
+    # The tapered tail carries less visual weight than the fold and nose.
+    x_offset = resolution * .017
+    y_offset = resolution * .196
+    shapes = (SMALL_WING, SMALL_SWEEP) if compact else (WING, SWEEP)
+    for shape, ink in zip(shapes, palette):
+        draw.polygon([
+            (round(x_offset + (x - TAIL[0]) * scale), round(y_offset + (y - NOSE[1]) * scale))
+            for x, y in shape
+        ], fill=ink)
+    return image.resize((size, size), Image.Resampling.LANCZOS)
 
 
 def main():
-    stem = [(16, 34), (33, 19), (33, 86), (16, 86)]
-    bowl = [
-        (44, 13), (59, 13),
-        *curve((59, 13), (76, 13), (85, 23), (85, 39)),
-        *curve((85, 39), (85, 56), (74, 63), (58, 63)),
-        (44, 63), (44, 46), (57, 46),
-        *quadratic((57, 46), (68, 46), (68, 39)),
-        *quadratic((68, 39), (68, 30), (58, 30)),
-        (44, 30),
-    ]
-    dot = [(74, 76), (85, 76), (85, 87), (74, 87)]
-    for theme, (ink, accent) in PALETTES.items():
-        image = Image.new("RGBA", CANVAS)
-        draw = ImageDraw.Draw(image)
-        polygon(draw, stem, ink)
-        polygon(draw, bowl, ink)
-        polygon(draw, dot, accent)
-        left, top, right, bottom = image.getbbox()
-        aligned = Image.new("RGBA", CANVAS)
-        aligned.paste(image, (round((CANVAS[0] - left - right) / 2), round((CANVAS[1] - top - bottom) / 2)))
-        if theme == "blue":
-            aligned.save(ROOT / "assets" / "icon.ico", sizes=[(size, size) for size in ICON_SIZES])
-        name = "logo.png" if theme == "blue" else f"logo-{theme}.png"
-        aligned.resize((512, 512), Image.Resampling.LANCZOS).save(ROOT / "src" / "ui" / name, optimize=True)
+    ui = ROOT / "src" / "ui"
+    for theme, palette in PALETTES.items():
+        suffix = "" if theme == "blue" else f"-{theme}"
+        render(512, palette).save(ui / f"logo{suffix}.png", optimize=True)
+        render(32, palette, compact=True).save(ui / f"favicon{suffix}.png", optimize=True)
+    sizes = [(size, size) for size in ICON_SIZES]
+    frames = [render(size, PALETTES["blue"], compact=size <= 24) for size in ICON_SIZES]
+    frames[-1].save(ROOT / "assets" / "icon.ico", sizes=sizes, append_images=frames[:-1])
 
 
 if __name__ == "__main__":

@@ -106,15 +106,19 @@ class Favicons {
   }
 
   async extensionIcon({ path: directory, manifest }) {
-    const action = manifest?.action?.default_icon || manifest?.browser_action?.default_icon;
-    const sizes = manifest?.icons || action;
-    const candidates = typeof sizes === 'string' ? [sizes] : Object.entries(sizes || {})
-      .sort(([left], [right]) => Math.abs(Number(left) - ICON_SIZE) - Math.abs(Number(right) - ICON_SIZE))
-      .map(([, name]) => name);
+    const action = manifest?.action || manifest?.browser_action || manifest?.page_action;
+    const candidates = new Set([action?.default_icon, manifest?.icons].flatMap((sizes) => {
+      if (typeof sizes === 'string') return [sizes];
+      return Object.entries(sizes || {}).filter(([size]) => /^[1-9]\d*$/.test(size))
+        .sort(([left], [right]) => Math.abs(Number(left) - ICON_SIZE) - Math.abs(Number(right) - ICON_SIZE))
+        .slice(0, 4).map(([, name]) => name);
+    }));
     const root = await fs.realpath(directory);
-    for (const name of candidates.slice(0, 4)) {
-      if (typeof name !== 'string' || !name.trim() || name.length > 4096 || path.isAbsolute(name)) continue;
-      const file = await fs.realpath(path.resolve(root, name)).catch(() => '');
+    for (const name of candidates) {
+      if (typeof name !== 'string' || !name.trim() || name.length > 4096) continue;
+      const member = name.replace(/^\/(?!\/)/, '');
+      if (path.isAbsolute(member) || path.win32.isAbsolute(member) || member.includes(':')) continue;
+      const file = await fs.realpath(path.resolve(root, member)).catch(() => '');
       const relative = file && path.relative(root, file);
       if (!relative || relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) continue;
       const handle = await fs.open(file, 'r').catch(() => null);
@@ -127,6 +131,8 @@ class Favicons {
         const bytes = buffer.subarray(0, bytesRead);
         const icon = await this.#decode({ bytes, type: iconType(bytes, path.extname(file).toLowerCase() === '.svg' ? 'image/svg+xml' : undefined) });
         if (icon) return icon;
+      } catch {
+        // A missing or unreadable action image can still have a manifest fallback.
       } finally { await handle.close(); }
     }
     return null;

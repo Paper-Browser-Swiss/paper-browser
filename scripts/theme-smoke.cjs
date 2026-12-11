@@ -35,9 +35,12 @@ async function runThemeChecks({ window, services, inspect, click, openSettings, 
     await chooseTheme(theme);
     colors.add(await canvas());
     const asset = theme === 'blue' ? 'logo.png' : 'logo-' + theme + '.png';
+    const favicon = theme === 'blue' ? 'favicon.png' : 'favicon-' + theme + '.png';
     const selectedMark = 'getComputedStyle(document.querySelector(".paper-mark")).content';
     assert.ok((await settings.inspect(selectedMark)).includes(asset), 'Settings logo follows the ' + theme + ' theme');
     assert.ok((await inspect(selectedMark)).includes(asset), 'start logo follows the ' + theme + ' theme');
+    assert.ok((await inspect('getComputedStyle(document.querySelector(".tab.active .paper-tab-icon")).backgroundImage'))
+      .includes(favicon), 'Paper’s tabs use the plane-only favicon in ' + theme);
   }
   assert.equal(colors.size, 6);
   const saved = JSON.parse(await fs.readFile(preference, 'utf8'));

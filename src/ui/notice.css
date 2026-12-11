@@ -30,7 +30,7 @@ body { margin: 0; padding: 9px 14px 18px; }
 .notice-mark {
   width: 22px;
   height: 22px;
-  background: var(--paper-logo) center / contain no-repeat;
+  background: var(--paper-favicon) center / contain no-repeat;
 }
 #notice-message {
   margin: 0;

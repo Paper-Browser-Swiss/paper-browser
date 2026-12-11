@@ -30,7 +30,7 @@ Show a visible focus ring when someone navigates Settings with the keyboard. Kee
 
 ## Notifications
 
-Place temporary browser notifications in the bottom-left corner of the window. Pair a concise message with the theme’s Stencil P and a quiet dismiss control. Use a near-neutral surface with a fine edge and enough shadow to separate it from the page. The card enters and exits along the same short path and uses a cross-fade when reduced motion is enabled. Keep the address bar clear and preserve the current keyboard focus when a notice appears. [Apple notification guidance](https://developer.apple.com/design/human-interface-guidelines/notifications/) · [Windows notification anatomy](https://learn.microsoft.com/en-us/windows/apps/develop/notifications/app-notifications/app-notifications-content)
+Place temporary browser notifications in the bottom-left corner of the window. Pair a concise message with the theme’s paper plane and a quiet dismiss control. Use a near-neutral surface with a fine edge and enough shadow to separate it from the page. The card enters and exits along the same short path and uses a cross-fade when reduced motion is enabled. Keep the address bar clear and preserve the current keyboard focus when a notice appears. [Apple notification guidance](https://developer.apple.com/design/human-interface-guidelines/notifications/) · [Windows notification anatomy](https://learn.microsoft.com/en-us/windows/apps/develop/notifications/app-notifications/app-notifications-content)
 
 ## Icon alignment
 
@@ -38,11 +38,11 @@ Inspect every new or changed icon by eye at its shipped size, inside its actual 
 
 ## Mark and type
 
-The Stencil P uses a cut stem, an open bowl, and a square accent. The start page, Settings, and each open Paper window use the palette of the selected Paper theme. The Windows executable and installed shortcuts use the blue mark. The browser updates open window icons with Electron’s window icon API as the theme changes. [Windows app icons](https://learn.microsoft.com/en-us/windows/apps/design/style/iconography/app-icon-design) · [Electron window icons](https://www.electronjs.org/docs/latest/api/browser-window#winseticonicon-windows-linux)
+The Paper mark has a sharp nose, an open fold, and a tapered tail. The start page pairs it with the upright Paper wordmark. Settings, Paper’s own tabs, notices, and the running window use the plane alone. The mark follows the selected Paper theme. The Windows executable and installed shortcuts use the blue mark. The browser updates open window icons with Electron’s window icon API as the theme changes. [Windows app icons](https://learn.microsoft.com/en-us/windows/apps/design/style/iconography/app-icon-design) · [Electron window icons](https://www.electronjs.org/docs/latest/api/browser-window#winseticonicon-windows-linux)
 
-Run `python scripts/make-icon.py` with Pillow to regenerate the six 512 × 512 transparent PNGs under `src/ui/` and the blue `assets/icon.ico`. The ICO includes 16, 24, 32, 48, 64, 128, and 256 pixel images.
+Run `python scripts/make-icon.py` with Pillow to regenerate the six 512 × 512 transparent plane marks, the six 32 × 32 tab assets, and the blue `assets/icon.ico`. The ICO includes 16, 24, 32, 48, 64, 128, and 256 pixel images. The tab assets and the two smallest Windows sizes use a slightly wider fold to keep the plane readable.
 
-Inter Variable 4.1 gives small controls a legible text cut and the start-page wordmark a display cut through automatic optical sizing, following the same approach as Apple's San Francisco. The browser interface loads the bundled WOFF2 locally. Windows provides the symbol glyphs and fallback text. [Inter](https://rsms.me/inter/) · [Apple typography](https://developer.apple.com/design/human-interface-guidelines/typography)
+The start-page wordmark uses Segoe UI Variable Display on Windows, with the bundled Inter as a fallback. The rest of the interface loads Inter Variable 4.1 locally. Windows provides the symbol glyphs and fallback text. [Inter](https://rsms.me/inter/) · [Segoe UI Variable](https://learn.microsoft.com/en-us/windows/apps/design/signature-experiences/typography)
 
 `src/ui/folds.webp` is an original wallpaper from the built-in image generation tool, encoded locally as WebP and bundled with the installer. The dark appearance layers a gradient over the same artwork.
 

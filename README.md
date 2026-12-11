@@ -18,6 +18,7 @@ Paper is a small Windows browser built on Chromium via Electron. It has visible 
 - Click the empty address bar to see recent searches, visited sites, and favorites from this device. Use the arrow keys and Enter to open a suggestion, or click it.
 - As you type in either search field, Paper can complete a visited website, favorite, or previous search. The suggested text is selected in blue so you can type over it. Press Enter to accept, or use the arrow keys to choose another match.
 - Open **⋯ → Extensions → Open Chrome Web Store**. On an extension listing, select **Add to Paper** and review the requested access. The installed extension uses the Chrome extension APIs Electron supports. [Electron extension compatibility](https://www.electronjs.org/docs/latest/api/extensions)
+- Use the pin at the right of each row in the toolbar’s **Extensions** menu. The same control unpins it, and the menu stays open so you can adjust several extensions at once.
 - Open **⋯ → Search history** to repeat or remove a search. **Clear search history** also clears the visited sites used for suggestions.
 - Double-click a video player that supports fullscreen. Press Esc to return to the browser.
 - Select **Clear browsing data** in Settings to close open tabs and erase search history, visited-site suggestions, cookies, site storage, and cached data.

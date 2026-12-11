@@ -7,6 +7,8 @@
 
 :root, [data-swatch="blue"] {
   --paper-logo: url("logo.png");
+  --paper-favicon: url("favicon.png");
+  --paper-wordmark: #172a57;
   --canvas: #e2edff;
   --ink: #112349;
   --accent: #1347b2;
@@ -19,6 +21,8 @@
 
 :root[data-theme="pink"], [data-swatch="pink"] {
   --paper-logo: url("logo-pink.png");
+  --paper-favicon: url("favicon-pink.png");
+  --paper-wordmark: var(--ink);
   --canvas: #ffe0f2;
   --ink: #431333;
   --accent: #a31267;
@@ -30,6 +34,8 @@
 
 :root[data-theme="red"], [data-swatch="red"] {
   --paper-logo: url("logo-red.png");
+  --paper-favicon: url("favicon-red.png");
+  --paper-wordmark: var(--ink);
   --canvas: #ffe5e5;
   --ink: #451522;
   --accent: #aa2034;
@@ -41,6 +47,8 @@
 
 :root[data-theme="green"], [data-swatch="green"] {
   --paper-logo: url("logo-green.png");
+  --paper-favicon: url("favicon-green.png");
+  --paper-wordmark: var(--ink);
   --canvas: #e1f8e9;
   --ink: #112f22;
   --accent: #14663b;
@@ -52,6 +60,8 @@
 
 :root[data-theme="light"], [data-swatch="light"] {
   --paper-logo: url("logo-light.png");
+  --paper-favicon: url("favicon-light.png");
+  --paper-wordmark: var(--ink);
   --canvas: #f4f5f7;
   --ink: #21232a;
   --accent: #464c5c;
@@ -63,6 +73,8 @@
 
 :root[data-theme="dark"], [data-swatch="dark"] {
   --paper-logo: url("logo-dark.png");
+  --paper-favicon: url("favicon-dark.png");
+  --paper-wordmark: #f4f5fa;
   color-scheme: dark;
   --canvas: #14161d;
   --ink: #eff1f7;
@@ -118,6 +130,16 @@
 .glyph[data-icon="downloads"] { --glyph-x: .03em; --glyph-y: -.12em; }
 
 .paper-mark { content: var(--paper-logo); }
+.extension-icon { display: block; width: 16px; height: 16px; flex: none; object-fit: contain; }
+.extension-icon-fallback {
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--rim);
+  border-radius: 4px;
+  background: var(--field);
+  color: var(--accent);
+  font: 650 10px/1 Inter, "Segoe UI", sans-serif;
+}
 
 :root[data-theme="dark"] {
   --panel: color-mix(in srgb, var(--canvas) 91%, white);

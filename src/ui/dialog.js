@@ -43,17 +43,28 @@ sheet.addEventListener('pointerdown', () => sheet.setAttribute('data-pointer-foc
 sheet.addEventListener('keydown', (event) => {
   if (event.key === 'Tab') sheet.removeAttribute('data-pointer-focus');
   if (!current?.menu) return;
-  const buttons = [...actions.querySelectorAll('button:enabled')];
-  const active = buttons.indexOf(document.activeElement);
+  const focused = document.activeElement;
+  const row = focused.closest('.extension-menu-row');
+  const buttons = [...actions.querySelectorAll('button:enabled')].filter((button) =>
+    !button.classList.contains('extension-pin') || button.previousElementSibling.disabled);
+  const active = buttons.indexOf(focused.classList.contains('extension-pin') &&
+    row?.firstElementChild.matches(':enabled') ? row.firstElementChild : focused);
   const direction = { ArrowDown: 1, ArrowUp: -1, Home: -Infinity, End: Infinity }[event.key];
   if (direction !== undefined && buttons.length) {
     event.preventDefault();
     const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 :
       (active + direction + buttons.length) % buttons.length;
     buttons[next].focus();
-  } else if (event.key === 'ArrowRight' && buttons[active]?.hasAttribute('aria-haspopup')) {
+  } else if (event.key === 'ArrowRight' && row && row.lastElementChild !== focused) {
     event.preventDefault();
-    buttons[active].click();
+    row.lastElementChild.focus();
+  } else if (event.key === 'ArrowLeft' && row && focused !== row.firstElementChild &&
+      row.firstElementChild.matches(':enabled')) {
+    event.preventDefault();
+    row.firstElementChild.focus();
+  } else if (event.key === 'ArrowRight' && focused.hasAttribute('aria-haspopup')) {
+    event.preventDefault();
+    focused.click();
   } else if (event.key === 'ArrowLeft' && menuLevels.length > 1) {
     event.preventDefault();
     const { trigger } = menuLevels.pop();
@@ -61,7 +72,7 @@ sheet.addEventListener('keydown', (event) => {
   }
 });
 
-function showMenuLevel(focusLabel) {
+function showMenuLevel(focusLabel, focusAction) {
   const { entries, title } = menuLevels.at(-1);
   byId('sheet-title').textContent = title;
   actions.replaceChildren();
@@ -74,7 +85,7 @@ function showMenuLevel(focusLabel) {
     back.addEventListener('click', () => showMenuLevel(menuLevels.pop().trigger));
     actions.append(back);
   }
-  for (const { label, type, enabled, accelerator, checked, children, action } of entries) {
+  for (const { label, type, enabled, accelerator, checked, children, action, pin, icon } of entries) {
     if (type === 'separator') {
       actions.append(document.createElement('hr'));
       continue;
@@ -83,6 +94,7 @@ function showMenuLevel(focusLabel) {
     item.type = 'button';
     item.disabled = !enabled;
     item.dataset.label = label.replaceAll('&&', '&');
+    if (Number.isInteger(action)) item.dataset.menuAction = String(action);
     const text = document.createElement('span');
     text.textContent = item.dataset.label;
     const ending = document.createElement('small');
@@ -102,14 +114,37 @@ function showMenuLevel(focusLabel) {
         showMenuLevel();
       } else if (Number.isInteger(action)) choose(action);
     });
-    actions.append(item);
+    if (pin) {
+      const row = document.createElement('div');
+      row.className = 'extension-menu-row';
+      row.setAttribute('role', 'presentation');
+      item.classList.add('extension-menu-main');
+      item.title = item.dataset.label;
+      text.className = 'extension-menu-name';
+      item.replaceChildren(createExtensionIcon(icon, item.dataset.label), text);
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'extension-pin';
+      button.dataset.menuAction = String(pin.action);
+      button.title = (pin.checked ? 'Unpin ' : 'Pin ') + item.dataset.label;
+      button.setAttribute('role', 'menuitemcheckbox');
+      button.setAttribute('aria-label', 'Pin ' + item.dataset.label);
+      button.setAttribute('aria-checked', String(pin.checked));
+      button.append(menuGlyph(pin.checked ? '\uE841' : '\uE718'));
+      button.addEventListener('click', () => window.paperDialog.finish(current.token, pin.action));
+      row.append(item, button);
+      actions.append(row);
+    } else actions.append(item);
   }
   if (!sheet.open) sheet.showModal();
   const buttons = [...actions.querySelectorAll('button:enabled')];
-  (buttons.find(({ dataset }) => dataset.label === focusLabel) || buttons[0])?.focus();
+  const target = focusAction ? buttons.find(({ dataset }) => dataset.menuAction === focusAction) :
+    focusLabel ? buttons.find(({ dataset }) => dataset.label === focusLabel) : undefined;
+  (target || buttons[0])?.focus({ preventScroll: Boolean(focusAction) });
 }
 
 window.paperDialog.onContent((content) => {
+  const focusAction = content.token === current?.token && document.activeElement?.dataset.menuAction;
   current = content;
   document.documentElement.dataset.theme = content.theme;
   sheet.style.setProperty('--tab-row-height', `${content.top}px`);
@@ -122,7 +157,7 @@ window.paperDialog.onContent((content) => {
     sheet.style.setProperty('--menu-right', `${content.right}px`);
     actions.setAttribute('role', 'menu');
     menuLevels = [{ entries: content.menu, title: content.title }];
-    showMenuLevel();
+    showMenuLevel(undefined, focusAction);
     return;
   }
   actions.removeAttribute('role');

@@ -283,7 +283,7 @@
         add('Remove', 'remove-extension');
         const art = document.createElement('span');
         art.className = 'extension-art';
-        art.append(window.paperLibrary.extensionIcon(icon));
+        art.append(createExtensionIcon(icon, name));
         const item = row(name, 'Version ' + version, controls);
         item.prepend(art);
         return item;

@@ -59,22 +59,30 @@ async function runWebStoreChecks({ services, until, id }) {
     const settingsFile = path.join(app.getPath('userData'), 'settings.json');
     const savedPaths = async () => JSON.parse(await fs.readFile(settingsFile, 'utf8')).extensions || [];
     await until(async () => (await savedPaths()).includes(installed.path), 'retained store extension path');
+    await window.webContents.executeJavaScript('document.getElementById("extension-menu").click()');
+    await panels.waitForDialog('Paper menu');
+    const menu = panels.view().webContents;
+    const row = `[...document.querySelectorAll('.extension-menu-row')].find(
+      entry => entry.querySelector('.extension-menu-main').dataset.label === ${JSON.stringify(installed.name)})`;
+    const declaredIcon = installed.manifest?.action?.default_icon || installed.manifest?.icons;
+    if (declaredIcon) await until(() => menu.executeJavaScript(row + '?.querySelector("img")?.naturalWidth === 32'),
+      'store extension icon in the menu');
+    await menu.executeJavaScript(row + '.querySelector(".extension-pin").click()');
+    await until(() => window.webContents.executeJavaScript(
+      `Boolean(document.querySelector('[data-extension-id="${id}"] .extension-icon'))`), 'store extension pinned with icon');
     const popup = extensionPage(installed);
     if (popup) {
-      await window.webContents.executeJavaScript('document.getElementById("extension-menu").click()');
-      await panels.waitForDialog('Paper menu');
-      await panels.view().webContents.executeJavaScript(`[...document.querySelectorAll('button[data-label]')]
-        .find(button => button.dataset.label === ${JSON.stringify(installed.name)}).click()`);
+      await menu.executeJavaScript(row + '.querySelector(".extension-menu-main").click()');
       await until(() => window.contentView.children.find((view) => view.webContents?.getURL() === popup)
         ?.webContents.executeJavaScript(`document.readyState === "complete" && chrome.runtime.id === ${JSON.stringify(id)}`),
       'signed store extension popup opened from the toolbar');
-    }
+    } else await panels.respond('Manage extensions');
     perform('extensions');
     await until(() => settings.inspect('document.querySelector("#extension-list li") !== null'), 'store extension listed');
     await settings.inspect('[...document.querySelectorAll("#extension-list button")].find(button => button.textContent === "Remove").click()');
     await until(async () => !(await savedPaths()).includes(installed.path) && !extensions.getExtension(id), 'removed store extension');
     await until(async () => (await fs.stat(installed.path).catch(() => null)) === null, 'removed store package files');
-    console.log('Chrome Web Store verified: live listing, signed package, confirmation, install, and removal.');
+    console.log('Chrome Web Store verified: live listing, signed package, confirmation, install, pinned icon, and removal.');
   } finally {
     window.close();
   }

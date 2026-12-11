@@ -45,16 +45,6 @@
     return icon;
   }
 
-  function extensionIcon(icon) {
-    const element = bookmarkIcon({ icon });
-    element.classList.add('extension-icon');
-    if (!icon) {
-      element.textContent = '\uEA86';
-      element.dataset.icon = 'extensions';
-    }
-    return element;
-  }
-
   function button(label, className, glyph) {
     const item = document.createElement('button');
     item.type = 'button';
@@ -164,7 +154,6 @@
   window.paperLibrary = {
     edit: showEditor,
     bookmarkIcon,
-    extensionIcon,
     render(state, previous) {
       if (favorites && state.libraryRevision !== previous?.libraryRevision) renderFavorites(state.favorites);
       if (history && state.panel === 'history' && (previous?.panel !== 'history' ||

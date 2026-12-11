@@ -83,12 +83,14 @@ function syncTabs(state) {
       view.select.title = tab.title;
       view.close.setAttribute('aria-label', 'Close ' + tab.title);
     }
-    const icon = String.fromCodePoint(tab.hasPage ? 0xe774 : 0xe8a5);
+    const icon = tab.paperPage ? '' : '\uE774';
+    view.symbol.classList.toggle('paper-tab-icon', tab.paperPage);
     if (view.symbol.textContent !== icon) view.symbol.textContent = icon;
-    view.symbol.hidden = Boolean(tab.favicon);
-    view.favicon.hidden = !tab.favicon;
-    if (tab.favicon && view.favicon.getAttribute('src') !== tab.favicon) view.favicon.src = tab.favicon;
-    if (!tab.favicon && view.favicon.hasAttribute('src')) view.favicon.removeAttribute('src');
+    const siteIcon = tab.paperPage ? undefined : tab.favicon;
+    view.symbol.hidden = Boolean(siteIcon);
+    view.favicon.hidden = !siteIcon;
+    if (siteIcon && view.favicon.getAttribute('src') !== siteIcon) view.favicon.src = siteIcon;
+    if (!siteIcon && view.favicon.hasAttribute('src')) view.favicon.removeAttribute('src');
     view.mute.hidden = !tab.audible && !tab.muted;
     view.mute.title = tab.muted ? 'Unmute tab' : 'Mute tab';
     view.mute.setAttribute('aria-label', view.mute.title);
@@ -126,7 +128,7 @@ function render(state) {
       button.title = name;
       button.setAttribute('aria-label', name);
       button.disabled = !hasPopup && !hasOptions;
-      button.append(window.paperLibrary.extensionIcon(icon));
+      button.append(createExtensionIcon(icon, name));
       button.addEventListener('click', () => act('pinned-extension', { id, right: innerWidth - button.getBoundingClientRect().right }));
       return button;
     }));

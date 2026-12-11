@@ -62,6 +62,32 @@ dialog.credential-prompt::backdrop { background: transparent; }
 .menu #sheet-actions button[role="menuitemcheckbox"] small .glyph { translate: 0 -.045em; }
 .menu #sheet-actions .menu-back { justify-content: flex-start; font-weight: 650; border-bottom: 1px solid var(--rim); }
 .menu #sheet-actions button > .glyph, .menu #sheet-actions button small .glyph { font-size: 10px; }
+.extension-menu-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 32px;
+  align-items: center;
+  gap: 4px;
+}
+.menu #sheet-actions .extension-menu-main { min-width: 0; min-height: 34px; justify-content: start; }
+.menu #sheet-actions .extension-menu-main:disabled { opacity: 1; color: var(--muted); }
+.extension-menu-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu #sheet-actions .extension-pin {
+  display: grid;
+  justify-content: center;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 6px;
+  color: var(--muted);
+}
+.menu #sheet-actions .extension-pin[aria-checked="true"] { background: var(--highlight); color: var(--accent); }
+.menu #sheet-actions .extension-pin:hover { background: var(--hover); color: var(--accent); }
+.menu #sheet-actions .extension-pin > .glyph {
+  flex: none;
+  font-size: 13px;
+  translate: 0 -.04em;
+}
 .menu hr { width: 100%; margin: 3px 0; border: 0; border-top: 1px solid var(--rim); }
 h1 { margin: 0 0 12px; font-size: 22px; line-height: 1.2; letter-spacing: -.026em; }
 #sheet-message { margin: 0 0 10px; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }

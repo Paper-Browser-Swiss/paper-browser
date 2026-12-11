@@ -67,7 +67,9 @@ Paper shows the signed manifest’s requested access before it loads the extensi
 
 The toolbar shows Extensions when the regular profile has a loaded extension. Selecting an extension opens its manifest-declared popup or options page. The Extensions settings list also exposes the applicable Open and Options controls. A dedicated sandboxed view in the extension’s own browsing session displays the page inside the existing window. Paper binds its privileged navigation allowance to that specific view and extension ID. Press Escape or click the backdrop to dismiss it. Extension APIs and background features are subject to Electron’s support. [Extension actions](https://developer.chrome.com/docs/extensions/reference/api/action)
 
-Pin or unpin an extension in the toolbar's Pins submenu or in Extensions settings. Paper saves the installed IDs in the regular profile and removes the matching pin when the extension is uninstalled. The toolbar and settings use the extension's manifest artwork, read from its installed directory and decoded in the isolated favicon view.
+The Extensions menu shows a pin beside each extension, including extensions without a popup or options page. The same button unpins it, and the menu remains open while changing pins. Extensions settings still provide the same action. Paper saves the installed IDs in the regular profile and removes the matching pin on uninstall.
+
+The toolbar, menu, and settings use the extension’s declared action image first and try its general manifest icons if that image is unavailable. The main process resolves candidate files inside the installed extension directory and decodes them to a bounded PNG in the isolated favicon view. An extension without a usable image gets an initial tile. [Chrome extension action icons](https://developer.chrome.com/docs/extensions/reference/api/action)
 
 ## Password storage and autofill
 

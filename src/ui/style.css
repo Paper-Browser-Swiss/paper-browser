@@ -106,7 +106,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .tool-row img.bookmark-site-icon { width: 16px; height: 16px; }
 #pinned-extensions { display: flex; flex: 0 1 auto; max-width: min(187px, 28vw); overflow-x: auto; scrollbar-width: none; }
 #pinned-extensions .icon-button:focus-visible { outline-offset: -2px; }
-#pinned-extensions .extension-icon { width: 16px; height: 16px; font-size: 14px; color: inherit; }
+#pinned-extensions .icon-button:disabled { opacity: 1; }
 .find-bar { height: 42px; justify-content: end; }
 .find-bar input { flex: 0 1 260px; }
 .find-bar .icon-button { width: 28px; height: 28px; font-size: 11px; }
@@ -205,6 +205,13 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .tab-favicon, .tab-symbol { width: 14px; height: 14px; flex: 0 0 14px; }
 .tab-favicon { object-fit: contain; }
 .tab-symbol { display: grid; place-items: center; }
+.tab-symbol.paper-tab-icon {
+  flex-basis: 16px;
+  width: 16px;
+  height: 16px;
+  margin-inline: -1px;
+  background: var(--paper-favicon) center / contain no-repeat;
+}
 .tab-close, .tab-audio {
   display: grid;
   flex: 0 0 24px;
@@ -339,8 +346,25 @@ input::placeholder { color: var(--muted); opacity: 1; }
 }
 #home .hero { width: min(100%, 588px); }
 #home input { user-select: text; }
-.wordmark { display: flex; align-items: center; justify-content: center; gap: 13px; margin-bottom: clamp(18px, 3.4vh, 28px); }
-.wordmark img { width: 50px; height: 50px; }
+.wordmark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: clamp(18px, 3.4vh, 28px);
+  color: var(--paper-wordmark);
+  font-size: clamp(48px, 5.4vw, 65px);
+}
+.wordmark img {
+  flex: none;
+  width: 1.76em;
+  height: 1.76em;
+  margin-block: -.29em;
+  margin-inline-end: -.1em;
+}
+.wordmark h1 {
+  font: 660 1em / 1.04 "Segoe UI Variable Display", "Segoe UI Variable", Inter, "Segoe UI", sans-serif;
+  letter-spacing: -.023em;
+}
 h1, h2 { margin: 0; line-height: 1; }
 h1 { font-weight: 650; font-size: clamp(48px, 5.4vw, 65px); letter-spacing: -.055em; }
 #private-label { margin: -12px 0 14px; text-align: center; color: var(--muted); font-size: 13px; }

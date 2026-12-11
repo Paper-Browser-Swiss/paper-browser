@@ -64,10 +64,14 @@ class Dialogs {
     if (!this.current || this.window.isDestroyed()) return;
     this.raise();
     if (this.ready) {
-      const { resolve, previousFocus, ...content } = this.current;
+      const { resolve, previousFocus, onMenuAction, ...content } = this.current;
       this.view.webContents.send('paper:dialog-content', { ...content, top: this.top, theme: this.theme() });
       this.view.webContents.focus();
     }
+  }
+
+  refreshMenu(menu) {
+    if (this.current?.menu === menu) this.present();
   }
 
   receive(event, token, response, values) {
@@ -78,6 +82,10 @@ class Dialogs {
     const fields = this.current.fields;
     if (fields && response !== this.current.cancelId && (!Array.isArray(values) || values.length !== fields.length ||
         !values.every((value, index) => typeof value === 'string' && value.length <= fields[index].maxLength))) return;
+    if (this.current.onMenuAction?.(response)) {
+      this.present();
+      return;
+    }
     this.finish(response, true, fields ? values : undefined);
   }
 

@@ -110,6 +110,22 @@ async function createBrowserWindow(services, options = {}) {
     return { frame, origin, url: tab.url, navigation: tab.navigation };
   }
 
+  function extensionArt(extension) {
+    const { id } = extension;
+    const existing = extensionIcons.get(id);
+    if (existing) return existing;
+    const cached = {};
+    extensionIcons.set(id, cached);
+    cached.pending = favicons.extensionIcon(extension).catch(() => null).then((icon) => {
+      cached.pending = undefined;
+      if (!icon || extensionIcons.get(id) !== cached) return null;
+      cached.icon = icon;
+      publish();
+      return icon;
+    });
+    return cached;
+  }
+
   function publish() {
     if (!window || window.isDestroyed() || closing) return;
     const tab = activeTab();
@@ -123,16 +139,7 @@ async function createBrowserWindow(services, options = {}) {
     const pinnedIds = settings.pinnedExtensions || [];
     const describeExtension = (extension) => {
       const { id, name, version } = extension;
-      if (!extensionIcons.has(id)) {
-        const cached = { icon: undefined };
-        extensionIcons.set(id, cached);
-        void favicons.extensionIcon(extension).catch(() => null).then((icon) => {
-          if (!icon || extensionIcons.get(id) !== cached) return;
-          cached.icon = icon;
-          publish();
-        });
-      }
-      return { id, name, version, icon: extensionIcons.get(id).icon, pinned: pinnedIds.includes(id),
+      return { id, name, version, icon: extensionArt(extension).icon, pinned: pinnedIds.includes(id),
         hasPopup: Boolean(extensionPage(extension)), hasOptions: Boolean(extensionPage(extension, true)) };
     };
     const state = {
@@ -152,7 +159,7 @@ async function createBrowserWindow(services, options = {}) {
       settingAvailability: panel ? { 'custom-search': settings.searchEngine === 'custom', 'clear-on-exit': Boolean(settings.clearOnExit),
         'password-saving': settings.offerPasswords !== false } : undefined,
       tabs: [...tabs.values()].map(({ id, title, url, sections, favicon, audible, muted }) =>
-        ({ id, title, hasPage: Boolean(url || sections), favicon, audible, muted })),
+        ({ id, title, paperPage: !url || Boolean(sections), favicon, audible, muted })),
       downloads: panel === 'downloads' && !privateMode ? services.downloads.list() : [],
       visitHistory: panel === 'history' ? library.pages : [],
       historyIcons: panel === 'history' ? library.historyIcons() : {},
@@ -832,15 +839,35 @@ async function createBrowserWindow(services, options = {}) {
 
   function showMenu(items, position) {
     const actions = [];
-    const describe = (entries) => entries.map(({ label, type, enabled, accelerator, checked, click, submenu }) => ({
-      label, type, enabled: enabled !== false, accelerator, checked,
-      children: submenu && describe(submenu),
-      action: enabled !== false && click ? actions.push(click) - 1 : undefined,
-    }));
+    const pinActions = new Set();
+    const describe = (entries) => entries.map(({ label, type, enabled, accelerator, checked, click, submenu, art, pin }) => {
+      const item = {
+        label, type, enabled: enabled !== false, accelerator, checked,
+        children: submenu && describe(submenu),
+        action: enabled !== false && click ? actions.push(click) - 1 : undefined,
+      };
+      if (pin) {
+        item.pin = { checked: pin.checked, action: actions.push(() => {
+          if (pin.click()) item.pin.checked = !item.pin.checked;
+        }) - 1 };
+        pinActions.add(item.pin.action);
+        item.icon = art.icon;
+        void art.pending?.then((icon) => {
+          if (!icon) return;
+          item.icon = icon;
+          dialogs.refreshMenu(menu);
+        });
+      }
+      return item;
+    });
     const menu = describe(items);
     const right = Number.isFinite(position) ? Math.max(8, Math.round(position)) : 8;
     void dialogs.show({ title: 'Paper menu', menu, right, buttons: Array(actions.length + 1).fill(''),
-      cancelId: actions.length }).then(({ response }) => {
+      cancelId: actions.length, onMenuAction: (response) => {
+        if (closing || !pinActions.has(response)) return false;
+        actions[response]();
+        return true;
+      } }).then(({ response }) => {
       if (!closing) actions[response]?.();
     });
   }
@@ -859,16 +886,13 @@ async function createBrowserWindow(services, options = {}) {
     if (privateMode) return;
     const installed = browsing.extensions.getAllExtensions().sort((first, second) => first.name.localeCompare(second.name));
     const items = installed.map((extension) => ({
-        label: extension.name,
-        enabled: Boolean(extensionPage(extension) || extensionPage(extension, true)),
-        click: () => openExtension(extension.id, 'popup', position),
-      }));
-    if (items.length) items.push({ type: 'separator' }, {
-      label: 'Pins', submenu: installed.map(({ id, name }) => ({
-        label: name, type: 'checkbox', checked: settings.pinnedExtensions?.includes(id),
-        click: () => toggleExtensionPin(id),
-      })),
-    });
+      label: extension.name,
+      enabled: Boolean(extensionPage(extension) || extensionPage(extension, true)),
+      click: () => openExtension(extension.id, 'popup', position),
+      art: extensionArt(extension),
+      pin: { checked: Boolean(settings.pinnedExtensions?.includes(extension.id)), click: () => toggleExtensionPin(extension.id) },
+    }));
+    if (items.length) items.push({ type: 'separator' });
     items.push({ label: 'Manage extensions', click: () => showPanel('extensions') });
     showMenu(items, position);
   }
@@ -881,6 +905,7 @@ async function createBrowserWindow(services, options = {}) {
       saveSettings(settingsPath, { ...settings, pinnedExtensions });
       settings.pinnedExtensions = pinnedExtensions;
       services.publishAll();
+      return true;
     } catch { notice('Paper couldn’t save this pin.'); }
   }
 

@@ -162,7 +162,8 @@ body.settings-document {
 #extension-list .tool-row + .tool-row { border-top: 1px solid var(--settings-line); }
 #extension-list .tool-row strong { white-space: normal; overflow-wrap: anywhere; }
 .extension-art { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 8px; background: var(--field); }
-.extension-art .extension-icon { width: 21px; height: 21px; font-size: 17px; }
+.extension-art .extension-icon { width: 21px; height: 21px; }
+.extension-art .extension-icon-fallback { font-size: 12px; }
 #extension-list .extension-controls { display: flex; justify-content: end; flex-wrap: wrap; gap: 5px; }
 #extension-list .settings-button { padding-inline: 9px; }
 .settings-content .tool-input { width: min(100%, 330px); margin-bottom: 9px; background: var(--panel); }
