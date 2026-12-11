@@ -528,7 +528,21 @@ async function createBrowserWindow(services, options = {}) {
     if (focus && tab.id === activeId) page.focus();
   }
 
-  function pageMenu(tab, { linkURL, selectionText, isEditable, formControlType }) {
+  function pageFileActions(tab) {
+    const available = Boolean(!panel && tab?.committed && !tab.error && contents(tab));
+    const sameTab = (action) => () => { if (tab === activeTab()) perform(action); };
+    return [
+      { label: 'Save webpage…', accelerator: 'Ctrl+S', enabled: isWebPage(tab), click: sameTab('save-page') },
+      { label: 'Print…', accelerator: 'Ctrl+P', enabled: available, click: sameTab('print') },
+      { label: 'Print preview', enabled: available, click: sameTab('print-preview') },
+      { label: 'Save as PDF…', enabled: available, click: sameTab('save-pdf') },
+      { label: 'View page source', accelerator: 'Ctrl+U', enabled: isWebPage(tab), click: sameTab('view-source') },
+    ];
+  }
+
+  function pageMenu(tab, { x, y, linkURL, selectionText, isEditable, formControlType }) {
+    const page = contents(tab);
+    if (tab !== activeTab() || panel || !page || page.isDestroyed() || closing) return;
     const link = webURL(linkURL)?.href;
     const items = [];
     if (link) {
@@ -545,11 +559,21 @@ async function createBrowserWindow(services, options = {}) {
       { label: 'Forward', enabled: contents(tab).navigationHistory.canGoForward(), click: () => perform('forward') },
       { label: 'Reload', click: () => perform('reload') },
     );
-    if (!privateMode) items.push({ type: 'separator' }, { label: 'Inspect', click: () => contents(tab)?.openDevTools({ mode: 'bottom' }) });
     if (isEditable && !privateMode && passwordPage()) {
       if (formControlType === 'input-password') items.push({ label: 'Generate password', click: () => perform('generate-password') });
       items.push({ label: 'Fill saved details', click: () => perform('fill-profile') });
     }
+    items.push({ type: 'separator' }, ...pageFileActions(tab));
+    const canHide = isWebPage(tab) && !settings.siteExceptions.has(siteKey(tab.url));
+    if (canHide || !privateMode) items.push({ type: 'separator' });
+    if (canHide) items.push({ label: 'Hide an element…', click: () => {
+      if (activeTab() === tab) perform('hide-element');
+    } });
+    if (!privateMode) items.push({ label: 'Inspect', click: () => {
+      if (activeTab() !== tab || page.isDestroyed()) return;
+      if (!page.isDevToolsOpened()) page.openDevTools({ mode: 'bottom' });
+      page.inspectElement(Math.round(x), Math.round(y));
+    } });
     Menu.buildFromTemplate(items).popup({ window });
   }
 
@@ -899,7 +923,6 @@ async function createBrowserWindow(services, options = {}) {
     const enabled = !settings.siteExceptions.has(site);
     return {
       tabId: tab?.id, hostname, site, enabled, blocked: tab?.blocked || 0,
-      canHide: Boolean(site && isWebPage(tab) && enabled),
       canRestore: Boolean(hostname && settings.hiddenElements?.[hostname]?.length),
     };
   }
@@ -911,7 +934,7 @@ async function createBrowserWindow(services, options = {}) {
     const currentSite = () => !closing && tab === activeTab() &&
       protectionMenuState(tab).hostname === protection.hostname;
     void dialogs.show({
-      title: 'Paper protection', protection, right, buttons: ['', '', '', ''], cancelId: 3,
+      title: 'Paper protection', protection, right, buttons: ['', '', ''], cancelId: 2,
       onMenuAction: (response) => {
         if (response !== 0) return false;
         if (currentSite() && protection.site) toggleSite(tab);
@@ -920,8 +943,7 @@ async function createBrowserWindow(services, options = {}) {
     }).then(({ response }) => {
       if (!currentSite()) return;
       const current = protectionMenuState(tab);
-      if (response === 1 && current.canHide) perform('hide-element');
-      if (response === 2 && current.canRestore) {
+      if (response === 1 && current.canRestore) {
         const hiddenElements = { ...settings.hiddenElements };
         delete hiddenElements[current.hostname];
         try {
@@ -1012,11 +1034,12 @@ async function createBrowserWindow(services, options = {}) {
     const address = settingsPage(panel)?.url || (tab?.source ? 'view-source:' + tab.url : tab?.url);
     const favorite = !privateMode && isWebPage(tab) && library.favorites.find((entry) => entry.url === tab.url);
     showMenu([
+      { label: 'New tab', accelerator: 'Ctrl+T', click: () => perform('new') },
       { label: 'New window', accelerator: 'Ctrl+N', click: () => services.open({ privateMode }) },
       { label: 'New private window', accelerator: 'Ctrl+Shift+N', click: () => services.open({ privateMode: true }) },
       { label: 'Reopen closed tab', accelerator: 'Ctrl+Shift+T', enabled: closedTabs.length > 0, click: () => perform('reopen') },
+      { type: 'separator' },
       { label: 'Home', click: () => perform('home') },
-      { label: 'Settings', accelerator: 'Ctrl+,', click: () => showPanel('settings') },
       { label: 'Search history', enabled: !privateMode, accelerator: 'Ctrl+H', click: () => showPanel('history') },
       { label: 'Downloads', enabled: !privateMode, accelerator: 'Ctrl+J', click: () => showPanel('downloads') },
       { label: 'Bookmarks', accelerator: 'Ctrl+Shift+O', enabled: !privateMode, click: () => showPanel('bookmarks') },
@@ -1026,25 +1049,24 @@ async function createBrowserWindow(services, options = {}) {
         ? { label: 'Remove bookmark', enabled: !panel, click: () => toggleBookmark(tab) }
         : { label: 'Bookmark this page', enabled: !privateMode && isWebPage(tab),
           click: () => favoritePage(tab) },
-      passwordMenu,
+      { type: 'separator' },
       { label: 'Page', submenu: [
         { label: 'Find in page', accelerator: 'Ctrl+F', click: () => perform('find') },
         { label: 'Zoom in', click: () => perform('zoom', 1) },
         { label: 'Zoom out', click: () => perform('zoom', -1) },
         { label: 'Reset zoom', click: () => perform('zoom', 0) },
         { label: 'Open PDF…', accelerator: 'Ctrl+O', click: () => perform('open-pdf') },
-        { label: 'Print…', accelerator: 'Ctrl+P', click: () => perform('print') },
-        { label: 'Print preview', click: () => perform('print-preview') },
-        { label: 'Save webpage…', accelerator: 'Ctrl+S', enabled: isWebPage(tab), click: () => perform('save-page') },
-        { label: 'Save as PDF…', click: () => perform('save-pdf') },
-        { label: 'View page source', accelerator: 'Ctrl+U', enabled: isWebPage(tab), click: () => perform('view-source') },
+        ...pageFileActions(tab),
         { label: 'Picture-in-picture', click: () => perform('pip') },
         { label: 'Fullscreen', accelerator: 'F11', click: () => perform('fullscreen') },
       ] },
-      { label: 'Developer tools', enabled: !privateMode, accelerator: 'Ctrl+Shift+I', click: () => perform('devtools') },
-      { label: 'Extensions', enabled: !privateMode, click: () => showPanel('extensions') },
-      { type: 'separator' },
+      { label: 'Developer tools', enabled: !privateMode && !panel && Boolean(contents(tab)),
+        accelerator: 'Ctrl+Shift+I', click: () => perform('devtools') },
       { label: 'Copy page address', enabled: Boolean(address), click: () => clipboard.writeText(address) },
+      { type: 'separator' },
+      { label: 'Settings', accelerator: 'Ctrl+,', click: () => showPanel('settings') },
+      passwordMenu,
+      { label: 'Extensions', enabled: !privateMode, click: () => showPanel('extensions') },
       { label: 'About Paper', click: () => dialogs.show({
         title: 'About Paper',
         detail: app.getVersion().includes('-beta.') ? 'Paper is in beta.' : '',
@@ -1054,6 +1076,8 @@ async function createBrowserWindow(services, options = {}) {
           ['Electron', process.versions.electron],
         ],
       }) },
+      { type: 'separator' },
+      { label: 'Exit', click: () => app.quit() },
     ], position);
   }
 
@@ -1384,7 +1408,7 @@ async function createBrowserWindow(services, options = {}) {
   async function hideElement(tab) {
     const page = contents(tab);
     const url = webURL(tab?.url);
-    if (!url || !page || panel) return;
+    if (!url || !page || !isWebPage(tab) || settings.siteExceptions.has(siteKey(url.href))) return;
     const navigation = tab.navigation;
     notice('Click an element to hide it. Press Esc to cancel.');
     page.focus();
@@ -1723,7 +1747,12 @@ async function createBrowserWindow(services, options = {}) {
         if (tab?.fullscreen) page.executeJavaScript('document.exitFullscreen()').catch(() => {});
         else { browserFullscreen = !window.isFullScreen(); window.setFullScreen(browserFullscreen); layout(); }
         break;
-      case 'devtools': if (!privateMode && !panel) page?.toggleDevTools(); break;
+      case 'devtools':
+        if (!privateMode && !panel && page) {
+          if (page.isDevToolsOpened()) page.closeDevTools();
+          else page.openDevTools({ mode: 'bottom' });
+        }
+        break;
       case 'downloads': if (!privateMode) showPanel('downloads'); break;
       case 'download-action': if (!privateMode && panel === 'downloads') services.downloads.act(value?.id, value?.command); break;
       case 'books': if (!privateMode) showPanel('bookmarks'); break;

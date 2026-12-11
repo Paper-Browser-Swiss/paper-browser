@@ -5,7 +5,6 @@ const actions = byId('sheet-actions');
 const fields = byId('sheet-fields');
 const protectionPanel = byId('sheet-protection');
 const protectionSwitch = byId('protection-switch');
-const protectionHide = byId('protection-hide');
 const protectionRestore = byId('protection-restore');
 const numberFormat = new Intl.NumberFormat();
 let menuLevels = [];
@@ -39,8 +38,7 @@ function clearCredentials(token) {
 window.paperDialog.onClear(clearCredentials);
 fields.addEventListener('submit', (event) => { event.preventDefault(); choose(current.buttons.length - 1); });
 protectionSwitch.addEventListener('click', () => window.paperDialog.finish(current.token, 0));
-protectionHide.addEventListener('click', () => choose(1));
-protectionRestore.addEventListener('click', () => choose(2));
+protectionRestore.addEventListener('click', () => choose(1));
 
 sheet.addEventListener('cancel', (event) => {
   event.preventDefault();
@@ -161,9 +159,7 @@ function renderProtection(protection, isNew) {
     : 'Blocking is paused for this site.';
   const summaryField = byId('protection-summary');
   if (summaryField.textContent !== summary) summaryField.textContent = summary;
-  protectionHide.hidden = !protection.canHide;
-  protectionRestore.hidden = !protection.canRestore;
-  byId('protection-actions').hidden = protectionHide.hidden && protectionRestore.hidden;
+  byId('protection-actions').hidden = !protection.canRestore;
   if (!sheet.open) sheet.showModal();
   if (isNew) byId('sheet-title').focus();
 }

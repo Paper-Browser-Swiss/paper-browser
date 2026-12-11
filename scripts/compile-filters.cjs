@@ -2,6 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { Script } = require('node:vm');
 const { getPageFilters, loadFilterSources } = require('../src/privacy.cjs');
+const { useOriginalYouTubeLanguage } = require('../src/youtube-language.cjs');
 
 const root = path.resolve(__dirname, '..');
 const filterDirectory = path.join(root, 'vendor', 'filters');
@@ -26,6 +27,7 @@ if (process.isMainFrame && location.protocol === 'https:' && ${JSON.stringify(vi
   const scriptlets = {\n${functions.join(',\n')}\n};
   if (ipcRenderer.sendSync('paper:video-scriptlets', location.href)) {
     contextBridge.executeInMainWorld({ func: scriptlets[location.hostname] });
+    contextBridge.executeInMainWorld({ func: ${useOriginalYouTubeLanguage.toString()} });
   }
 }
 `;

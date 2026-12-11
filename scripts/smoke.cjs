@@ -4,7 +4,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const http = require('node:http');
 const { setTimeout: wait } = require('node:timers/promises');
-const { app, BrowserWindow, dialog } = require('electron');
+const { app, BrowserWindow, dialog, Menu } = require('electron');
 const { dialogChecks } = require('./dialog-smoke.cjs');
 const { toolbarMenuChecks } = require('./toolbar-menu-smoke.cjs');
 const { settingsChecks } = require('./settings-smoke.cjs');
@@ -142,6 +142,54 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
     console.log('Browser shortcut checks verified cache bypass, mouse zoom, tab duplication and movement, inert page source, and MHTML saving.');
   }
 
+  async function menuChecks() {
+    const guest = page();
+    const readyTools = () => {
+      const tools = guest.devToolsWebContents;
+      return guest.isDevToolsOpened() && tools?.getURL().startsWith('devtools://devtools/bundled/') &&
+        tools.executeJavaScript('document.title === "DevTools"');
+    };
+    try {
+      for (const type of ['keyDown', 'keyUp']) guest.sendInputEvent({ type, keyCode: 'I', modifiers: ['control', 'shift'] });
+      await until(readyTools, 'Ctrl+Shift+I opens the bundled developer tools');
+    } finally { if (guest.isDevToolsOpened()) guest.closeDevTools(); }
+    await until(() => !guest.isDevToolsOpened(), 'closed developer tools');
+
+    const buildMenu = Menu.buildFromTemplate;
+    let websiteActions;
+    Menu.buildFromTemplate = (items) => ({ popup: () => { websiteActions = items; } });
+    try {
+      for (const context of [{}, { isEditable: true }, { linkURL: site + '/next' }]) {
+        guest.emit('context-menu', {}, { x: 55, y: 100, ...context });
+        assert.ok(['Save webpage…', 'Print…', 'View page source', 'Hide an element…', 'Inspect']
+          .every((label) => websiteActions.some((item) => item.label === label)));
+      }
+      websiteActions.find(({ label }) => label === 'Inspect').click();
+      await until(readyTools, 'Inspect opens the bundled developer tools');
+    } finally {
+      Menu.buildFromTemplate = buildMenu;
+      if (guest.isDevToolsOpened()) guest.closeDevTools();
+    }
+    await until(() => !guest.isDevToolsOpened(), 'closed inspector');
+
+    await menu.open();
+    const groups = await panels.view().webContents.executeJavaScript(`[...document.querySelector('#sheet-actions').children]
+      .reduce((sections, item) => {
+        if (item.tagName === 'HR') sections.push([]);
+        else sections.at(-1).push(item.dataset.label);
+        return sections;
+      }, [[]])`);
+    assert.deepEqual(groups.map((group) => group[0]), ['New tab', 'Home', 'Page', 'Settings', 'Exit']);
+    assert.deepEqual(groups.at(-1), ['Exit']);
+    const quit = app.quit;
+    let requestedExit = false;
+    app.quit = () => { requestedExit = true; };
+    try {
+      await menu.select('Exit');
+      await until(() => requestedExit, 'Exit quits Paper');
+    } finally { app.quit = quit; }
+  }
+
   try {
     await until(() => tabCount(1), 'new tab');
     assert.equal(await inspect('document.querySelector(".chrome").offsetHeight'), 76);
@@ -264,6 +312,7 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
     window.focus();
     await until(() => window.isFocused(), 'focused video test window');
     await shortcutChecks();
+    await menuChecks();
     page().focus();
     assert.equal(await page().executeJavaScript(`document.querySelector('#video').dispatchEvent(new MouseEvent('dblclick'));
       typeof window.fullscreenAttempt;`, true), 'object', 'the fixture received the double-click');

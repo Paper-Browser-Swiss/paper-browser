@@ -14,6 +14,8 @@ Paper is a small Windows browser built on Chromium via Electron. It has visible 
 - Closing the last tab closes Paper.
 - Select the lock in the address field to view the HTTPS certificate issuer, subject, validity, and connection details. For HTTP sites, the connection panel identifies the page as unencrypted. Connection details and **⋯ → About Paper** display inside the browser window.
 - Select the shield to see how many requests Paper blocked on the current page. Use the switch to pause or resume blocking for that site.
+- Right-click a webpage for Save, Print, View page source, and Inspect. On protected sites, **Hide an element…** lets you pick an element to hide. Use the shield to restore hidden elements.
+- The three-dot menu uses dividers between groups. Choose **Exit** at the bottom to close Paper.
 - The start page shows the total ad and tracker requests blocked on this device. Hide it under **Settings → Appearance → Start page → Show blocked requests**.
 - Select the star in the address bar to save or remove a bookmark. Use **Ctrl+Shift+B** to show the bar. Drag bookmarks to reorder them, or right-click one to edit, duplicate, or delete it. **⋯ → Bookmarks** opens the manager for organizing, importing, and exporting.
 - Click the empty address bar to see recent searches, visited sites, and favorites from this device. Use the arrow keys and Enter to open a suggestion, or click it.

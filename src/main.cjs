@@ -220,7 +220,7 @@ async function start() {
     const tab = guests.get(event.sender.id);
     const target = typeof url === 'string' && url.length <= 16_384 && webURL(url);
     const site = target && siteKey(target.href);
-    event.returnValue = Boolean(tab && event.senderFrame && event.senderFrame === event.sender.mainFrame &&
+    event.returnValue = Boolean(tab && !tab.source && event.senderFrame && event.senderFrame === event.sender.mainFrame &&
       target?.protocol === 'https:' && webURL(tab.url)?.origin === target.origin &&
       videoSites.has(site) && !tab.settings.siteExceptions.has(site));
   });

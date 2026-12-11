@@ -102,6 +102,10 @@ function configureSession(browsing, engine, tabs, settings, { threat, permission
     const { url, resourceType, webContentsId, frame, initiatorOrigin } = details;
     const tab = tabs.get(webContentsId);
     const preferences = tab?.settings || settings;
+    if (url.startsWith('devtools:')) {
+      const bundled = url.startsWith('devtools://devtools/bundled/') && details.webContents?.getType() === 'remote';
+      return respond({ cancel: !bundled });
+    }
     if (allowsExtensionPage?.(webContentsId, url)) return respond({});
     if (resourceType === 'mainFrame') {
       if (tab?.documentURL === url) return respond({});
