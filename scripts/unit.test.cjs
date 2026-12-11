@@ -332,6 +332,7 @@ test('the beta updater chooses the latest published compatible tag and verifies 
     tag_name, draft: tag_name === 'v0.9.0', assets: [{ name: 'paper-update.json' }],
   }))));
   const updates = new Updates(directory, {
+    platform: 'win32', arch: 'x64',
     application: { isPackaged: true, getVersion: () => '0.3.0-beta.1' },
     publicKeyPath,
     fetch: async (url) => {
@@ -367,19 +368,21 @@ test('startup installs a verified newer release and opens normally when the upda
   const events = [];
   let network = 'available';
   const options = {
+    platform: 'win32', arch: 'x64',
     application: { isPackaged: true, getVersion: () => '0.2.3', quit: () => events.push('quit') },
     publicKeyPath,
-    async fetch(url, { signal, idleTimeout, onProgress }) {
+    async fetch(url, { signal, idleTimeout, onChunk }) {
       if (network === 'offline') throw Error('Host unavailable');
       assert.ok(signal instanceof AbortSignal);
       if (url.endsWith('.json')) return manifest;
       if (url.endsWith('.sig')) return signature;
       assert.match(url, /Paper-Setup-0\.2\.4-x64\.exe$/);
       assert.equal(idleTimeout, 8000);
+      await onChunk(installer.subarray(0, 1024));
       if (network === 'stalled') throw Error('Download timed out');
-      onProgress?.(installer.length);
-      if (network === 'corrupt') return Buffer.alloc(installer.length);
-      return installer;
+      if (network === 'short') return;
+      if (network === 'oversize') return onChunk(installer);
+      await onChunk(network === 'corrupt' ? Buffer.alloc(installer.length - 1024) : installer.subarray(1024));
     },
     async launch(file) {
       assert.deepEqual(fs.readFileSync(file), installer);
@@ -388,9 +391,10 @@ test('startup installs a verified newer release and opens normally when the upda
   };
   const updater = new Updates(directory, options);
   const beforeLaunch = () => events.push('handoff');
-  for (const state of ['offline', 'stalled', 'corrupt']) {
+  for (const state of ['offline', 'stalled', 'corrupt', 'short', 'oversize']) {
     network = state;
     assert.equal(await updater.applyAtStartup({ enabled: true, beforeLaunch }), false, state);
+    assert.deepEqual(fs.readdirSync(directory), ['test-public.pem']);
     assert.deepEqual(events, []);
   }
   network = 'available';
@@ -407,7 +411,7 @@ test('startup installs a verified newer release and opens normally when the upda
       assert.equal(version, '0.2.4');
       events.push('show');
       return {
-        download(received, total) { assert.equal(received, total); events.push('download'); },
+        download(received, total) { assert.ok(received <= total); if (received === total) events.push('download'); },
         verifying() { events.push('verify'); },
         async install() {
           assert.deepEqual(fs.readFileSync(path.join(folder, 'Paper-Setup-0.2.4-x64.exe')), installer);

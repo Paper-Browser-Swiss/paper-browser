@@ -168,7 +168,7 @@
     edit: showEditor,
     bookmarkIcon,
     render(state, previous) {
-      if (favorites && state.libraryRevision !== previous?.libraryRevision) renderFavorites(state.favorites);
+      if (favorites && state.favoritesRevision !== previous?.favoritesRevision) renderFavorites(state.favorites);
       if (history && state.panel === 'history' && (previous?.panel !== 'history' ||
           state.libraryRevision !== previous.libraryRevision)) {
         renderHistory(state.searchHistory, state.libraryError);

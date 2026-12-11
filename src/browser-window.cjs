@@ -44,6 +44,8 @@ const settingsActions = new Set(['settings-section', 'close-panel', 'setting', '
   'choose-wallpaper', 'reset-wallpaper', 'site-settings', 'site-permission', 'site-reset', 'site-clear',
   'default-browser', 'update-check', 'filter-import', 'filter-update', 'suggest-close']);
 const storeInstalls = new Set();
+const isMac = process.platform === 'darwin';
+const tabStripLeft = isMac ? 80 : 0;
 const uiPath = path.join(__dirname, 'ui', 'index.html');
 const uiURL = pathToFileURL(uiPath).href;
 const uiRoot = pathToFileURL(path.dirname(uiPath) + path.sep).href;
@@ -117,6 +119,8 @@ async function createBrowserWindow(services, options = {}) {
   let attached;
   let nextId = 1;
   let blockUpdate;
+  let sentFavorites;
+  let sentTabs;
   let clearing = false;
   let closing = false;
   let browserFullscreen = false;
@@ -177,8 +181,13 @@ async function createBrowserWindow(services, options = {}) {
     return cached;
   }
 
-  function publish(tabHandoff) {
+  function publish(tabHandoff, reset = false) {
     if (!window || window.isDestroyed() || closing) return;
+    if (settingsView && !panel && ![...tabs.values()].some((entry) => entry.sections)) {
+      const page = settingsView.webContents;
+      settingsView = undefined;
+      if (!page.isDestroyed()) page.close();
+    }
     const tab = activeTab();
     if (!tab) return;
     const page = contents(tab);
@@ -217,18 +226,14 @@ async function createBrowserWindow(services, options = {}) {
       blockedRequests: !privateMode && settings.showBlockedRequests !== false ? services.blockedRequests.total : null,
       libraryRevision: library.revision,
       libraryError: library.readError,
-      favorites: library.favorites,
+      favoritesRevision: library.favoritesRevision,
       toolbarBookmarks: !privateMode && Boolean(settings.toolbarBookmarks),
-      searchHistory: panel === 'history' ? library.history : [],
       searchEngine: settings.searchEngine,
       searchEngines,
       settingAvailability: panel ? { 'custom-search': settings.searchEngine === 'custom', 'clear-on-exit': Boolean(settings.clearOnExit),
         'password-saving': settings.offerPasswords !== false } : undefined,
       tabs: [...tabs.values()].map(({ id, title, url, sections, source, favicon, audible, muted }) =>
         ({ id, title, paperPage: !url || Boolean(sections) || source, favicon, audible, muted })),
-      downloads: panel === 'downloads' && !privateMode ? services.downloads.list() : [],
-      visitHistory: panel === 'history' ? library.pages : [],
-      historyIcons: panel === 'history' ? library.historyIcons() : {},
       find: Boolean(find),
       options: panel ? {
         theme: settings.theme || DEFAULT_THEME,
@@ -247,7 +252,6 @@ async function createBrowserWindow(services, options = {}) {
         showBlockedRequests: settings.showBlockedRequests !== false,
       } : undefined,
       hasExtensions: installedExtensions.length > 0,
-      extensions: panel === 'extensions' ? installedExtensions.map(describeExtension) : [],
       pinnedExtensions: pinnedIds.flatMap((id) => {
         const extension = installedExtensions.find((entry) => entry.id === id);
         return extension ? [describeExtension(extension)] : [];
@@ -268,8 +272,26 @@ async function createBrowserWindow(services, options = {}) {
         canGoForward: panel ? tab.sectionIndex < tab.sections.length - 1 : page?.navigationHistory.canGoForward(),
       },
     };
+    if (panel) sendSettings('paper:state', {
+      ...state, tabs: undefined, pinnedExtensions: undefined,
+      favorites: panel === 'bookmarks' || panel === 'history' ? library.favorites : [],
+      searchHistory: panel === 'history' ? library.history : [],
+      downloads: panel === 'downloads' && !privateMode ? services.downloads.list() : [],
+      visitHistory: panel === 'history' ? library.pages : [],
+      historyIcons: panel === 'history' ? library.historyIcons() : {},
+      extensions: panel === 'extensions' ? installedExtensions.map(describeExtension) : [],
+    });
+    if (reset || sentFavorites !== library.favorites) {
+      state.favorites = library.favorites;
+      sentFavorites = library.favorites;
+    }
+    if (!reset && !tabHandoff && sentTabs?.length === state.tabs.length && state.tabs.every((item, i) => {
+      const last = sentTabs[i];
+      return last.id === item.id && last.title === item.title && last.paperPage === item.paperPage &&
+        last.favicon === item.favicon && last.audible === item.audible && last.muted === item.muted;
+    })) delete state.tabs;
+    else sentTabs = state.tabs;
     window.webContents.send('paper:state', state);
-    if (panel) sendSettings('paper:state', state);
     if (dialogs?.isProtectionOpen) dialogs.updateProtection(protectionMenuState(tab));
     dialogs?.updateZoom(zoom);
     if (!privateMode) services.changed();
@@ -326,7 +348,9 @@ async function createBrowserWindow(services, options = {}) {
       if (mouse.type === 'mouseDown') dismissSearchSuggestions();
     });
     installShortcuts(view.webContents);
-    void view.webContents.loadURL(settingsRoute().url).catch(() => notice('Paper couldn’t open Settings.'));
+    void view.webContents.loadURL(settingsRoute().url).catch(() => {
+      if (settingsView === view) notice('Paper couldn’t open Settings.');
+    });
     return view;
   }
 
@@ -349,6 +373,7 @@ async function createBrowserWindow(services, options = {}) {
     activeId = id;
     panel = settingsRoute()?.section || '';
     clearSuggestions();
+    if (activeTab().deferred) load(activeTab(), activeTab().url, false);
     showActivePage();
     publish(tabHandoff);
     if (!focus) return;
@@ -358,15 +383,19 @@ async function createBrowserWindow(services, options = {}) {
     else focusAddress();
   }
 
-  function addTab(url, activate = true) {
+  function addTab(url, activate = true, defer = false) {
     const tab = { id: nextId++, title: 'New tab', url: '', error: '', loading: false, blocked: 0,
       committed: false, navigation: 0, addressRevision: 0 };
     tabs.set(tab.id, tab);
     const route = parseSettingsURL(url);
     if (route && (!privateMode || privateSections.has(route.section))) setSection(tab, route.key || route.section);
     if (activate) selectTab(tab.id, !url || Boolean(route));
-    if (url && !route) load(tab, url, activate);
-    publish();
+    if (url && !route && defer) {
+      tab.deferred = true;
+      tab.url = url;
+      tab.title = new URL(url).hostname;
+    } else if (url && !route) load(tab, url, activate);
+    else if (!activate) publish();
     return tab;
   }
 
@@ -395,6 +424,7 @@ async function createBrowserWindow(services, options = {}) {
     if (tab.view) {
       const page = contents(tab);
       guests.delete(page.id);
+      tab.detach();
       page.close({ waitForBeforeUnload: false });
     }
     publish();
@@ -411,7 +441,7 @@ async function createBrowserWindow(services, options = {}) {
 
   function markFailed(tab, url, message) {
     clearLoginAttempt(tab);
-    if (!tabs.has(tab.id) || (tab.url && tab.url !== url)) return;
+    if (tabs.get(tab.id) !== tab || (tab.url && tab.url !== url)) return;
     tab.error = services.protection.dangerous(url) ? 'Paper blocked a site on the harmful-site list.' : message;
     tab.loading = false;
     tab.committed = false;
@@ -424,6 +454,8 @@ async function createBrowserWindow(services, options = {}) {
     if (!target) return;
     if (tab.id === activeId && tab.url !== target.href) extensionPanels?.close(false);
     tab.url = target.href;
+    tab.siteOrigin = target.origin;
+    tab.siteDomain = siteKey(target.href);
     tab.error = '';
     tab.committed = !reset;
     if (reset) {
@@ -446,7 +478,7 @@ async function createBrowserWindow(services, options = {}) {
     const navigation = tab.navigation;
     const url = tab.url;
     const icon = await favicons.load(url, declared);
-    if (!icon || !tabs.has(tab.id) || tab.navigation !== navigation || tab.faviconSource !== source || tab.error) return;
+    if (!icon || tabs.get(tab.id) !== tab || tab.navigation !== navigation || tab.faviconSource !== source || tab.error) return;
     tab.favicon = icon;
     try {
       library.rememberIcon(new URL(url).origin, icon);
@@ -553,7 +585,9 @@ async function createBrowserWindow(services, options = {}) {
     });
     on('render-process-gone', () => markFailed(tab, tab.url, 'This tab stopped responding.'));
     on('page-title-updated', (_event, title) => {
-      if (!tab.source && title?.trim()) tab.title = title.trim().slice(0, 256);
+      const name = title?.trim().slice(0, 256);
+      if (tab.source || !name || name === tab.title) return;
+      tab.title = name;
       publish();
     });
     on('page-favicon-updated', (_event, icons) => { if (!tab.source) refreshTabFavicon(tab, icons); });
@@ -600,6 +634,7 @@ async function createBrowserWindow(services, options = {}) {
     }
     if (focus && tab.id === activeId) tab.addressRevision++;
     tab.source = source;
+    delete tab.deferred;
     tab.view ??= createView(tab);
     setNavigation(tab, url);
     const page = contents(tab);
@@ -1030,7 +1065,7 @@ async function createBrowserWindow(services, options = {}) {
       y: Math.round(Math.max(0, Math.min(grabY, TAB_ROW_HEIGHT))) };
     const position = (point = screen.getCursorScreenPoint()) => {
       const area = screen.getDisplayNearestPoint(point).workArea;
-      return { x: point.x - offset.x, y: Math.max(area.y, point.y - offset.y), area };
+      return { x: point.x - offset.x - (moveWindow ? 0 : tabStripLeft), y: Math.max(area.y, point.y - offset.y), area };
     };
     const mouse = windowsMouse();
     const drag = { id, source: api, tab, offset, position, mouse: mouse?.primaryDown() ? mouse : null };
@@ -1194,7 +1229,8 @@ async function createBrowserWindow(services, options = {}) {
     const pinActions = new Set();
     const describe = (entries) => entries.map(({ label, type, enabled, accelerator, checked, click, submenu, art, pin }) => {
       const item = {
-        label, type, enabled: enabled !== false, accelerator, checked,
+        label, type, enabled: enabled !== false, checked,
+        accelerator: isMac ? accelerator?.replace(/^Ctrl[+]/, '⌘').replace('Shift+', '⇧') : accelerator,
         children: submenu && describe(submenu),
         action: enabled !== false && click ? actions.push(click) - 1 : undefined,
       };
@@ -1274,7 +1310,7 @@ async function createBrowserWindow(services, options = {}) {
       { label: 'Reopen closed tab', accelerator: 'Ctrl+Shift+T', enabled: closedTabs.length > 0, click: () => perform('reopen') },
       { type: 'separator' },
       { label: 'Home', click: () => perform('home') },
-      { label: 'Search history', enabled: !privateMode, accelerator: 'Ctrl+H', click: () => showPanel('history') },
+      { label: 'Search history', enabled: !privateMode, accelerator: isMac ? '⌘Y' : 'Ctrl+H', click: () => showPanel('history') },
       { label: 'Downloads', enabled: !privateMode, accelerator: 'Ctrl+J', click: () => showPanel('downloads') },
       { label: 'Bookmarks', accelerator: 'Ctrl+Shift+O', enabled: !privateMode, click: () => showPanel('bookmarks') },
       { label: 'Show bookmarks bar', accelerator: 'Ctrl+Shift+B', type: 'checkbox', checked: Boolean(settings.toolbarBookmarks),
@@ -1697,7 +1733,13 @@ async function createBrowserWindow(services, options = {}) {
   }
 
   async function checkUpdate() {
-    if (privateMode || !app.isPackaged || checkingUpdate) return;
+    if (privateMode || checkingUpdate) return;
+    if (!services.updates.supported) {
+      await shell.openExternal('https://github.com/Paper-Browser-Swiss/paper-browser/releases')
+        .catch(() => notice('Paper couldn’t open the releases page.'));
+      return;
+    }
+    if (!app.isPackaged) return;
     checkingUpdate = true;
     publish();
     try {
@@ -2100,7 +2142,10 @@ async function createBrowserWindow(services, options = {}) {
       case 'update-check': if (panel === 'about') void checkUpdate(); break;
       case 'hide-element': void hideElement(tab).catch(() => {}); break;
       case 'clear-site': void clearSite(siteOrigin(tab?.url), tab); break;
-      case 'passkeys': void shell.openExternal('ms-settings:savedpasskeys').catch(() => notice('Open Windows Settings → Accounts → Passkeys.')); break;
+      case 'passkeys':
+        if (process.platform === 'win32') void shell.openExternal('ms-settings:savedpasskeys')
+          .catch(() => notice('Open Windows Settings → Accounts → Passkeys.'));
+        break;
       case 'generate-password': if (passwordPage()) void passwords.generate(passwordPage()); break;
       case 'fill-profile': void fillProfile().catch(() => notice('Paper couldn’t fill this form.')); break;
       case 'autofill-settings': if (!privateMode) showPanel('autofill'); break;
@@ -2108,7 +2153,9 @@ async function createBrowserWindow(services, options = {}) {
         void transfer(action).catch((error) => notice(error.message)); break;
       case 'add-extension': case 'remove-extension':
         void manageExtension(action, value).catch((error) => notice(error.message)); break;
-      case 'default-browser': void shell.openExternal('ms-settings:defaultapps?registeredAppUser=Paper').catch(() => {}); break;
+      case 'default-browser':
+        if (process.platform === 'win32') void shell.openExternal('ms-settings:defaultapps?registeredAppUser=Paper').catch(() => {});
+        break;
       case 'history-page': {
         const entry = !privateMode && panel === 'history' && library.pages.find(({ id }) => id === value);
         if (entry) visit({ url: entry.url });
@@ -2215,9 +2262,11 @@ async function createBrowserWindow(services, options = {}) {
         return;
       }
       const key = input.key.toLowerCase();
-      const unmodifiedControl = input.control && !input.alt && !input.shift;
+      const command = isMac && input.meta;
+      const shortcut = (input.control || command) && !input.alt;
+      const unmodifiedControl = shortcut && !input.shift;
       const numberedTab = unmodifiedControl && /^[1-9]$/.test(key);
-      if (numberedTab || (unmodifiedControl && ['arrowleft', 'arrowright'].includes(key)) ||
+      if (numberedTab || (unmodifiedControl && input.control && ['arrowleft', 'arrowright'].includes(key)) ||
           (input.control && !input.alt && key === 'tab')) {
         event.preventDefault();
         const ids = [...tabs.keys()];
@@ -2229,9 +2278,9 @@ async function createBrowserWindow(services, options = {}) {
       }
       let action;
       if (unmodifiedControl) action = { n: 'new-window', l: 'focus', t: 'new', w: 'close', r: 'reload', d: 'duplicate',
-        h: 'history', ',': 'settings', f: 'find', j: 'downloads', p: 'print', o: 'open-pdf', s: 'save-page', u: 'view-source',
+        [command ? 'y' : 'h']: 'history', ',': 'settings', f: 'find', j: 'downloads', p: 'print', o: 'open-pdf', s: 'save-page', u: 'view-source',
         '+': 'zoom-in', '=': 'zoom-in', '-': 'zoom-out', '0': 'zoom-reset' }[key];
-      else if (input.control && input.shift && !input.alt) action = { n: 'private-window', t: 'reopen', i: 'devtools',
+      else if (shortcut && input.shift) action = { n: 'private-window', t: 'reopen', i: 'devtools',
         b: 'toggle-bookmarks-bar', o: 'books', '+': 'zoom-in', r: 'reload-hard',
         pageup: 'shift-tab-left', pagedown: 'shift-tab-right' }[key];
       else if (input.alt && !input.control) action = { arrowleft: 'back', arrowright: 'forward' }[key];
@@ -2292,14 +2341,13 @@ async function createBrowserWindow(services, options = {}) {
     minHeight: 460,
     show: false,
     backgroundColor: settings.themeMode === 'dark' ? '#15182c' : '#e8eeff',
-    icon: windowIcon(),
     title: privateMode ? 'Paper · Private browsing' : 'Paper',
     titleBarStyle: 'hidden',
-    titleBarOverlay: overlay(),
+    ...(isMac ? { trafficLightPosition: { x: 12, y: 10 } } : { icon: windowIcon(), titleBarOverlay: overlay() }),
     autoHideMenuBar: true,
     webPreferences: { ...tabSettings, session: chromeSession, preload: path.join(__dirname, 'preload.cjs') },
   });
-  window.setMenu(null);
+  if (!isMac) window.setMenu(null);
   suggestions = new Suggestions(window, { ...tabSettings, session: chromeSession }, (item) => {
     if (item.kind === 'password') {
       const context = passwordSuggestion?.context;
@@ -2327,8 +2375,10 @@ async function createBrowserWindow(services, options = {}) {
   notices = new Notices(window, { ...tabSettings, session: chromeSession }, theme);
   const updateTheme = () => {
     if (!window || window.isDestroyed()) return;
-    window.setTitleBarOverlay(overlay());
-    window.setIcon(windowIcon());
+    if (!isMac) {
+      window.setTitleBarOverlay(overlay());
+      window.setIcon(windowIcon());
+    }
     settingsView?.setBackgroundColor(settings.themeMode === 'dark' ? '#191b20' : '#eef2f7');
   };
   window.webContents.on('will-frame-navigate', (event) => event.preventDefault());
@@ -2402,6 +2452,7 @@ async function createBrowserWindow(services, options = {}) {
     publishStartPageStats() {
       if (!panel && !activeTab()?.url && settings.showBlockedRequests !== false) publish();
     },
+    publishDownloads() { if (panel === 'downloads') publish(); },
     extensionUnloaded(id) { extensionIcons.delete(id); extensionPanels.unload(id); },
     snapshot: () => ({ tabs: [...tabs.values()].map((tab) =>
       settingsPage(tab.sections?.[tab.sectionIndex])?.url || (!tab.source && webURL(tab.url)?.href) || ''),
@@ -2418,12 +2469,12 @@ async function createBrowserWindow(services, options = {}) {
       if (closing || dialogs.isOpen || window.isDestroyed() || !window.isVisible() || window.isMinimized() || window.isFullScreen()) return;
       const bounds = window.getContentBounds();
       const x = point.x - bounds.x;
-      const right = Math.min(tabStripRight ?? bounds.width - 140, bounds.width);
+      const right = Math.min(tabStripRight ?? bounds.width - (isMac ? 0 : 140), bounds.width);
       const y = point.y - bounds.y;
-      if (continuing && x >= -32 && x < right + 32 && y >= -24 && y < TAB_ROW_HEIGHT + 22) {
-        return Math.min(right, Math.max(0, x));
+      if (continuing && x >= tabStripLeft - 32 && x < right + 32 && y >= -24 && y < TAB_ROW_HEIGHT + 22) {
+        return Math.min(right, Math.max(tabStripLeft, x));
       }
-      if (x >= 0 && x < right && y >= 0 && y < TAB_ROW_HEIGHT) return x;
+      if (x >= tabStripLeft && x < right && y >= 0 && y < TAB_ROW_HEIGHT) return x;
     },
     setDraggedTabPosition(position) {
       if (!closing && !window.isDestroyed()) window.webContents.send('paper:dragged-tab-position', position);
@@ -2479,8 +2530,12 @@ async function createBrowserWindow(services, options = {}) {
   };
   services.register(api);
   installShortcuts(window.webContents);
-  for (const url of initialTabs.length ? initialTabs : ['']) addTab(webURL(url)?.href || parseSettingsURL(url)?.url, false);
-  activeId = [...tabs.keys()][Math.max(0, Math.min(activeIndex, tabs.size - 1))];
+  const urls = initialTabs.length ? initialTabs : [''];
+  const selected = Math.max(0, Math.min(activeIndex, urls.length - 1));
+  for (const [index, url] of urls.entries()) {
+    addTab(webURL(url)?.href || parseSettingsURL(url)?.url, false, options.restoring && index !== selected);
+  }
+  activeId = [...tabs.keys()][selected];
   panel = settingsRoute()?.section || '';
   showActivePage();
   if (!hidden) window.once('ready-to-show', () => {
@@ -2489,7 +2544,7 @@ async function createBrowserWindow(services, options = {}) {
     else if (!activeTab()?.url) focusAddress();
   });
   await window.loadFile(uiPath);
-  publish();
+  if (!sentTabs) publish(undefined, true);
   return api;
 }
 

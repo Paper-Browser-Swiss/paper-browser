@@ -2,12 +2,17 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { Script } = require('node:vm');
 const { getPageFilters, loadFilterSources } = require('../src/privacy.cjs');
+const { compileThreatFilter, phishingDomains } = require('../src/protection.cjs');
 const { useOriginalYouTubeLanguage } = require('../src/youtube-language.cjs');
 
 const root = path.resolve(__dirname, '..');
 const filterDirectory = path.join(root, 'vendor', 'filters');
 const engine = loadFilterSources(filterDirectory);
 fs.writeFileSync(path.join(root, 'src', 'filter-cache.bin'), engine.serialize());
+const threats = compileThreatFilter(fs.readFileSync(path.join(filterDirectory, 'ublock-badware.txt'), 'utf8'));
+const domains = phishingDomains(fs.readFileSync(path.join(filterDirectory, 'phishing-domains.txt'), 'utf8'));
+fs.writeFileSync(path.join(root, 'src', 'threat-cache.bin'), threats.serialize());
+fs.writeFileSync(path.join(root, 'src', 'phishing-cache.json'), JSON.stringify([...domains]));
 
 const videoHosts = ['youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com',
   'youtube-nocookie.com', 'www.youtube-nocookie.com'];

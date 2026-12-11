@@ -137,13 +137,15 @@
     return item;
   }
 
+  let visibleItems = [];
   window.paper.onState((state) => {
-    const shown = Boolean(state.toolbarBookmarks && state.favorites.length);
+    if (state.favorites) visibleItems = state.favorites.slice(0, 30);
+    const shown = Boolean(state.toolbarBookmarks && visibleItems.length);
     if (!shown) finish();
     bar.inert = !shown;
     slot.classList.toggle('open', shown);
     if (!shown) return;
-    const next = state.favorites.slice(0, 30);
+    const next = visibleItems;
     if (next.length === bookmarks.length && next.every(({ id, title, url, icon }, index) => {
       const old = bookmarks[index];
       return id === old.id && title === old.title && url === old.url && icon === old.icon;

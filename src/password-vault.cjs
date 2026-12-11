@@ -32,8 +32,10 @@ class PasswordVault {
   }
 
   async #read() {
-    if (process.platform !== 'win32' || !(await this.encryption.isAsyncEncryptionAvailable())) {
-      throw new Error('Windows password encryption is unavailable');
+    if (!await this.encryption.isAsyncEncryptionAvailable()) throw new Error('Secure storage is unavailable');
+    if (process.platform === 'linux' && !['gnome_libsecret', 'kwallet', 'kwallet5', 'kwallet6']
+      .includes(this.encryption.getSelectedStorageBackend())) {
+      throw new Error('Unlock a system keyring to use secure storage');
     }
     const data = await fs.readFile(this.file).catch((error) => {
       if (error.code === 'ENOENT') return null;
@@ -54,6 +56,10 @@ class PasswordVault {
 
   async #write(logins) {
     const encrypted = await this.encryption.encryptStringAsync(JSON.stringify({ version: 1, logins }));
+    // Chromium's legacy Linux v10 format uses a fixed password when the keyring is unavailable.
+    if (process.platform === 'linux' && encrypted.toString('ascii', 0, 3) === 'v10') {
+      throw new Error('The system keyring is unavailable');
+    }
     const temporary = this.file + '.' + randomUUID() + '.tmp';
     await fs.writeFile(temporary, encrypted, { flag: 'wx', mode: 0o600 });
     try {

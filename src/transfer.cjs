@@ -1,7 +1,5 @@
 const fs = require('node:fs/promises');
 const { dialog } = require('electron');
-const { parse } = require('parse5');
-const { parse: parseCSV } = require('csv-parse/sync');
 
 const LIMIT = 12 * 1024 * 1024;
 
@@ -21,6 +19,7 @@ async function saveText(window, name, text) {
 }
 
 function readBookmarks(text) {
+  const { parse } = require('parse5');
   const records = [];
   const content = (node) => (node.childNodes || []).map((child) => child.value ?? content(child)).join('');
   function visit(node, folder = '', depth = 0) {
@@ -55,6 +54,7 @@ function readLogins(text, file) {
     if (value?.version !== 1 || !Array.isArray(value.logins)) throw new Error('Choose a Paper password export or a browser CSV.');
     return value.logins;
   }
+  const { parse: parseCSV } = require('csv-parse/sync');
   return parseCSV(text, { bom: true, columns: (columns) => columns.map((name) => name.toLowerCase().trim()), skip_empty_lines: true,
     max_record_size: 32_768 }).map(({ url, origin, username, password }) => ({ origin: origin || url, username, password }));
 }

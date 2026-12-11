@@ -1,6 +1,8 @@
 node_modules/
 dist/
 src/filter-cache.bin
+src/threat-cache.bin
+src/phishing-cache.json
 src/video-filter-preload.cjs
 assets/PaperUpdateWindow.exe
 *.log

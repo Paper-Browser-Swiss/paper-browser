@@ -20,6 +20,7 @@ const assets = new Map([
   ...['pink', 'red', 'green', 'dark', 'light', 'blue-dark', 'pink-dark', 'red-dark', 'green-dark']
     .map((theme) => [`logo-${theme}.png`, 'image/png']),
   ['fonts/InterVariable.woff2', 'font/woff2'],
+  ['fonts/PaperSymbols.woff2', 'font/woff2'],
 ]);
 const policy = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 

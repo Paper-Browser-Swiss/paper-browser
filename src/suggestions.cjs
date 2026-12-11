@@ -21,6 +21,7 @@ class Suggestions {
       this.clear();
       return;
     }
+    clearTimeout(this.idleTimer);
     const site = complete ? items.findIndex((item) => item.kind !== 'search' && item.inline) : -1;
     const inline = site >= 0 || !complete ? site : items.findIndex((item) => item.inline);
     this.state = { token: ++this.serial, field, term, anchor, edit, items, inline, selected: -1 };
@@ -31,6 +32,7 @@ class Suggestions {
       webPreferences: { ...this.webPreferences, focusOnNavigation: false, preload: path.join(__dirname, 'suggestions-preload.cjs') },
     });
     this.view = view;
+    view.webContents.on('render-process-gone', () => { if (view === this.view) this.dispose(); });
     view.setBackgroundColor('#00000000');
     view.webContents.on('will-frame-navigate', (event) => event.preventDefault());
     view.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -39,7 +41,7 @@ class Suggestions {
       if (this.view !== view) return;
       this.ready = true;
       this.render();
-    }).catch(() => this.dispose());
+    }).catch(() => { if (view === this.view) this.dispose(); });
   }
 
   reposition(field, anchor) {
@@ -144,6 +146,7 @@ class Suggestions {
   clear(field) {
     if (!this.state || (field && this.state.field !== field)) return;
     this.state = undefined;
+    this.idleTimer = setTimeout(() => this.dispose(), 30_000);
     if (this.attached && !this.window.isDestroyed()) this.window.contentView.removeChildView(this.view);
     this.attached = false;
     if (!this.window.isDestroyed()) this.window.webContents.send('paper:suggestion-state', null);
@@ -151,6 +154,7 @@ class Suggestions {
 
   dispose() {
     this.clear();
+    clearTimeout(this.idleTimer);
     if (this.view && !this.view.webContents.isDestroyed()) this.view.webContents.close();
     this.view = undefined;
     this.ready = false;

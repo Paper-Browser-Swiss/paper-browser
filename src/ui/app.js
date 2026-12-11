@@ -1,4 +1,7 @@
+document.documentElement.dataset.platform = window.paper.platform;
 const byId = (id) => document.getElementById(id);
+const shortcutKey = window.paper.platform === 'darwin' ? '⌘' : 'Ctrl+';
+byId('new-tab').title = 'New tab (' + shortcutKey + 'T)';
 const address = byId('address');
 const search = byId('search');
 const tabs = byId('tabs');
@@ -111,8 +114,12 @@ function syncTabs(state) {
 
 function render(state) {
   if (document.documentElement.dataset.theme !== state.theme) document.documentElement.dataset.theme = state.theme;
-  syncTabs(state);
   const previous = currentState;
+  if (!previous && !state.tabs) return;
+  const tabsChanged = Boolean(state.tabs);
+  state.tabs ??= previous?.tabs || [];
+  state.favorites ??= previous?.favorites || [];
+  if (tabsChanged || state.activeId !== previous?.activeId) syncTabs(state);
   if (state.activeId !== previous?.activeId || state.panel !== previous?.panel ||
       state.active.addressRevision !== previous?.active.addressRevision) {
     addressEdited = false;
@@ -175,7 +182,7 @@ function render(state) {
   const reload = byId('reload');
   const label = active.loading ? 'Stop loading' : 'Reload';
   reload.disabled = !shownURL;
-  reload.title = active.loading ? label : label + ' (Ctrl+R)';
+  reload.title = active.loading ? label : label + ' (' + shortcutKey + 'R)';
   reload.setAttribute('aria-label', label);
   reload.firstElementChild.textContent = String.fromCodePoint(active.loading ? 0xe71a : 0xe72c);
   reload.firstElementChild.dataset.icon = active.loading ? '' : 'reload';

@@ -5,8 +5,6 @@ asar: true
 artifactName: Paper-Setup-${version}-${arch}.${ext}
 files:
   - src/**/*
-  - assets/icon.ico
-  - assets/PaperUpdateWindow.exe
   - docs/THIRD-PARTY.md
   - vendor/filters/**/*
   - package.json
@@ -21,7 +19,12 @@ electronFuses:
   enableEmbeddedAsarIntegrityValidation: true
   onlyLoadAppFromAsar: true
 win:
-  target: nsis
+  files:
+    - assets/icon.ico
+    - assets/PaperUpdateWindow.exe
+  target:
+    - target: nsis
+      arch: [x64]
   icon: assets/icon.ico
   requestedExecutionLevel: asInvoker
 nsis:
@@ -30,3 +33,25 @@ nsis:
   perMachine: false
   createDesktopShortcut: true
   createStartMenuShortcut: true
+mac:
+  identity: "-"
+  target: dmg
+  artifactName: Paper-${version}-macOS-${arch}.${ext}
+  icon: src/ui/logo.png
+  category: public.app-category.productivity
+  protocols:
+    - name: Web links
+      schemes: [http, https]
+  extendInfo:
+    NSCameraUsageDescription: Paper uses the camera for websites you allow.
+    NSMicrophoneUsageDescription: Paper uses the microphone for websites you allow.
+    NSLocationUsageDescription: Paper shares your location with websites you allow.
+    NSLocationWhenInUseUsageDescription: Paper shares your location with websites you allow.
+linux:
+  target: AppImage
+  syncDesktopName: true
+  artifactName: Paper-${version}-linux-${arch}.${ext}
+  executableName: paper-browser
+  category: Network
+  icon: src/ui/logo.png
+  mimeTypes: [x-scheme-handler/http, x-scheme-handler/https, text/html]

@@ -29,6 +29,7 @@ class Dialogs {
     const buttons = options.buttons || ['Done'];
     const cancelId = options.cancelId ?? 0;
     if (this.current || this.window.isDestroyed()) return Promise.resolve({ response: cancelId });
+    clearTimeout(this.idleTimer);
     this.beforeShow();
     const previousFocus = webContents.getFocusedWebContents();
     return new Promise((resolve) => {
@@ -45,13 +46,13 @@ class Dialogs {
       view.setBackgroundColor('#00000000');
       view.webContents.on('will-frame-navigate', (event) => event.preventDefault());
       view.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-      view.webContents.on('render-process-gone', () => this.dispose());
+      view.webContents.on('render-process-gone', () => { if (view === this.view) this.dispose(); });
       this.present();
       view.webContents.loadFile(dialogPath).then(() => {
         if (this.view !== view) return;
         this.ready = true;
         this.present();
-      }).catch(() => this.dispose());
+      }).catch(() => { if (view === this.view) this.dispose(); });
     });
   }
 
@@ -152,11 +153,13 @@ class Dialogs {
         else this.window.webContents.focus();
       }
     }
+    this.idleTimer = setTimeout(() => this.dispose(), 30_000);
     resolve({ response, values });
   }
 
   dispose() {
     if (this.current) this.finish(this.current.cancelId, false);
+    clearTimeout(this.idleTimer);
     const view = this.view;
     this.view = undefined;
     this.ready = false;

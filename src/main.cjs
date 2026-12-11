@@ -2,7 +2,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const {
-  app, BrowserWindow, dialog, ipcMain, nativeTheme, protocol, safeStorage, session,
+  app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, protocol, safeStorage, session,
 } = require('electron');
 const { configureSession, siteKey, videoSites } = require('./privacy.cjs');
 const { webURL } = require('./urls.cjs');
@@ -71,21 +71,30 @@ function recoverStartupLinks(file) {
 }
 
 async function start() {
+  if (process.platform === 'darwin') {
+    Menu.setApplicationMenu(Menu.buildFromTemplate([
+      { role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' },
+    ]));
+  }
   const directory = app.getPath('userData');
   const settingsPath = path.join(directory, 'settings.json');
   const settings = readSettings(settingsPath);
   const temp = app.getPath('temp');
   const updates = new Updates(temp, { openProgress: (job) => createUpdateWindow(job, settings) });
-  void cleanUpdateWindows(temp);
+  if (updates.supported && !smokeTest) void cleanUpdateWindows(temp);
   const pendingLinks = path.join(directory, 'update-startup-links.json');
   const recovery = recoverStartupLinks(pendingLinks);
   requestedLinks.unshift(...recovery.tabs);
-  const updating = await updates.applyAtStartup({
+  // Start network I/O before reading the local library and protection caches.
+  const updating = updates.applyAtStartup({
     enabled: !smokeTest && settings.autoUpdates !== false,
     restarted: process.argv.includes('--updated'),
     beforeLaunch() {
       preserveStartupLinks = () => {
-        if (requestedLinks.length) writeJSON(pendingLinks, {
+        if (recovery.windows?.length) {
+          const [first, ...others] = recovery.windows;
+          writeJSON(pendingLinks, { windows: [{ ...first, tabs: [...first.tabs, ...requestedLinks] }, ...others] });
+        } else if (requestedLinks.length) writeJSON(pendingLinks, {
           tabs: requestedLinks.filter((url) => url.length <= 16_384).slice(0, 20),
           activeIndex: recovery.activeIndex,
         });
@@ -93,24 +102,19 @@ async function start() {
       preserveStartupLinks();
     },
   });
-  if (updating) return;
-  if (preserveStartupLinks) {
-    preserveStartupLinks = undefined;
-    recoverStartupLinks(pendingLinks);
-  }
   const windows = new Map();
   const guests = new Map();
   const extensionViews = new Map();
   const state = new SessionState(path.join(directory, 'session.json'));
-  const restored = recovery.windows?.length ? recovery.windows :
-    settings.restoreSession !== false && !requestedLinks.length ? state.read() : [];
   const documents = new Documents();
   const library = new Library(path.join(directory, 'library.json'));
   const vault = new PasswordVault(path.join(directory, 'passwords.bin'), safeStorage);
   const autofill = new Autofill(new PasswordVault(path.join(directory, 'autofill.bin'), safeStorage));
   const permissions = new Permissions((value) => saveSettings(settingsPath, value), () => publishAll());
   const protection = new Protection(directory);
-  const downloads = new Downloads(guests, () => publishAll(), (url) => protection.dangerous(url), path.join(directory, 'downloads.json'));
+  const downloads = new Downloads(guests, () => {
+    for (const entry of regularWindows()) entry.publishDownloads();
+  }, (url) => protection.dangerous(url), path.join(directory, 'downloads.json'));
   const regular = session.fromPartition('persist:paper-web');
   const iconSession = lockLocalSession('paper-icons', { decodeImages: true });
   const settingsSession = session.fromPartition('paper-settings');
@@ -118,6 +122,13 @@ async function start() {
     session: iconSession, sandbox: true, contextIsolation: true, nodeIntegration: false, devTools: false,
   });
   await wallpaper.load();
+  if (await updating) return;
+  if (preserveStartupLinks) {
+    preserveStartupLinks = undefined;
+    recoverStartupLinks(pendingLinks);
+  }
+  const restored = recovery.windows?.length ? recovery.windows :
+    settings.restoreSession !== false && !requestedLinks.length ? state.read() : [];
   const wheelZoomPreload = { type: 'frame', filePath: path.join(__dirname, 'page-zoom-preload.cjs') };
   const chromeSession = lockLocalSession('paper-chrome', { wallpaper });
   chromeSession.registerPreloadScript({ ...wheelZoomPreload,
@@ -136,11 +147,13 @@ async function start() {
 
   function configure(browsing, privateMode) {
     browsing.registerPreloadScript(wheelZoomPreload);
-    browsing.registerPreloadScript({ type: 'frame', filePath: path.join(__dirname, 'video-filter-preload.cjs') });
+    browsing.registerPreloadScript({ type: 'frame', filePath: path.join(__dirname, 'video-filter-preload.cjs'),
+      matches: ['https://*.youtube.com/*', 'https://*.youtube-nocookie.com/*'] });
     documents.attach(browsing);
     downloads.attach(browsing, privateMode);
     browsing.registerPreloadScript({ type: 'frame', filePath: path.join(__dirname, 'site-privacy-preload.cjs') });
-    if (!privateMode) browsing.registerPreloadScript({ type: 'frame', filePath: path.join(__dirname, 'store-preload.cjs') });
+    if (!privateMode) browsing.registerPreloadScript({ type: 'frame', filePath: path.join(__dirname, 'store-preload.cjs'),
+      matches: ['https://chromewebstore.google.com/*'] });
     configureSession(browsing, () => protection.engine, guests, settings, {
       permissions, threat: (url) => protection.dangerous(url),
       onBlockedRequest: privateMode ? undefined : () => blockedRequests.record(),
@@ -186,7 +199,7 @@ async function start() {
     publishAll,
     configureOptions,
     register: (entry) => windows.set(entry.window.webContents.id, entry),
-    changed: () => { if (!quitting) state.queue(snapshots()); },
+    changed: () => { if (!quitting) state.queue(snapshots); },
     beforeClose(entry) {
       if (quitting || entry.privateMode) return;
       const remaining = regularWindows().filter((candidate) => candidate !== entry);
@@ -211,7 +224,7 @@ async function start() {
     const entry = windows.get(event.sender.id);
     return entry?.trusted(event) ? entry : undefined;
   };
-  ipcMain.on('paper:ready', (event) => caller(event)?.publish());
+  ipcMain.on('paper:ready', (event) => caller(event)?.publish(undefined, true));
   ipcMain.on('paper:action', (event, name, value) => caller(event)?.perform(name, value));
   const settingsCaller = (event) => [...windows.values()].find((entry) => entry.trustedSettings(event));
   ipcMain.on('paper:settings-ready', (event) => settingsCaller(event)?.publish());
@@ -266,6 +279,7 @@ async function start() {
   app.on('before-quit', (event) => {
     quitting = true;
     blockedRequests.flush();
+    library.flush();
     if (regularWindows().length) state.write(snapshots());
     if (settings.clearOnExit && !exitCleaned) {
       event.preventDefault();
@@ -279,13 +293,13 @@ async function start() {
     }
   });
 
-  const first = await services.open(restored[0] || {
+  const first = await services.open(restored.length ? { ...restored[0], restoring: true } : {
     hidden: smokeTest, tabs: requestedLinks.length ? requestedLinks : [settings.startupPage],
     activeIndex: recovery.activeIndex,
   });
   if (restored.length) for (const url of requestedLinks) first.open(url);
   requestedLinks = [];
-  for (const entry of restored.slice(1)) await services.open(entry);
+  for (const entry of restored.slice(1)) await services.open({ ...entry, restoring: true });
   if (!smokeTest && app.isPackaged) {
     const refresh = () => {
       if (settings.autoFilterUpdates) void protection.refresh().catch(() => {});
@@ -307,8 +321,8 @@ app.on('certificate-error', (event, _contents, _url, _error, decide) => {
 app.on('window-all-closed', () => { if (!smokeTest) app.quit(); });
 
 if (smokeTest || app.requestSingleInstanceLock()) {
-  app.on('second-instance', (_event, args) => {
-    const urls = args.slice(1).map((arg) => webURL(arg)?.href).filter(Boolean);
+  function openLinks(args) {
+    const urls = args.map((arg) => webURL(arg)?.href).filter(Boolean);
     if (!services) {
       requestedLinks.push(...urls);
       try { preserveStartupLinks?.(); } catch { /* A restart may already be in progress. */ }
@@ -319,6 +333,11 @@ if (smokeTest || app.requestSingleInstanceLock()) {
     if (entry.window.isMinimized()) entry.window.restore();
     entry.window.focus();
     for (const url of urls) entry.open(url);
+  }
+  app.on('second-instance', (_event, args) => openLinks(args.slice(1)));
+  app.on('open-url', (event, url) => {
+    event.preventDefault();
+    if (webURL(url)) openLinks([url]);
   });
   app.whenReady().then(start).catch((error) => {
     console.error(error);

@@ -21,6 +21,7 @@ class Notices {
     this.message = message.trim().slice(0, 500);
     clearTimeout(this.timer);
     clearTimeout(this.exitTimer);
+    clearTimeout(this.idleTimer);
     this.timer = setTimeout(() => this.dismiss(), 5000);
     if (this.view) return this.present();
 
@@ -35,7 +36,7 @@ class Notices {
       if (this.view !== view) return;
       this.ready = true;
       this.present();
-    }).catch(() => this.dispose());
+    }).catch(() => { if (view === this.view) this.dispose(); });
   }
 
   present() {
@@ -74,9 +75,12 @@ class Notices {
     clearTimeout(this.timer);
     if (!this.message) return;
     this.message = undefined;
-    if (!this.attached || this.window.isDestroyed()) return;
+    if (!this.attached || this.window.isDestroyed()) return this.dispose();
     this.view.webContents.send('paper:notice-content', null);
-    this.exitTimer = setTimeout(() => this.detach(), 175);
+    this.exitTimer = setTimeout(() => {
+      this.detach();
+      this.idleTimer = setTimeout(() => this.dispose(), 30_000);
+    }, 175);
   }
 
   detach() {
@@ -85,6 +89,7 @@ class Notices {
   }
 
   dispose() {
+    clearTimeout(this.idleTimer);
     clearTimeout(this.timer);
     clearTimeout(this.exitTimer);
     this.message = undefined;

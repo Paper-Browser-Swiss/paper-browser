@@ -1,0 +1,56 @@
+name: Desktop builds
+
+on:
+  push:
+    branches: [feature/performance-and-cross-platform]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-22.04, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Check native desktop and renderer lifetimes
+        shell: bash
+        env:
+          PAPER_SMOKE_DESKTOP: '1'
+        run: |
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            dbus-run-session -- xvfb-run -a npm run test:smoke
+          else
+            npm run test:smoke
+          fi
+      - run: npm run dist
+      - name: Verify Mac application signature and executable
+        if: runner.os == 'macOS'
+        run: |
+          for app in dist/mac*/Paper.app; do
+            codesign --verify --deep --strict "$app"
+            file "$app/Contents/MacOS/Paper"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Paper-${{ matrix.os }}
+          path: |
+            dist/Paper-*.exe
+            dist/Paper-*.dmg
+            dist/Paper-*.AppImage
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0

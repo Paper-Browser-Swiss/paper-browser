@@ -9,6 +9,12 @@ const ADDRESS_LIMIT = 16_384;
 const YOUTUBE = 'https://www.youtube.com';
 
 const fold = (text) => text.normalize('NFKC').toLowerCase();
+const words = (text) => text.split(/[^\p{L}\p{N}]+/u);
+
+function searchField(text) {
+  const value = fold(text);
+  return { value, parts: words(value) };
+}
 const suggestionKey = ({ kind, id }) => kind + ':' + id;
 
 function validFavorite(entry) {
@@ -42,6 +48,7 @@ class Library {
     this.pages = [];
     this.dismissedSuggestions = new Set();
     this.revision = 0;
+    this.favoritesRevision = 0;
     if (!file) return;
     try {
       const contents = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -69,19 +76,42 @@ class Library {
     }
   }
 
-  #write(favorites, history, visited = this.visited, pages = this.pages, dismissedSuggestions = this.dismissedSuggestions) {
+  #write(favorites, history, visited = this.visited, pages = this.pages, dismissedSuggestions = this.dismissedSuggestions, defer = false) {
     if (this.readError) throw new Error('Paper could not read its search history and favorites.');
-    const temporary = this.file + '.tmp';
-    fs.writeFileSync(temporary, JSON.stringify({
-      version: 1, favorites, history, visited, pages, dismissedSuggestions: [...dismissedSuggestions],
-    }), { mode: 0o600 });
-    fs.renameSync(temporary, this.file);
+    if (defer) {
+      this.flushTimer ??= setTimeout(() => this.flush(), 250);
+    } else {
+      this.#persist(favorites, history, visited, pages, dismissedSuggestions);
+    }
+    if (this.favorites !== favorites) {
+      this.favoritesRevision++;
+      this.favoriteIndex = undefined;
+    }
     this.favorites = favorites;
     this.history = history;
     this.visited = visited;
     this.pages = pages;
     this.dismissedSuggestions = dismissedSuggestions;
     this.revision++;
+  }
+
+  #persist(favorites, history, visited, pages, dismissedSuggestions) {
+    const temporary = this.file + '.tmp';
+    fs.writeFileSync(temporary, JSON.stringify({
+      version: 1, favorites, history, visited, pages, dismissedSuggestions: [...dismissedSuggestions],
+    }), { mode: 0o600 });
+    fs.renameSync(temporary, this.file);
+    clearTimeout(this.flushTimer);
+    this.flushTimer = undefined;
+  }
+
+  flush() {
+    if (!this.flushTimer) return;
+    try {
+      this.#persist(this.favorites, this.history, this.visited, this.pages, this.dismissedSuggestions);
+    } catch {
+      this.flushTimer = undefined;
+    }
   }
 
   search(query) {
@@ -126,7 +156,7 @@ class Library {
     if (repeat && name === previous.title && visited === this.visited) return;
     const entry = { id: repeat ? previous.id : randomUUID(), url: url.href, title: name, used: repeat ? previous.used : used };
     const pages = [entry, ...(repeat ? this.pages.slice(1) : this.pages)].slice(0, PAGE_LIMIT);
-    this.#write(this.favorites, this.history, visited, pages);
+    this.#write(this.favorites, this.history, visited, pages, this.dismissedSuggestions, true);
   }
 
   importFavorites(entries) {
@@ -215,12 +245,29 @@ class Library {
       ? { ...entry, icon } : entry);
     const visited = this.visited.map((entry) => entry.origin === origin && entry.icon !== icon
       ? { ...entry, icon } : entry);
-    if (updated.some((entry, index) => entry !== this.favorites[index]) ||
-        visited.some((entry, index) => entry !== this.visited[index])) this.#write(updated, this.history, visited);
+    const changed = updated.some((entry, index) => entry !== this.favorites[index]);
+    if (changed || visited.some((entry, index) => entry !== this.visited[index])) {
+      this.#write(changed ? updated : this.favorites, this.history, visited, this.pages, this.dismissedSuggestions, true);
+    }
   }
 
   historyIcons() {
     return Object.fromEntries(this.visited.filter(({ icon }) => icon).map(({ origin, icon }) => [origin, icon]));
+  }
+
+  #bookmarkIndex() {
+    if (this.favoriteIndex) return this.favoriteIndex;
+    const origins = new Set();
+    const urls = new Set();
+    const entries = this.favorites.map(({ id, title, url }) => {
+      const { origin, host } = new URL(url);
+      urls.add(url);
+      origins.add(origin);
+      return { id, title, origin: searchField(origin), host: searchField(host), site: searchField(host.replace(/^www\./i, '')),
+        titleField: searchField(title), urlField: searchField(url) };
+    });
+    this.favoriteIndex = { origins, urls, entries };
+    return this.favoriteIndex;
   }
 
   recentSuggestions({ includeWebsites = true } = {}) {
@@ -229,7 +276,7 @@ class Library {
       id, kind: 'search', label: query, hint: 'Search history',
     }));
     if (!includeWebsites) return searches;
-    const favoriteURLs = new Set(this.favorites.map(({ url }) => url));
+    const favoriteURLs = this.#bookmarkIndex().urls;
     const sites = this.visited.filter(({ origin }) => !favoriteURLs.has(origin + '/') && visible('site', origin)).slice(0, 6)
       .map(({ origin }) => ({ id: origin, kind: 'site', label: displaySite(origin, ''), hint: 'Recent site' }));
     const favorites = this.favorites.filter(({ id }) => visible('favorite', id)).slice(0, 6).map(({ id, title, url }) => ({
@@ -242,20 +289,24 @@ class Library {
   suggest(term, { includeWebsites = true } = {}) {
     const query = fold(term.trim());
     if (!query) return [];
-    const score = (text) => {
-      const value = fold(text);
+    const score = ({ value, parts }) => {
       if (value === query) return 0;
       if (value.startsWith(query)) return 1;
-      if (value.split(/[^\p{L}\p{N}]+/u).some((word) => word.startsWith(query))) return 2;
-      return value.includes(query) ? 3 : Infinity;
+      if (!value.includes(query)) return Infinity;
+      return parts.some((word) => word.startsWith(query)) ? 2 : 3;
     };
     const withoutPadding = term === term.trim();
     const websites = [];
     if (includeWebsites) {
-      for (const { id, title, url } of this.favorites) {
-        const site = displaySite(url, term);
+      const index = this.#bookmarkIndex();
+      const display = /^https?:/i.test(term) ? 'origin' : /^www\./i.test(term) ? 'host' : 'site';
+      for (const entry of index.entries) {
+        const { id, title, titleField, urlField } = entry;
+        const site = entry[display].value;
+        const rank = Math.min(score(titleField), score(urlField), score(entry[display]));
+        if (!Number.isFinite(rank)) continue;
         websites.push({
-          id, kind: 'favorite', label: title, hint: site, score: Math.min(score(title), score(url), score(site)),
+          id, kind: 'favorite', label: title, hint: site, score: rank,
           inline: withoutPadding ? completion(site, term) : '',
         });
       }
@@ -263,18 +314,17 @@ class Library {
       if (this.#hasYouTubeSearch() && !origins.some((origin) => displaySite(origin, '') === 'youtube.com')) {
         origins.push(YOUTUBE);
       }
-      const favoriteOrigins = new Set(this.favorites.map(({ url }) => new URL(url).origin));
       for (const origin of origins) {
-        if (favoriteOrigins.has(origin)) continue;
+        if (index.origins.has(origin)) continue;
         const site = displaySite(origin, term);
         websites.push({
-          id: origin, kind: 'site', label: site, hint: 'Website', score: score(site),
+          id: origin, kind: 'site', label: site, hint: 'Website', score: score(searchField(site)),
           inline: withoutPadding ? completion(site, term) : '',
         });
       }
     }
     const history = this.history.map(({ id, query }) => ({
-      id, kind: 'search', label: query, hint: 'Search history', score: score(query),
+      id, kind: 'search', label: query, hint: 'Search history', score: score(searchField(query)),
       inline: withoutPadding ? completion(query, term) : '',
     }));
     return [...websites, ...history]

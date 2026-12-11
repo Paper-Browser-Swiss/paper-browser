@@ -43,7 +43,8 @@ function launchInstaller(installer) {
 
 class Updates {
   constructor(directory, { application = app, fetch = fetchAsset, launch = launchInstaller, openProgress,
-    publicKeyPath = path.join(__dirname, 'update-public.pem') } = {}) {
+    publicKeyPath = path.join(__dirname, 'update-public.pem'), platform = process.platform, arch = process.arch } = {}) {
+    this.supported = platform === 'win32' && arch === 'x64';
     this.directory = directory;
     this.application = application;
     this.fetch = fetch;
@@ -65,7 +66,7 @@ class Updates {
   }
 
   async check({ signal = AbortSignal.timeout(15_000) } = {}) {
-    if (!this.application.isPackaged) return null;
+    if (!this.supported || !this.application.isPackaged) return null;
     if (this.checking) return this.checking;
     this.checking = this.#check(signal).finally(() => { this.checking = undefined; });
     return this.checking;
@@ -103,27 +104,43 @@ class Updates {
 
   async install(version, { signal, idleTimeout, beforeLaunch } = {}) {
     const manifest = this.available;
-    if (!manifest || manifest.version !== version || this.installing) return false;
+    if (!this.supported || !manifest || manifest.version !== version || this.installing) return false;
     this.installing = true;
     let folder;
     let installer;
+    let partial;
     let progress;
     let rollback;
     try {
       const name = `Paper-Setup-${manifest.version}-x64.exe`;
+      folder = await fs.mkdtemp(path.join(this.directory, 'paper-update-'));
       if (this.openProgress) {
-        folder = await fs.mkdtemp(path.join(this.directory, 'paper-update-'));
         progress = await this.openProgress({ folder, version, sha256: manifest.sha256 });
       }
-      const bytes = await this.fetch(manifest.release + name, { allowed, limit: manifest.size, signal, idleTimeout,
-        onProgress: progress && ((received) => progress.download(received, manifest.size)) });
+      partial = path.join(folder, name + '.part');
+      const hash = createHash('sha256');
+      const file = await fs.open(partial, 'wx', 0o600);
+      let received = 0;
+      try {
+        await this.fetch(manifest.release + name, { allowed, limit: manifest.size, signal, idleTimeout,
+          async onChunk(chunk) {
+            received += chunk.length;
+            if (received > manifest.size) throw new Error('Download exceeded the signed size.');
+            hash.update(chunk);
+            await file.writeFile(chunk);
+            progress?.download(received, manifest.size);
+          },
+        });
+      } finally {
+        await file.close();
+      }
       await progress?.verifying();
-      if (bytes.length !== manifest.size || createHash('sha256').update(bytes).digest('hex') !== manifest.sha256) {
+      if (received !== manifest.size || hash.digest('hex') !== manifest.sha256) {
         throw new Error('The installer did not match the signed release.');
       }
-      folder ??= await fs.mkdtemp(path.join(this.directory, 'paper-update-'));
       installer = path.join(folder, name);
-      await fs.writeFile(installer, bytes, { flag: 'wx', mode: 0o600 });
+      await fs.rename(partial, installer);
+      partial = undefined;
       signal?.throwIfAborted();
       rollback = beforeLaunch?.();
       if (progress) await progress.install();
@@ -133,6 +150,7 @@ class Updates {
     } catch (error) {
       await progress?.close();
       if (typeof rollback === 'function') rollback();
+      if (partial) await fs.unlink(partial).catch(() => {});
       if (installer) await fs.unlink(installer).catch(() => {});
       if (folder) await fs.rmdir(folder).catch(() => {});
       throw error;

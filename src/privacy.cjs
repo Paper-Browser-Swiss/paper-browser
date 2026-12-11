@@ -44,9 +44,8 @@ function loadFilterSources(directory, selectRules = (rules) => rules) {
   return engine;
 }
 
-function blockingDecision(engine, { url, resourceType, sourceUrl }) {
+function blockingDecision(engine, { url, resourceType, sourceUrl }, sourceDomain = siteKey(sourceUrl)) {
   if (resourceType === 'mainFrame') return;
-  const sourceDomain = siteKey(sourceUrl);
   const domain = siteKey(url);
   if (!sourceDomain || !domain || (sourceDomain === domain && !videoSites.has(sourceDomain))) return;
   const request = Request.fromRawDetails({
@@ -131,8 +130,9 @@ function configureSession(browsing, engine, tabs, settings, { threat, permission
       return respond({ cancel: true });
     }
 
-    const decision = preferences.siteExceptions.has(siteKey(sourceUrl)) ? undefined :
-      blockingDecision(engine(), { url, resourceType, sourceUrl });
+    const sourceDomain = tab?.url && tab.siteDomain !== undefined ? tab.siteDomain : siteKey(sourceUrl);
+    const decision = preferences.siteExceptions.has(sourceDomain) ? undefined :
+      blockingDecision(engine(), { url, resourceType, sourceUrl }, sourceDomain);
     const redirectURL = decision?.redirect?.dataUrl;
     const action = redirectURL?.startsWith('data:') ? { redirectURL } : { cancel: Boolean(decision?.match) };
     respond(action);
@@ -143,18 +143,19 @@ function configureSession(browsing, engine, tabs, settings, { threat, permission
   });
 
   function crossSite(details) {
+    if (details.resourceType === 'mainFrame') return false;
     const tab = tabs.get(details.webContentsId);
     const page = tab?.url || details.frame?.top?.url;
-    const source = siteKey(page);
-    const target = siteKey(details.url);
-    if (details.resourceType === 'mainFrame' || !source || !target || source === target) return false;
     const preferences = tab?.settings || settings;
-    const override = permissionValue(preferences, webURL(page)?.origin, 'cookies');
-    return override === 'default' ? Boolean(preferences.blockThirdPartyCookies) : override === 'block';
+    const override = permissionValue(preferences, tab?.siteOrigin ?? webURL(page)?.origin, 'cookies');
+    if (override === 'allow' || (override === 'default' && !preferences.blockThirdPartyCookies)) return false;
+    const source = tab?.siteDomain ?? siteKey(page);
+    const target = siteKey(details.url);
+    return Boolean(source && target && source !== target);
   }
   browsing.webRequest.onBeforeSendHeaders(urls, (details, respond) => {
     const { url, requestHeaders } = details;
-    if (['http:', 'https:', 'ws:', 'wss:'].includes(URL.parse(url)?.protocol)) {
+    if (/^(?:https?|wss?):/i.test(url)) {
       const existing = Object.keys(requestHeaders).find((key) => key.toLowerCase() === 'sec-gpc');
       if (existing) delete requestHeaders[existing];
       requestHeaders['Sec-GPC'] = '1';

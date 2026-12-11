@@ -10,8 +10,10 @@ window.paperNotice.onContent((value) => {
   message.textContent = value.message;
   message.scrollTop = 0;
   card.setAttribute('data-visible', '');
-  resize();
+  // A newly attached view can still report its previous width until the next layout.
+  document.fonts.ready.then(resize);
 });
+window.addEventListener('resize', resize);
 new ResizeObserver(resize).observe(document.body);
 const dismiss = document.querySelector('button');
 dismiss.addEventListener('mousedown', (event) => event.preventDefault());

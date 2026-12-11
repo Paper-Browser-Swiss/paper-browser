@@ -25,19 +25,13 @@ class SessionState {
     } catch { return []; }
   }
 
-  queue(windows) {
-    const key = JSON.stringify(windows);
-    if (key === this.pending) return;
-    clearTimeout(this.timer);
-    this.pending = undefined;
-    if (key === this.saved) return;
-    this.pending = key;
-    this.timer = setTimeout(() => this.write(windows), 300);
+  queue(snapshot) {
+    this.timer ??= setTimeout(() => this.write(snapshot()), 300);
   }
 
   write(windows) {
     clearTimeout(this.timer);
-    this.pending = undefined;
+    this.timer = undefined;
     if (!windows.length) return;
     const key = JSON.stringify(windows);
     if (key === this.saved) return;

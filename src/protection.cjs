@@ -5,11 +5,10 @@ const { FiltersEngine, Request } = require('@ghostery/adblocker');
 const { getDomain } = require('tldts');
 const { isIP } = require('node:net');
 const { fetchAsset } = require('./network-asset.cjs');
-const { loadFilterSources } = require('./privacy.cjs');
+const { Worker } = require('node:worker_threads');
 const { webURL } = require('./urls.cjs');
 const { filterLists, threatLists } = require('./filter-sources.cjs');
 
-const assets = path.join(__dirname, '..', 'vendor', 'filters');
 const easySources = filterLists.slice(0, 2);
 const phishingFeed = threatLists.find(([name]) => name === 'phishing-domains.txt')[1];
 const safeSelector = /^[.#][a-z_-][\w-]{0,80}$/i;
@@ -30,13 +29,17 @@ class Protection {
     this.lists = path.join(directory, 'filter-overrides.json');
     this.domainCache = path.join(directory, 'phishing-domains.txt');
     this.customFile = path.join(directory, 'custom-filters.txt');
-    this.engine = FiltersEngine.deserialize(readFileSync(path.join(__dirname, 'filter-cache.bin')));
-    this.threats = compileThreatFilter(readFileSync(path.join(assets, 'ublock-badware.txt'), 'utf8'));
-    this.domains = phishingDomains(readFileSync(path.join(assets, 'phishing-domains.txt'), 'utf8'));
     try {
       this.engine = FiltersEngine.deserialize(readFileSync(this.file));
-      this.domains = phishingDomains(readFileSync(this.domainCache, 'utf8'));
-    } catch { /* Use the shipped definitions until the first valid refresh. */ }
+    } catch {
+      this.engine = FiltersEngine.deserialize(readFileSync(path.join(__dirname, 'filter-cache.bin')));
+    }
+    this.threats = FiltersEngine.deserialize(readFileSync(path.join(__dirname, 'threat-cache.bin')));
+    try {
+      const domains = phishingDomains(readFileSync(this.domainCache, 'utf8'));
+      if (domains.size >= 1000) this.domains = domains;
+    } catch { /* Use bundled data on first launch. */ }
+    this.domains ??= new Set(JSON.parse(readFileSync(path.join(__dirname, 'phishing-cache.json'), 'utf8')));
   }
 
   dangerous(url) {
@@ -52,13 +55,16 @@ class Protection {
     return this.threats.match(Request.fromRawDetails({ url: target.href, type: 'main_frame' })).match;
   }
 
-  #compile(lists, custom) {
-    return loadFilterSources(assets, (text, name) => (lists[name] || text) + (name === 'easylist.txt' ? '\n' + custom : ''));
-  }
-
-  async #store(engine) {
+  async #compile(lists, custom) {
+    const bytes = await new Promise((resolve, reject) => {
+      const worker = new Worker(path.join(__dirname, 'filter-worker.cjs'), { workerData: { lists, custom } });
+      worker.once('message', resolve);
+      worker.once('error', reject);
+      worker.once('exit', () => reject(new Error('The filter compiler stopped before returning its result.')));
+    });
+    const engine = FiltersEngine.deserialize(bytes);
     const temporary = this.file + '.tmp';
-    await fs.writeFile(temporary, engine.serialize());
+    await fs.writeFile(temporary, bytes);
     await fs.rename(temporary, this.file);
     this.engine = engine;
   }
@@ -73,26 +79,28 @@ class Protection {
     return this.#run(async () => {
       if (text.length > 2_000_000) throw new Error('Choose a filter list under 2 MB.');
       const lists = await fs.readFile(this.lists, 'utf8').then(JSON.parse, () => ({}));
-      const engine = this.#compile(lists, text);
-      await this.#store(engine);
+      await this.#compile(lists, text);
       await fs.writeFile(this.customFile, text, 'utf8');
     });
   }
 
   refresh() {
     return this.#run(async () => {
-      const lists = {};
-      for (const [name, url] of easySources) {
+      const downloads = easySources.map(async ([name, url]) => {
         const bytes = await fetchAsset(url, { allowed: new Set(['easylist.to']), limit: 4_000_000 });
         const data = bytes.toString('utf8');
         if (data.length < 10_000 || !/^(!|\[Adblock Plus)/.test(data)) throw new Error('A filter source returned an invalid list.');
-        lists[name] = data;
-      }
-      const phishing = await fetchAsset(phishingFeed, { allowed: new Set(['malware-filter.gitlab.io']), limit: 4_000_000 });
+        return [name, data];
+      });
+      const [sources, phishing] = await Promise.all([
+        Promise.all(downloads),
+        fetchAsset(phishingFeed, { allowed: new Set(['malware-filter.gitlab.io']), limit: 4_000_000 }),
+      ]);
+      const lists = Object.fromEntries(sources);
       const domains = phishingDomains(phishing.toString('utf8'));
       if (domains.size < 1000) throw new Error('The phishing source returned an invalid list.');
       const custom = await fs.readFile(this.customFile, 'utf8').catch(() => '');
-      await this.#store(this.#compile(lists, custom));
+      await this.#compile(lists, custom);
       await fs.writeFile(this.lists, JSON.stringify(lists));
       await fs.writeFile(this.domainCache, phishing);
       this.domains = domains;

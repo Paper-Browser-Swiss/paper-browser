@@ -1,5 +1,4 @@
 const path = require('node:path');
-const { setTimeout: wait } = require('node:timers/promises');
 const { WebContentsView } = require('electron');
 
 const decoderPath = path.join(__dirname, 'ui', 'favicon-decoder.html');
@@ -11,6 +10,7 @@ class ImageDecoder {
 
   async normalize(image, command, size, timeout) {
     if (!image?.type || !image.bytes.length || this.closed) return null;
+    clearTimeout(this.idleTimer);
     if (!this.view) {
       const view = new WebContentsView({ webPreferences: { ...this.webPreferences, backgroundThrottling: false } });
       this.view = view;
@@ -26,15 +26,25 @@ class ImageDecoder {
     await this.ready;
     if (this.closed || view !== this.view || view.webContents.isDestroyed()) return null;
     const source = 'data:' + image.type + ';base64,' + image.bytes.toString('base64');
-    const result = await Promise.race([
-      view.webContents.executeJavaScript(`window[${JSON.stringify(command)}](${JSON.stringify(source)}, ${size})`),
-      wait(timeout, undefined, { ref: false }),
-    ]);
-    if (result === undefined && this.view === view) this.#release();
-    return result ?? null;
+    let timer;
+    try {
+      const result = await Promise.race([
+        view.webContents.executeJavaScript(`window[${JSON.stringify(command)}](${JSON.stringify(source)}, ${size})`),
+        new Promise((resolve) => { timer = setTimeout(resolve, timeout); }),
+      ]);
+      if (result === undefined && this.view === view) this.#release();
+      return result ?? null;
+    } finally {
+      clearTimeout(timer);
+      if (view === this.view) {
+        clearTimeout(this.idleTimer);
+        this.idleTimer = setTimeout(() => this.#release(), 30_000);
+      }
+    }
   }
 
   #release() {
+    clearTimeout(this.idleTimer);
     const view = this.view;
     this.view = undefined;
     this.ready = undefined;

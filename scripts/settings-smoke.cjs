@@ -49,6 +49,8 @@ function settingsChecks(window, until) {
       const selectRow = 'label[for="search-engine"]';
       const textRow = '.setting-line:has([data-setting="startupPage"])';
       const toggleRow = '.setting-line:has([data-setting="restoreSession"])';
+      // A virtual display can start with its system pointer over the toggle.
+      await hover('#settings-query');
       const selectRowColor = await background(selectRow);
       const selectColor = await background('#search-engine');
       const textRowColor = await background(textRow);

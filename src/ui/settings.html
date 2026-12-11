@@ -56,7 +56,7 @@
             <label class="setting-line"><span>Startup page</span><input data-setting="startupPage" placeholder="Start page"></label>
             <label class="setting-line"><span>Home page</span><input data-setting="homePage" placeholder="Start page"></label>
           </div>
-          <div class="pane-actions"><button class="settings-button" type="button" data-action="default-browser">Make Paper the default browser</button></div>
+          <div class="pane-actions" data-windows><button class="settings-button" type="button" data-action="default-browser">Make Paper the default browser</button></div>
         </div>
         <div data-private-only hidden class="pane-actions"><button class="settings-button" type="button" data-action="clear-data">Clear private browsing data</button></div>
       </section>
@@ -94,7 +94,7 @@
         </div>
         <h2 class="group-heading">Websites</h2>
         <div class="settings-group">
-          <label class="setting-line"><span>Website theme<small>Used by sites set to their system appearance.</small></span><select data-setting="websiteTheme"><option value="system">Match Windows</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+          <label class="setting-line"><span>Website theme<small>Used by sites set to their system appearance.</small></span><select data-setting="websiteTheme"><option value="system">Match system</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
         </div>
       </section>
       <section id="privacy" class="settings-pane" aria-labelledby="privacy-title" hidden>
@@ -138,7 +138,7 @@
         </div>
       </section>
       <section id="passwords" class="settings-pane" aria-labelledby="passwords-title" hidden>
-        <header class="pane-heading"><h1 id="passwords-title" tabindex="-1">Passwords</h1><p>Windows encrypts saved logins on this device.</p></header>
+        <header class="pane-heading"><h1 id="passwords-title" tabindex="-1">Passwords</h1><p>Saved logins use your device’s secure storage.</p></header>
         <div class="settings-group">
           <label class="setting-line"><span>Offer to save passwords</span><input type="checkbox" data-setting="offerPasswords"></label>
           <label class="setting-line" data-requires="password-saving" data-search-terms="automatically autosave login">
@@ -160,7 +160,7 @@
         <div class="pane-actions">
           <button class="settings-button" type="button" data-action="import-passwords">Import passwords</button>
           <button class="settings-button" type="button" data-action="export-passwords">Export passwords</button>
-          <button class="settings-button" type="button" data-action="passkeys">Manage Windows passkeys</button>
+          <button class="settings-button" type="button" data-windows data-action="passkeys">Manage Windows passkeys</button>
         </div>
       </section>
       <section id="autofill" class="settings-pane" aria-labelledby="autofill-title" hidden>
@@ -245,7 +245,7 @@
       <section id="about" class="settings-pane" aria-labelledby="about-title" hidden>
         <header class="pane-heading"><h1 id="about-title" tabindex="-1">About Paper</h1><p id="paper-version"></p><p id="paper-beta-note" hidden>Paper is in beta.</p></header>
         <div data-regular>
-          <div class="settings-group"><label class="setting-line"><span>Install browser updates at startup</span><input type="checkbox" data-setting="autoUpdates"></label></div>
+          <div class="settings-group" data-windows><label class="setting-line"><span>Install browser updates at startup</span><input type="checkbox" data-setting="autoUpdates"></label></div>
           <div class="pane-actions"><button class="settings-button" type="button" data-action="update-check">Check for update</button></div>
         </div>
       </section>

@@ -5,6 +5,7 @@ function subscribe(channel, callback) {
 }
 
 contextBridge.exposeInMainWorld('paper', {
+  platform: process.platform,
   ready: () => ipcRenderer.send('paper:ready'),
   action: (name, value) => ipcRenderer.send('paper:action', name, value),
   onState: (callback) => subscribe('paper:state', callback),

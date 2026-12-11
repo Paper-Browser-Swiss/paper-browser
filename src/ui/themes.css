@@ -5,6 +5,11 @@
   font-display: swap;
 }
 
+@font-face {
+  font-family: PaperSymbols;
+  src: url("fonts/PaperSymbols.woff2") format("woff2");
+}
+
 :root, [data-swatch="blue"] {
   --paper-logo: url("logo.png");
   --paper-favicon: url("favicon.png");
@@ -154,7 +159,7 @@
   --hover: color-mix(in srgb, var(--accent) 13%, transparent);
   --highlight: color-mix(in srgb, var(--accent) 15%, var(--panel));
   --shadow: #08132e29;
-  --glyph-family: "Segoe Fluent Icons", "Segoe MDL2 Assets", sans-serif;
+  --glyph-family: "Segoe Fluent Icons", "Segoe MDL2 Assets", PaperSymbols, sans-serif;
   --art-opacity: .67;
   --art-brightness: 1.04;
   --art-saturation: 1.75;

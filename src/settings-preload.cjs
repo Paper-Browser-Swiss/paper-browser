@@ -3,6 +3,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 const on = (channel, callback) => ipcRenderer.on(channel, (_event, value) => callback(value));
 
 contextBridge.exposeInMainWorld('paper', {
+  windowsIntegration: process.platform === 'win32' && process.arch === 'x64',
   ready: () => ipcRenderer.send('paper:settings-ready'),
   action: (name, value) => ipcRenderer.send('paper:settings-action', name, value),
   editFavorite: (change) => ipcRenderer.invoke('paper:edit-favorite', change),

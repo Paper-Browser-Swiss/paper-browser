@@ -3,7 +3,6 @@ const { createWriteStream } = require('node:fs');
 const { createHash, createPublicKey, verify } = require('node:crypto');
 const path = require('node:path');
 const { pipeline } = require('node:stream/promises');
-const { fromBufferPromise } = require('yauzl');
 const { webURL } = require('./urls.cjs');
 const { fetchAsset } = require('./network-asset.cjs');
 
@@ -86,6 +85,7 @@ function verifyCRX(bytes, id) {
 }
 
 async function unpackExtension(archive, directory) {
+  const { fromBufferPromise } = require('yauzl');
   const zip = await fromBufferPromise(archive, { lazyEntries: true, strictFileNames: true });
   let total = 0;
   try {

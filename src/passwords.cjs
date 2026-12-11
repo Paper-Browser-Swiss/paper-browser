@@ -77,7 +77,7 @@ class Passwords {
       await task();
     } catch {
       await this.#message('Paper couldn’t access saved passwords.',
-        'Check that Windows encryption is available and try again.').catch(() => {});
+        'Check that secure storage is available and try again.').catch(() => {});
     } finally {
       this.#working = false;
     }
@@ -93,7 +93,7 @@ class Passwords {
       return {
         label: 'Passwords',
         click: () => this.#message('Paper couldn’t open the password vault.',
-          'Windows encryption and a readable local vault are required.').catch(() => {}),
+          'System encryption and a readable local vault are required.').catch(() => {}),
       };
     }
     if (!this.#isCurrent(context)) return unavailable;

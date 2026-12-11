@@ -350,8 +350,13 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
 
   try {
     await until(() => tabCount(1), 'new tab');
+    if (process.env.PAPER_SMOKE_DESKTOP === '1') {
+      const { desktopChecks } = require('./desktop-smoke.cjs');
+      await desktopChecks({ services, site, until, inspect });
+      return;
+    }
     assert.equal(await inspect('document.querySelector(".chrome").offsetHeight'), 76);
-    assert.equal(await inspect('document.querySelector(".tab.active").getBoundingClientRect().x'), 0);
+    assert.equal(await inspect('document.querySelector(".tab.active").getBoundingClientRect().x'), process.platform === 'darwin' ? 80 : 0);
     assert.equal(await inspect('document.querySelector(".tab.active").getBoundingClientRect().y'), 0);
     assert.equal(await inspect('getComputedStyle(document.querySelector(".tab.active")).borderTopWidth'), '0px');
     assert.equal(await inspect('getComputedStyle(document.querySelector(".toolbar")).borderBottomWidth'), '1px');

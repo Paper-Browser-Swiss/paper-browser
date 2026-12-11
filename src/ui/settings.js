@@ -1,4 +1,8 @@
 (() => {
+  if (!window.paper.windowsIntegration) {
+    document.querySelectorAll('[data-windows]').forEach((control) => control.remove());
+    document.querySelector('[data-action="update-check"]').textContent = 'View releases';
+  }
   const byId = (id) => document.getElementById(id);
   const act = (name, value) => window.paper.action(name, value);
   const sections = [...document.querySelectorAll('.settings-pane:not(#settings-results)')];
