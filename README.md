@@ -6,13 +6,13 @@ Paper is a small Windows browser built on Chromium via Electron. It has visible 
 
 - Open the Windows x64 installer and launch **Paper** from its Start menu or desktop shortcut.
 - Type a website or search into either address field. Google is the default. Change it in **Paper menu → Settings** to DuckDuckGo, Brave Search, or Bing.
-- Use the top strip to switch or close tabs. Titles include a site icon when available. Select **+** to open a tab.
+- Use the top strip to switch or close tabs. Drag a tab along the strip to reorder it, or pull it away to open a new window while holding it. Titles include a site icon when available. Select **+** to open a tab.
 - Open **Settings → Appearance** to choose Pink, Blue, Red, Green, Dark, or Light.
 - Paper checks GitHub Releases for a signed update at startup. If the feed is unavailable, Paper opens normally. Settings can turn automatic installation off.
 - Closing the last tab closes Paper.
 - Select the lock in the address field to view the HTTPS certificate issuer, subject, validity, and connection details. For HTTP sites, the connection panel identifies the page as unencrypted. Connection details and **⋯ → About Paper** display inside the browser window.
 - Select the shield to see how many requests Paper blocked on the current page. Its checkbox pauses or resumes blocking for that site.
-- Select the star in the address bar to save or remove a bookmark. Open **⋯ → Bookmarks** to organize, import, and export bookmarks. Bookmarks also appear as favorites on the start page. Use **Ctrl+Shift+B** to toggle the bookmarks bar.
+- Select the star in the address bar to save or remove a bookmark. Open **⋯ → Bookmarks** to organize, import, and export bookmarks. Bookmarks also appear as favorites on the start page. Use **Ctrl+Shift+B** to slide the bookmarks bar in or out. Saved site icons appear in the bar and the manager.
 - Click the empty address bar to see recent searches, visited sites, and favorites from this device. Use the arrow keys and Enter to open a suggestion, or click it.
 - As you type in either search field, Paper can complete a visited website, favorite, or previous search. The suggested text is selected in blue so you can type over it. Press Enter to accept, or use the arrow keys to choose another match.
 - Open **⋯ → Extensions → Open Chrome Web Store**. On an extension listing, select **Install extension** in Paper’s address bar and review the requested access. The installed extension uses the Chrome extension APIs Electron supports. [Electron extension compatibility](https://www.electronjs.org/docs/latest/api/extensions)
@@ -57,6 +57,6 @@ npm run test:smoke
 npm run dist
 ```
 
-The installer is written to `dist/Paper-Setup-0.2.6-x64.exe`. It installs for the current Windows user. To remove it, open **Settings → Apps → Installed apps → Paper**. The development and build commands compile the checked-in filter lists before launching or packaging.
+The installer is written to `dist/Paper-Setup-0.2.7-x64.exe`. It installs for the current Windows user. To remove it, open **Settings → Apps → Installed apps → Paper**. The development and build commands compile the checked-in filter lists before launching or packaging.
 
 See the [Paper 0.2 feature and release guide](docs/PAPER-0.2.md), [architecture and privacy](docs/ARCHITECTURE.md), [design and assets](docs/DESIGN.md), [third-party notices](docs/THIRD-PARTY.md), and the [Windows build and verification record](docs/BUILD-RECORD.md).

@@ -276,6 +276,10 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
     const { runLibraryChecks } = require('./library-smoke.cjs');
     const { expandedChecks } = require('./expanded-smoke.cjs');
     await expandedChecks({ services, window, activeTab, inspect, site, until, click, tabCount });
+    if (process.env.PAPER_SMOKE_TAB_MOTION === '1') {
+      const { runTabMotionChecks } = require('./tab-motion-smoke.cjs');
+      await runTabMotionChecks({ services, site, until });
+    }
     await runLibraryChecks({ window, activeTab, site, until, click, inspect, artifacts, services });
     const { runThemeChecks } = require('./theme-smoke.cjs');
     await runThemeChecks({ window, services, inspect, click, openSettings, menuItem, panels, until, tabCount, preference, artifacts });

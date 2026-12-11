@@ -2,7 +2,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const {
-  app, BrowserWindow, Menu, WebContentsView, clipboard, dialog, ipcMain, nativeTheme, shell,
+  app, BrowserWindow, Menu, WebContentsView, clipboard, dialog, ipcMain, nativeTheme, screen, shell,
 } = require('electron');
 const { getPageFilters, siteKey } = require('./privacy.cjs');
 const { resolveAddress, searchTarget, webURL, SEARCH_ENGINES, isSearchEngine } = require('./urls.cjs');
@@ -36,10 +36,10 @@ const tabSettings = {
 };
 
 async function createBrowserWindow(services, options = {}) {
-  const { privateMode = false, tabs: initialTabs = [], activeIndex = 0, hidden = false } = options;
-  const browsing = services.sessionFor(privateMode);
-  const settings = privateMode ? { ...services.settings, permissions: {}, zoomLevels: {}, hiddenElements: {},
-    siteExceptions: new Set(services.settings.siteExceptions) } : services.settings;
+  const { privateMode = false, tabs: initialTabs = [], activeIndex = 0, hidden = false, bounds, sharedPrivate } = options;
+  const browsing = sharedPrivate?.browsing || services.sessionFor(privateMode);
+  const settings = sharedPrivate?.settings || (privateMode ? { ...services.settings, permissions: {}, zoomLevels: {}, hiddenElements: {},
+    siteExceptions: new Set(services.settings.siteExceptions) } : services.settings);
   const library = privateMode ? new Library(null) : services.library;
   const { chromeSession, iconSession } = services;
   let window;
@@ -57,7 +57,8 @@ async function createBrowserWindow(services, options = {}) {
   let closing = false;
   let browserFullscreen = false;
   let find;
-  let bookmarkBarVisible = false;
+  let bookmarkBarHeight = 0;
+  let tabDetachment;
   let passwordSuggestion;
   const closedTabs = [];
   const tabs = new Map();
@@ -93,7 +94,6 @@ async function createBrowserWindow(services, options = {}) {
     const page = contents(tab);
     const storeId = !privateMode && !panel && tab.committed && !tab.error && storeExtensionId(tab.url);
     window.webContents.send('paper:state', {
-      windowId: window.id,
       activeId,
       panel,
       privateMode,
@@ -138,11 +138,6 @@ async function createBrowserWindow(services, options = {}) {
         canGoForward: page?.navigationHistory.canGoForward(),
       },
     });
-    const showBookmarkBar = !privateMode && Boolean(settings.toolbarBookmarks && library.favorites.length);
-    if (showBookmarkBar !== bookmarkBarVisible) {
-      bookmarkBarVisible = showBookmarkBar;
-      layout();
-    }
     if (!privateMode) services.changed();
   }
 
@@ -150,8 +145,7 @@ async function createBrowserWindow(services, options = {}) {
     dialogs?.layout();
     if (!window || !attached) return;
     const [width, height] = window.getContentSize();
-    const y = activeTab()?.fullscreen || browserFullscreen ? 0 : CHROME_HEIGHT + (find ? 42 : 0) +
-      (!privateMode && settings.toolbarBookmarks && library.favorites.length ? 34 : 0);
+    const y = activeTab()?.fullscreen || browserFullscreen ? 0 : CHROME_HEIGHT + (find ? 42 : 0) + bookmarkBarHeight;
     attached.setBounds({ x: 0, y, width, height: Math.max(0, height - y) });
   }
 
@@ -477,10 +471,13 @@ async function createBrowserWindow(services, options = {}) {
   }
 
   function reorderTabs({ id, before } = {}) {
-    if (id === before || !tabs.has(id) || !tabs.has(before)) return;
+    if (id === before || !tabs.has(id) || (before !== null && !tabs.has(before))) return;
+    const order = [...tabs.keys()];
+    if ((order[order.indexOf(id) + 1] ?? null) === before) return;
     const tab = tabs.get(id);
     const entries = [...tabs].filter(([key]) => key !== id);
-    entries.splice(entries.findIndex(([key]) => key === before), 0, [id, tab]);
+    const index = before === null ? entries.length : entries.findIndex(([key]) => key === before);
+    entries.splice(index, 0, [id, tab]);
     tabs.clear();
     for (const [key, entry] of entries) tabs.set(key, entry);
     publish();
@@ -510,10 +507,24 @@ async function createBrowserWindow(services, options = {}) {
   async function moveTab(id, destination) {
     const tab = tabs.get(id);
     if (privateMode || !tab || !webURL(tab.url) || tab.fullscreen) return;
-    const target = destination || await services.open({ acceptTab: true });
-    if (!target || target.window.isDestroyed() || !tabs.has(id)) return;
+    const target = destination || await services.open({ hidden: true });
+    if (!transferTab(tab, target, !destination, true)) {
+      if (!destination && target && !target.window.isDestroyed()) target.window.close();
+      return;
+    }
+    if (!destination) target.window.show();
+    target.window.focus();
+    if (!tabs.size) window.close();
+  }
+
+  function transferTab(tab, target, replaceBlank, focus) {
+    if (closing || !target || target === api || target.window.isDestroyed() || target.browsing !== browsing ||
+        tabs.get(tab.id) !== tab || tab.fullscreen) return false;
+    const id = tab.id;
     if (id === activeId) {
-      const next = [...tabs.keys()].find((key) => key !== id);
+      const order = [...tabs.keys()];
+      const index = order.indexOf(id);
+      const next = order[index + 1] || order[index - 1];
       if (next) selectTab(next, false);
       else {
         closeFind();
@@ -523,10 +534,74 @@ async function createBrowserWindow(services, options = {}) {
     }
     tab.detach?.();
     tabs.delete(id);
-    target.accept(tab, !destination);
-    target.window.focus();
-    if (!tabs.size) window.close();
-    else publish();
+    target.accept(tab, replaceBlank, focus);
+    if (tabs.size) publish();
+    return true;
+  }
+
+  function finishDetachment(id, focus) {
+    const drag = tabDetachment;
+    if (!drag || drag.id !== id) return;
+    drag.released = true;
+    drag.focus = focus;
+    clearInterval(drag.timer);
+    if (!drag.target) return;
+    tabDetachment = undefined;
+    if (!drag.target.isDestroyed() && focus) {
+      drag.follow();
+      drag.target.focus();
+    }
+    if (!closing && !tabs.size) window.close();
+  }
+
+  async function detachTab({ id, grabX, grabY } = {}) {
+    const tab = tabs.get(id);
+    if (tabDetachment || !tab || tab.fullscreen || window.isFullScreen() ||
+        !Number.isFinite(grabX) || !Number.isFinite(grabY)) {
+      window.webContents.send('paper:tab-detach-failed');
+      return;
+    }
+    const drag = { id };
+    tabDetachment = drag;
+    const offset = { x: Math.round(Math.max(0, Math.min(grabX, 200))),
+      y: Math.round(Math.max(0, Math.min(grabY, TAB_ROW_HEIGHT))) };
+    const position = () => {
+      const point = screen.getCursorScreenPoint();
+      const area = screen.getDisplayNearestPoint(point).workArea;
+      return { x: point.x - offset.x, y: Math.max(area.y, point.y - offset.y), area };
+    };
+    const { x, y, area } = position();
+    const { width, height } = window.getNormalBounds();
+    const target = await services.open({ hidden: true, privateMode,
+      bounds: { x, y, width: Math.min(width, area.width), height: Math.min(height, area.height) },
+      ...(privateMode && { sharedPrivate: { browsing, settings } }) });
+    if (tabDetachment !== drag || !transferTab(tab, target, true, false)) {
+      if (target && !target.window.isDestroyed()) target.window.close();
+      if (tabDetachment === drag) {
+        tabDetachment = undefined;
+        window.webContents.send('paper:tab-detach-failed');
+      }
+      return;
+    }
+    const detached = drag.target = target.window;
+    let lastX;
+    let lastY;
+    drag.follow = () => {
+      const point = position();
+      if (point.x !== lastX || point.y !== lastY) {
+        detached.setPosition(point.x, point.y);
+        lastX = point.x;
+        lastY = point.y;
+      }
+    };
+    drag.follow();
+    detached.showInactive();
+    detached.moveTop();
+    if (drag.released) finishDetachment(id, drag.focus);
+    else {
+      drag.timer = setInterval(drag.follow, 16);
+      detached.once('closed', () => finishDetachment(id, false));
+    }
   }
 
   function openDocument(bytes, title) {
@@ -1057,6 +1132,17 @@ async function createBrowserWindow(services, options = {}) {
 
   function perform(action, value) {
     if (!window || window.isDestroyed()) return;
+    if (action === 'bookmark-bar-height') {
+      if (!privateMode && Number.isInteger(value) && value >= 0 && value <= 34 && value !== bookmarkBarHeight) {
+        bookmarkBarHeight = value;
+        layout();
+      }
+      return;
+    }
+    if (action === 'tab-detach-end') {
+      finishDetachment(value?.id, value?.focus === true);
+      return;
+    }
     if (dialogs.isOpen) {
       dialogs.focus();
       return;
@@ -1070,6 +1156,7 @@ async function createBrowserWindow(services, options = {}) {
       case 'reopen': if (closedTabs.length) addTab(closedTabs.shift()); break;
       case 'home': addTab(!privateMode && settings.homePage || undefined); break;
       case 'reorder': reorderTabs(value); break;
+      case 'tab-detach': void detachTab(value); break;
       case 'tab-menu': tabMenu(value); break;
       case 'mute-tab': muteTab(value); break;
       case 'find':
@@ -1246,6 +1333,7 @@ async function createBrowserWindow(services, options = {}) {
   window = new BrowserWindow({
     width: 1260,
     height: 800,
+    ...bounds,
     minWidth: 640,
     minHeight: 460,
     show: false,
@@ -1276,6 +1364,8 @@ async function createBrowserWindow(services, options = {}) {
   window.on('blur', () => { suggestions.clear(); dialogs.dismissMenu(); });
   window.on('close', () => {
     closing = true;
+    clearInterval(tabDetachment?.timer);
+    tabDetachment = undefined;
     dialogs.dispose();
     suggestions.dispose();
     nativeTheme.off('updated', updateTheme);
@@ -1287,24 +1377,29 @@ async function createBrowserWindow(services, options = {}) {
     attached = undefined;
     for (const id of tabs.keys()) closeTab(id, false);
     activeId = undefined;
-    if (privateMode) void browsing.clearData().catch(() => {});
   });
-  window.on('closed', () => { services.closed(api); window = undefined; });
+  window.on('closed', () => {
+    services.closed(api);
+    window = undefined;
+    if (privateMode && !services.allWindows().some((entry) => entry.browsing === browsing)) {
+      void browsing.clearData().catch(() => {});
+    }
+  });
 
   function canNavigate(tab, url) {
     return Boolean(webURL(url) || (tab?.documentURL && tab.documentURL === url));
   }
 
   const api = {
-    window, privateMode, activeTab, toggleSite, settings, publish,
+    window, privateMode, browsing, activeTab, toggleSite, settings, publish,
     snapshot: () => ({ tabs: [...tabs.values()].map(({ url }) => webURL(url)?.href || ''),
       activeIndex: [...tabs.keys()].indexOf(activeId) }),
-    accept(tab, replaceBlank) {
+    accept(tab, replaceBlank, focus = true) {
       if (replaceBlank && tabs.size === 1 && !activeTab()?.url) tabs.delete(activeId);
       tab.id = nextId++;
       if (tab.view) createView(tab, tab.view);
       tabs.set(tab.id, tab);
-      selectTab(tab.id);
+      selectTab(tab.id, focus);
     },
     moveTab,
     open: (url) => { if (activeTab()?.url || panel) addTab(url); else load(activeTab(), url); },

@@ -1,5 +1,18 @@
 # Paper Windows build record
 
+## 0.2.7 tab dragging and bookmark motion
+
+Built and installed on 11 December 2026 as a per-user Windows x64 update.
+
+| Artifact | Value |
+| --- | --- |
+| Installer | `Paper-Setup-0.2.7-x64.exe` |
+| Bytes | 126,625,073 |
+| SHA-256 | `43687a3ba473df1764385961526e3a2a1778dd49965d0d10e8944a6a66b45bc2` |
+| Update assets | `paper-update.json` and `paper-update.sig` |
+
+All 21 unit tests and the Chromium smoke suite passed. The browser checks verified the menu text inset, intermediate bookmark slide frames, favicons in both bookmark views, and live page transfer before mouse-up. A Windows desktop pointer check confirmed that the detached window followed the held pointer and stopped when released. The signed update manifest matched the installer, and the installed executable and app archive matched the build.
+
 ## 0.2.6 startup autocomplete, bookmarks, and the Chrome Web Store
 
 Built and installed on 11 December 2026 as a per-user Windows x64 update.

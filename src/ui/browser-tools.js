@@ -4,7 +4,26 @@
   const fields = [...document.querySelectorAll('[data-setting]')];
   const panelNames = ['downloads', 'bookmarks', 'extensions', 'autofill'];
   const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+  const bar = byId('bookmark-bar');
+  const bookmarkSlot = byId('bookmark-slot');
   let state;
+
+  new ResizeObserver(([entry]) => act('bookmark-bar-height', Math.round(entry.contentRect.height))).observe(bookmarkSlot);
+
+  function bookmarkIcon(entry) {
+    const icon = document.createElement(entry.icon ? 'img' : 'span');
+    icon.className = 'bookmark-site-icon';
+    icon.setAttribute('aria-hidden', 'true');
+    if (entry.icon) {
+      icon.alt = '';
+      icon.draggable = false;
+      icon.src = entry.icon;
+    } else {
+      icon.classList.add('glyph');
+      icon.textContent = '\uE774';
+    }
+    return icon;
+  }
 
   function button(label, callback) {
     const element = document.createElement('button');
@@ -49,8 +68,12 @@
       heading.textContent = folder || 'Unfiled';
       const list = document.createElement('ul');
       list.className = 'history-list';
-      list.append(...entries.map((entry) => row(entry.title, entry.url,
-        button('Open', () => act('open-favorite', entry.id)), button('Edit', () => window.paperLibrary.edit(entry)))));
+      list.append(...entries.map((entry) => {
+        const item = row(entry.title, entry.url, button('Open', () => act('open-favorite', entry.id)),
+          button('Edit', () => window.paperLibrary.edit(entry)));
+        item.prepend(bookmarkIcon(entry));
+        return item;
+      }));
       manager.append(heading, list);
     }
   }
@@ -114,14 +137,22 @@
       else if (control.type === 'radio') control.checked = control.value === state.options[control.dataset.setting];
       else if (document.activeElement !== control) control.value = state.options[control.dataset.setting] || '';
     }
-    const bar = byId('bookmark-bar');
     const toggleBar = byId('bookmark-toolbar-toggle');
     toggleBar.textContent = state.toolbarBookmarks ? 'Hide bookmarks bar' : 'Show bookmarks bar';
     toggleBar.setAttribute('aria-pressed', String(state.toolbarBookmarks));
-    bar.hidden = !state.toolbarBookmarks || !state.favorites.length;
-    if (!bar.hidden && (state.libraryRevision !== previous?.libraryRevision || previous?.toolbarBookmarks !== state.toolbarBookmarks)) {
-      bar.replaceChildren(...state.favorites.slice(0, 30).map(({ id, title }) => button(title, () => act('open-favorite', id))));
+    const showBookmarksBar = Boolean(state.toolbarBookmarks && state.favorites.length);
+    if (showBookmarksBar && (state.libraryRevision !== previous?.libraryRevision || !previous?.toolbarBookmarks)) {
+      bar.replaceChildren(...state.favorites.slice(0, 30).map((entry) => {
+        const link = button('', () => act('open-favorite', entry.id));
+        const label = document.createElement('span');
+        label.textContent = entry.title;
+        link.title = entry.url;
+        link.append(bookmarkIcon(entry), label);
+        return link;
+      }));
     }
+    bar.inert = !showBookmarksBar;
+    bookmarkSlot.classList.toggle('open', showBookmarksBar);
     if (state.panel === 'history' && (previous?.panel !== 'history' || previous.libraryRevision !== state.libraryRevision)) showHistory();
     if (state.panel === 'bookmarks' && (previous?.panel !== 'bookmarks' || previous.libraryRevision !== state.libraryRevision)) showBookmarks();
     if (state.panel === 'downloads') showDownloads();

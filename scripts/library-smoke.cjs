@@ -59,12 +59,30 @@ async function runLibraryChecks({ window, activeTab, site, until, click, inspect
   await until(async () => (await readLibrary().catch(() => ({ favorites: [] }))).favorites.length === 1,
     'saved current page');
   await until(() => inspect('document.querySelector("#bookmark").getAttribute("aria-pressed") === "true"'), 'marked bookmark star');
-  await menuItem('Show bookmarks bar');
-  await until(() => inspect('!document.querySelector("#bookmark-bar").hidden'), 'visible bookmarks bar');
-  assert.equal(activeTab().view.getBounds().y, 110);
-  await menuItem('Show bookmarks bar');
-  await until(() => inspect('document.querySelector("#bookmark-bar").hidden'), 'hidden bookmarks bar');
-  assert.equal(activeTab().view.getBounds().y, 76);
+  const bookmarkHeight = (height) => until(() => activeTab().view.getBounds().y === 76 + height,
+    'bookmark slide reaches ' + height).catch(async (error) => {
+    const box = await inspect(`(() => {
+      const slot = document.querySelector('#bookmark-slot');
+      return [slot.className, slot.getBoundingClientRect().height, document.querySelector('#bookmark-bar').inert];
+    })()`);
+    throw new Error(error.message + ' with renderer ' + JSON.stringify(box) + ' and page y=' + activeTab().view.getBounds().y);
+  });
+  window.showInactive();
+  try {
+    await inspect(`window.bookmarkSlideHeights = [];
+      new ResizeObserver(([entry]) => bookmarkSlideHeights.push(entry.contentRect.height)).observe(document.querySelector('#bookmark-slot'));`);
+    await menuItem('Show bookmarks bar');
+    await bookmarkHeight(34);
+    await until(() => inspect('document.querySelector("#bookmark-bar img")?.naturalWidth === 32'), 'bookmarks bar favicon');
+    assert.equal(await inspect(`matchMedia('(prefers-reduced-motion: reduce)').matches ||
+      bookmarkSlideHeights.some((height) => height > 0 && height < 34)`), true, 'bookmark bar has intermediate animation frames');
+    await menuItem('Show bookmarks bar');
+    await bookmarkHeight(0);
+    assert.equal(await inspect('document.querySelector("#bookmark-bar").inert'), true);
+  } finally { window.hide(); }
+  await menuItem('Bookmarks');
+  await until(() => inspect('document.querySelector("#bookmark-manager img")?.naturalWidth === 32'), 'bookmark manager favicon');
+  await click('[data-close-panel="bookmarks"]');
   const first = (await readLibrary()).favorites[0];
   assert.equal(first.url, activeTab().url);
   assert.deepEqual((await readLibrary()).history, []);

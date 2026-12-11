@@ -15,6 +15,7 @@ let addressErrorTimer;
 let suggestionState;
 let inlineEdit;
 let lastSuggestionEdit = 0;
+const tabMotion = createTabMotion(tabs, act, () => syncTabs(currentState));
 
 function makeTab(id) {
   const row = document.createElement('div');
@@ -25,6 +26,7 @@ function makeTab(id) {
   const favicon = document.createElement('img');
   const name = document.createElement('span');
   row.className = 'tab';
+  row.dataset.tabId = id;
   select.type = close.type = mute.type = 'button';
   select.className = 'tab-select';
   close.className = 'tab-close glyph';
@@ -41,15 +43,6 @@ function makeTab(id) {
   close.title = 'Close tab';
   select.append(symbol, favicon, name);
   row.append(select, mute, close);
-  row.draggable = true;
-  row.addEventListener('dragstart', (event) => event.dataTransfer.setData('application/x-paper-tab', currentState.windowId + ':' + id));
-  row.addEventListener('dragover', (event) => { if (event.dataTransfer.types.includes('application/x-paper-tab')) event.preventDefault(); });
-  row.addEventListener('drop', (event) => {
-    const [owner, source] = event.dataTransfer.getData('application/x-paper-tab').split(':').map(Number);
-    if (currentState.windowId !== owner || !source) return;
-    event.preventDefault();
-    act('reorder', { id: source, before: id });
-  });
   row.addEventListener('contextmenu', (event) => { event.preventDefault(); act('tab-menu', id); });
   select.addEventListener('click', () => act('select', id));
   mute.addEventListener('click', () => act('mute-tab', id));
@@ -65,6 +58,10 @@ function makeTab(id) {
 
 function syncTabs(state) {
   const liveIds = new Set(state.tabs.map((tab) => tab.id));
+  const reconcileOrder = !tabMotion.reordering();
+  const changed = tabs.children.length !== state.tabs.length || state.tabs.some(({ id }, index) =>
+    !tabElements.has(id) || (reconcileOrder && tabElements.get(id).row !== tabs.children[index]));
+  const previousPositions = changed && tabMotion.capture();
   for (const [id, view] of tabElements) {
     if (!liveIds.has(id)) {
       view.row.remove();
@@ -77,7 +74,7 @@ function syncTabs(state) {
     if (!tabElements.has(tab.id)) tabElements.set(tab.id, makeTab(tab.id));
     const view = tabElements.get(tab.id);
     const selected = tab.id === state.activeId;
-    if (tabs.children[index] !== view.row) tabs.insertBefore(view.row, tabs.children[index] || null);
+    if (reconcileOrder && tabs.children[index] !== view.row) tabs.insertBefore(view.row, tabs.children[index] || null);
     view.row.classList.toggle('active', selected);
     view.select.setAttribute('aria-pressed', String(selected));
     if (view.name.textContent !== tab.title) {
@@ -96,7 +93,8 @@ function syncTabs(state) {
     view.mute.setAttribute('aria-label', view.mute.title);
     view.mute.textContent = String.fromCodePoint(tab.muted ? 0xe74f : 0xe767);
   }
-  if (scrollToSelected) {
+  if (previousPositions) tabMotion.animateFrom(previousPositions);
+  if (scrollToSelected && reconcileOrder) {
     tabElements.get(state.activeId).row.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 }

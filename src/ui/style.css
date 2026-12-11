@@ -60,8 +60,14 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   background: var(--glass);
   border-bottom: 1px solid var(--rim);
 }
-.bookmark-bar { height: 34px; overflow-x: auto; scrollbar-width: none; }
-.bookmark-bar button { flex: none; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bookmark-slot { position: relative; height: 0; overflow: clip; transition: height 180ms cubic-bezier(.23, 1, .32, 1); }
+.bookmark-slot.open { height: 34px; }
+.bookmark-bar { position: absolute; inset: auto 0 0; height: 34px; overflow-x: auto; scrollbar-width: none; }
+.bookmark-bar button { display: flex; align-items: center; gap: 6px; flex: none; max-width: 200px; }
+.bookmark-bar button span:not(.glyph) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bookmark-bar button img, .bookmark-site-icon { flex: none; width: 14px; height: 14px; object-fit: contain; }
+.bookmark-site-icon.glyph { display: grid; place-items: center; font-size: 12px; color: var(--muted); }
+.tool-row img.bookmark-site-icon { width: 16px; height: 16px; }
 .find-bar { height: 42px; justify-content: end; }
 .find-bar input { flex: 0 1 260px; }
 .find-bar .settings-button, .bookmark-bar .settings-button, .tool-actions .settings-button, .tool-row .settings-button { min-width: 0; }
@@ -92,12 +98,14 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 }
 
 .tab-strip {
+  position: relative;
   display: flex;
   min-width: 0;
   height: 100%;
   overflow-x: auto;
   scrollbar-width: none;
   -webkit-app-region: no-drag;
+  touch-action: pan-y;
 }
 
 .tab {
@@ -113,6 +121,9 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 .tab:hover { background: var(--hover); }
 .tab.active { background: var(--glass); color: var(--ink); }
+.tab:has(.tab-select:active), .tab.dragging { background: var(--glass); color: var(--ink); }
+.tab.dragging { z-index: 1; }
+.tab.detaching { visibility: hidden; }
 .tab:not(.active):has(+ .tab:not(.active))::after {
   position: absolute;
   top: 9px;

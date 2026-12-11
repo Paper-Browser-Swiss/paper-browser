@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="themes.css">
   <link rel="stylesheet" href="style.css">
   <script src="library.js" defer></script>
+  <script src="tab-motion.js" defer></script>
   <script src="app.js" defer></script>
   <script src="browser-tools.js" defer></script>
 </head>
@@ -52,7 +53,9 @@
       </button>
     </div>
     <div class="loading-bar" id="loading" hidden aria-hidden="true"></div>
-    <nav id="bookmark-bar" class="bookmark-bar" aria-label="Bookmarks bar" hidden></nav>
+    <div id="bookmark-slot" class="bookmark-slot">
+      <nav id="bookmark-bar" class="bookmark-bar" aria-label="Bookmarks bar" inert></nav>
+    </div>
     <form id="find-bar" class="find-bar" hidden>
       <input id="find-text" aria-label="Find in page" placeholder="Find in page" autocomplete="off" maxlength="4096">
       <span id="find-count" role="status"></span>

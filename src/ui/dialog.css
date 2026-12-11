@@ -23,7 +23,7 @@ dialog.menu {
 }
 dialog.menu::backdrop { background: transparent; }
 .menu #sheet-title, .menu #sheet-message, .menu #sheet-rows, .menu #sheet-detail { display: none; }
-.menu #sheet-actions { display: grid; gap: 0; margin: 0; }
+.menu #sheet-actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; margin: 0; }
 .menu #sheet-actions button {
   display: flex;
   align-items: center;
@@ -39,8 +39,7 @@ dialog.menu::backdrop { background: transparent; }
 .menu #sheet-actions button:enabled:hover, .menu #sheet-actions button:focus-visible { background: var(--hover); }
 .menu #sheet-actions button:focus-visible { outline-offset: -2px; }
 .menu #sheet-actions button:disabled { opacity: .56; cursor: default; }
-.menu #sheet-actions button[role="menuitemcheckbox"]::before { content: '✓'; visibility: hidden; }
-.menu #sheet-actions button[aria-checked="true"]::before { visibility: visible; }
+.menu #sheet-actions button[aria-checked="true"] small::before { content: '✓'; margin-inline-end: 6px; }
 .menu #sheet-actions button[role="menuitemcheckbox"] span { flex: 1; }
 .menu #sheet-actions .menu-back { font-weight: 650; border-bottom: 1px solid var(--rim); }
 .menu hr { width: 100%; margin: 3px 0; border: 0; border-top: 1px solid var(--rim); }
