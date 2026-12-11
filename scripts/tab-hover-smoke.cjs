@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { webContents } = require('electron');
+const { setTimeout: wait } = require('node:timers/promises');
 
 async function checkTabHover({ services, site, until, artifacts }) {
   const backgroundURL = site + '/tab-hover-title';
@@ -45,6 +46,19 @@ async function checkTabHover({ services, site, until, artifacts }) {
     await until(() => card()?.webContents.executeJavaScript('document.querySelector("#memory-label").textContent === "Shared browser RAM"'),
       'New Tab identifies shared browser memory');
     assert.equal(await details('title'), 'New tab');
+    const close = await ui.executeJavaScript(`(() => {
+      const rect = document.querySelectorAll('.tab-close')[2].getBoundingClientRect();
+      return [Math.round(rect.left + rect.width / 2), Math.round(rect.top + rect.height / 2)];
+    })()`);
+    const shown = card();
+    move(...close);
+    await wait(300);
+    assert.equal(card(), shown, 'the close button is still part of the hovered tab');
+    move(...await point(1));
+    await until(() => card() && details('title').then(value => value === title), 'return to the neighboring tab');
+    await wait(600);
+    assert.equal(card(), shown, 'the neighboring tab keeps the card while the pointer rests');
+    assert.equal(await details('title'), title);
     assert.match(await details('memory-value'), /^[1-9][\d.,]* (?:MB|GB)$/);
     active.view.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
     await until(() => !card(), 'Escape dismisses the card while the page has focus');

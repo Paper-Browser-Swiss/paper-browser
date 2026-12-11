@@ -24,7 +24,7 @@ window.addEventListener('DOMContentLoaded', () => {
       ? numbers.format(mib / 1024) + ' GB' : Math.round(mib) + ' MB';
     reportSize();
   });
-  const send = (action) => ipcRenderer.send('paper:tab-card-pointer', action);
+  const send = (action) => ipcRenderer.send('paper:tab-card-pointer', action, token);
   document.documentElement.addEventListener('pointerenter', () => send('enter'));
   document.documentElement.addEventListener('pointerleave', () => send('leave'));
   document.addEventListener('pointerdown', () => send('dismiss'));

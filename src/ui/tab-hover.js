@@ -28,7 +28,7 @@
 
   strip.addEventListener('pointerover', (event) => {
     if (event.pointerType === 'touch' || event.buttons) return;
-    track(event.target.closest('.tab-close, .tab-audio') ? null : event.target.closest('.tab'));
+    track(event.target.closest('.tab'));
   });
   strip.addEventListener('pointerleave', () => dismiss(true));
   strip.addEventListener('focusin', (event) => {

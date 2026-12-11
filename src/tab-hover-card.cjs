@@ -46,7 +46,7 @@ class TabHoverCard {
     clearTimeout(this.leaveTimer);
     clearTimeout(this.idleTimer);
     this.idleTimer = undefined;
-    this.current = { id, left, token: ++this.serial };
+    this.current = { id, left, token: ++this.serial, overTab: true };
     if (!this.view) this.create();
     if (this.ready) this.update();
     this.refreshTimer ??= setInterval(() => this.update(), 4000);
@@ -75,9 +75,10 @@ class TabHoverCard {
         this.attached = true;
       }
     });
-    page.ipc.on('paper:tab-card-pointer', (_event, action) => {
+    page.ipc.on('paper:tab-card-pointer', (_event, action, token) => {
+      if (!this.current || token !== this.current.token) return;
       if (action === 'enter') clearTimeout(this.leaveTimer);
-      else if (action === 'leave') this.leave();
+      else if (action === 'leave' && !this.current.overTab) this.leave();
       else if (action === 'dismiss') this.hide();
     });
     void page.loadFile(cardPath).then(() => {
@@ -99,8 +100,10 @@ class TabHoverCard {
   }
 
   leave() {
+    if (!this.current) return;
+    this.current.overTab = false;
     clearTimeout(this.leaveTimer);
-    if (this.current) this.leaveTimer = setTimeout(() => this.hide(), 130);
+    this.leaveTimer = setTimeout(() => this.hide(), 130);
   }
 
   hide() {
