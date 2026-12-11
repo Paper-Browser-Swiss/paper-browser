@@ -210,7 +210,11 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
       await click('#new-tab');
       await until(() => tabCount(count), 'adding a visible tab');
     }
-    assert.ok(await inspect('document.querySelector("#new-tab").getBoundingClientRect().right < innerWidth - 140'));
+    assert.ok(await inspect(`(() => {
+      const controls = navigator.windowControlsOverlay;
+      const right = controls?.visible ? controls.getTitlebarAreaRect().right : innerWidth - 140;
+      return document.querySelector('#new-tab').getBoundingClientRect().right < right;
+    })()`));
     assert.ok(await inspect('document.querySelector(".tab.active").getBoundingClientRect().right <= ' +
       'document.querySelector("#tabs").getBoundingClientRect().right + 1'));
     const tabShortcut = async (keyCode, position, target = ui) => {

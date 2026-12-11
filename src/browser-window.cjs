@@ -25,6 +25,13 @@ const { settingsPage, parseSettingsURL, preferenceSections, privateSections } = 
 const TAB_ROW_HEIGHT = 34;
 const CHROME_HEIGHT = 76;
 const SW_RESTORE = 9;
+const WM_CANCELMODE = 0x001f;
+const WM_SYSCOMMAND = 0x0112;
+const WM_MOVING = 0x0216;
+const WM_ENTERSIZEMOVE = 0x0231;
+const WM_EXITSIZEMOVE = 0x0232;
+const SC_MOVE = 0xf010;
+const HTCAPTION = 2;
 const settingsActions = new Set(['settings-section', 'close-panel', 'setting', 'search-engine', 'clear-data',
   'clear-history', 'repeat-search', 'remove-search', 'history-page', 'open-favorite', 'toggle-bookmarks-bar',
   'import-bookmarks', 'export-bookmarks', 'import-passwords', 'export-passwords', 'passkeys', 'autofill-settings',
@@ -46,13 +53,41 @@ const tabSettings = {
   devTools: false,
 };
 let showNativeWindow;
+let nativeMouse;
+
+function nativeWindowHandle(window) {
+  const handle = window.getNativeWindowHandle();
+  return handle.length === 8 ? handle.readBigUInt64LE() : handle.readUInt32LE();
+}
 
 function restoreWindowForDrag(window) {
   if (process.platform !== 'win32') return window.unmaximize();
   // Win32 can restore the window directly while Chromium still has mouse capture.
   showNativeWindow ??= require('koffi').load('user32.dll').func('int __stdcall ShowWindow(uintptr_t hwnd, int command)');
-  const handle = window.getNativeWindowHandle();
-  showNativeWindow(handle.length === 8 ? handle.readBigUInt64LE() : handle.readUInt32LE(), SW_RESTORE);
+  showNativeWindow(nativeWindowHandle(window), SW_RESTORE);
+}
+
+function windowsMouse() {
+  if (process.platform !== 'win32') return null;
+  if (nativeMouse) return nativeMouse;
+  const user32 = require('koffi').load('user32.dll');
+  const getKey = user32.func('short __stdcall GetAsyncKeyState(int key)');
+  const getMetric = user32.func('int __stdcall GetSystemMetrics(int index)');
+  const releaseCapture = user32.func('int __stdcall ReleaseCapture()');
+  const sendMessage = user32.func('intptr_t __stdcall SendMessageW(uintptr_t hwnd, uint32_t message, uintptr_t wparam, intptr_t lparam)');
+  const postMessage = user32.func('int __stdcall PostMessageW(uintptr_t hwnd, uint32_t message, uintptr_t wparam, intptr_t lparam)');
+  return nativeMouse = {
+    primaryDown: () => getKey(getMetric(23) ? 2 : 1) < 0, // SM_SWAPBUTTON and VK_RBUTTON/VK_LBUTTON.
+    escapeDown: () => getKey(0x1b) < 0,
+    move(window, done) {
+      const { x, y } = screen.dipToScreenPoint(screen.getCursorScreenPoint());
+      const point = (x & 0xffff) | ((y & 0xffff) << 16);
+      releaseCapture();
+      // Windows keeps the drag in its native move loop until release or cancellation.
+      sendMessage.async(nativeWindowHandle(window), WM_SYSCOMMAND, SC_MOVE | HTCAPTION, point, done);
+    },
+    cancelMove: (window) => postMessage(nativeWindowHandle(window), WM_CANCELMODE, 0, 0),
+  };
 }
 
 async function createBrowserWindow(services, options = {}) {
@@ -85,6 +120,7 @@ async function createBrowserWindow(services, options = {}) {
   let pendingFilter = '';
   let checkingUpdate = false;
   let tabWindowDrag;
+  let tabStripRight;
   let passwordSuggestion;
   const extensionIcons = new Map();
   const closedTabs = [];
@@ -730,7 +766,8 @@ async function createBrowserWindow(services, options = {}) {
   }
 
   function findTabDropTarget(drag, point) {
-    const entries = services.allWindows().toReversed().filter((entry) => entry !== drag.source && entry.browsing === browsing);
+    const entries = services.allWindows().toReversed().filter((entry) =>
+      entry !== drag.source && entry !== drag.floating && entry.browsing === browsing);
     entries.sort((a, b) => Number(b.window.isFocused()) - Number(a.window.isFocused()));
     for (const entry of entries) {
       const x = entry.tabDropPoint(point);
@@ -738,93 +775,154 @@ async function createBrowserWindow(services, options = {}) {
     }
   }
 
-  function previewTabDrop(drag, hit) {
-    const previous = drag.preview;
-    if (hit?.entry === previous?.entry && hit?.x === previous?.x) return;
-    if (previous && previous.entry !== hit?.entry) previous.entry.showTabDrop(null);
-    if (hit) hit.entry.showTabDrop(hit.x);
-    if (Boolean(previous) !== Boolean(hit) && !drag.target.isDestroyed()) drag.target.setOpacity(hit ? .72 : 1);
-    drag.preview = hit;
+  async function attachDraggedTab(drag, { entry, x }) {
+    drag.joining = true;
+    try {
+      const before = await entry.window.webContents.executeJavaScript('tabDropSlot(' + x + ')');
+      if (tabWindowDrag !== drag || (drag.released && !drag.focus)) return;
+      const currentX = entry.tabDropPoint(drag.releasePoint || screen.getCursorScreenPoint());
+      if (currentX === undefined || !drag.source.transferDraggedTab(drag.tab, entry, before)) return;
+      drag.source.setDraggedTabPosition(null);
+      drag.source = entry;
+      drag.lastStripX = currentX;
+      entry.setDraggedTabPosition({ id: drag.tab.id, x: currentX, grabX: drag.offset.x });
+      drag.floating.window.hide();
+      entry.window.moveTop();
+    } catch {
+      // The destination may have closed while its tab strip was being read.
+    } finally {
+      drag.joining = false;
+      if (drag.released && tabWindowDrag === drag) finishTabWindowDrag(drag.id, drag.focus);
+    }
   }
 
-  async function dockDraggedTab(drag, hit) {
-    if (hit.entry.window.isDestroyed()) return false;
-    const before = await hit.entry.window.webContents.executeJavaScript('tabDropSlot(' + hit.x + ').before').catch(() => null);
-    if (hit.entry.window.isDestroyed() || drag.target.isDestroyed()) return false;
-    return drag.source.dropDraggedTab(drag.tab, hit.entry, before);
-  }
-
-  function finishTabWindowDrag(id, focus) {
+  async function finishTabWindowDrag(id, focus) {
     const drag = tabWindowDrag;
     if (!drag || drag.id !== id) return;
     drag.released = true;
     drag.focus = focus;
     if (focus) drag.releasePoint ??= screen.getCursorScreenPoint();
     clearInterval(drag.timer);
-    if (!drag.target) return;
-    tabWindowDrag = undefined;
-    previewTabDrop(drag, undefined);
-    if (!drag.target.isDestroyed() && focus) {
-      drag.follow();
+    if (!drag.floating || drag.joining || drag.nativeMoving) return;
+    if (focus && drag.source === drag.floating && !drag.releaseJoinTried) {
+      drag.releaseJoinTried = true;
       const hit = findTabDropTarget(drag, drag.releasePoint);
-      if (hit) void dockDraggedTab(drag, hit).then((joined) => {
-        if (!joined && !drag.target.isDestroyed()) drag.target.focus();
-      });
-      else drag.target.focus();
+      if (hit) return attachDraggedTab(drag, hit);
     }
+    tabWindowDrag = undefined;
+    if (!window.isDestroyed()) window.webContents.send('paper:tab-window-drag-ended');
+    if (drag.source === drag.floating) {
+      if (focus && !drag.floating.window.isDestroyed()) drag.floating.window.focus();
+      return;
+    }
+    const destination = drag.source;
+    if (!destination.window.isDestroyed()) {
+      const before = await destination.window.webContents.executeJavaScript('tabMotion.endExternalDrag(' + drag.tab.id + ')').catch(() => undefined);
+      destination.completeDraggedTab(drag.tab, focus, before);
+    }
+    if (!drag.floating.window.isDestroyed()) drag.floating.window.close();
   }
 
-  function followTabWindow(drag, target, position) {
-    drag.target = target;
-    let lastX;
-    let lastY;
-    drag.follow = () => {
-      const point = drag.releasePoint || screen.getCursorScreenPoint();
-      const { x, y } = position(point);
-      if (x !== lastX || y !== lastY) {
-        target.setPosition(x, y);
-        lastX = x;
-        lastY = y;
+  function followTabWindow(drag) {
+    const { floating, offset } = drag;
+    const target = floating.window;
+    const follow = () => {
+      if (drag.released || target.isDestroyed() || drag.source.window.isDestroyed()) {
+        void finishTabWindowDrag(drag.id, drag.focus);
+        return;
       }
-      if (!drag.released) previewTabDrop(drag, findTabDropTarget(drag, point));
+      const point = screen.getCursorScreenPoint();
+      const released = drag.mouse && !drag.mouse.primaryDown();
+      if (drag.mouse?.escapeDown()) {
+        void finishTabWindowDrag(drag.id, false);
+        return;
+      }
+      if (drag.source !== floating) {
+        const x = drag.source.tabDropPoint(point, true);
+        if (x !== undefined) {
+          if (x !== drag.lastStripX) {
+            drag.lastStripX = x;
+            drag.source.setDraggedTabPosition({ id: drag.tab.id, x, grabX: offset.x });
+          }
+          if (released) void finishTabWindowDrag(drag.id, true);
+          return;
+        }
+      }
+      const hit = findTabDropTarget(drag, point);
+      if (hit) {
+        if (!drag.joining) void attachDraggedTab(drag, hit);
+        if (released) void finishTabWindowDrag(drag.id, true);
+        return;
+      }
+      if (drag.joining) {
+        if (released) void finishTabWindowDrag(drag.id, true);
+        return;
+      }
+      const { x, y } = drag.position(point);
+      if (drag.source !== floating) {
+        if (!drag.source.transferDraggedTab(drag.tab, floating, null)) {
+          void finishTabWindowDrag(drag.id, false);
+          return;
+        }
+        drag.source.setDraggedTabPosition(null);
+        drag.source = floating;
+      }
+      if (x !== drag.lastX || y !== drag.lastY) {
+        target.setPosition(x, y);
+        drag.lastX = x;
+        drag.lastY = y;
+      }
+      if (!target.isVisible()) {
+        target.showInactive();
+        target.moveTop();
+      }
+      if (released) void finishTabWindowDrag(drag.id, true);
     };
-    drag.follow();
-    if (target !== window) {
-      target.showInactive();
-      target.moveTop();
-      target.once('closed', () => {
-        if (tabWindowDrag === drag) finishTabWindowDrag(drag.id, false);
+    follow();
+    if (tabWindowDrag === drag && !drag.released) drag.timer = setInterval(follow, 16);
+  }
+
+  function moveSingleTabWindow(drag) {
+    if (drag.mouse) {
+      drag.nativeMoving = true;
+      drag.mouse.move(window, () => {
+        if (tabWindowDrag !== drag) return;
+        drag.nativeMoving = false;
+        if (drag.released) void finishTabWindowDrag(drag.id, drag.focus);
+        else if (drag.joinRequested || (!drag.nativeEntered && drag.mouse.primaryDown())) followTabWindow(drag);
+        else void finishTabWindowDrag(drag.id, drag.nativeReleased);
       });
+      return;
     }
-    if (drag.released) finishTabWindowDrag(drag.id, drag.focus);
-    else drag.timer = setInterval(drag.follow, 16);
+    try {
+      if (window.isMaximized()) restoreWindowForDrag(window);
+    } catch (error) {
+      console.warn('Paper could not restore the window for dragging:', error.message);
+      void finishTabWindowDrag(drag.id, false);
+      return;
+    }
+    followTabWindow(drag);
   }
 
   async function beginTabWindowDrag({ id, grabX, grabY, moveWindow = false } = {}) {
     const tab = tabs.get(id);
     if (tabWindowDrag || !tab || tab.fullscreen || window.isFullScreen() || moveWindow !== (tabs.size === 1) ||
         !Number.isFinite(grabX) || !Number.isFinite(grabY)) {
-      window.webContents.send('paper:tab-window-drag-failed');
+      window.webContents.send('paper:tab-window-drag-ended');
       return;
     }
-    const drag = { id, source: api, tab };
-    tabWindowDrag = drag;
     const offset = { x: Math.round(Math.max(0, Math.min(grabX, 200))),
       y: Math.round(Math.max(0, Math.min(grabY, TAB_ROW_HEIGHT))) };
     const position = (point = screen.getCursorScreenPoint()) => {
       const area = screen.getDisplayNearestPoint(point).workArea;
       return { x: point.x - offset.x, y: Math.max(area.y, point.y - offset.y), area };
     };
+    const mouse = windowsMouse();
+    const drag = { id, source: api, tab, offset, position, mouse: mouse?.primaryDown() ? mouse : null };
+    tabWindowDrag = drag;
     if (moveWindow) {
-      try {
-        if (window.isMaximized()) restoreWindowForDrag(window);
-      } catch (error) {
-        tabWindowDrag = undefined;
-        console.warn('Paper could not restore the window for dragging:', error.message);
-        window.webContents.send('paper:tab-window-drag-failed');
-        return;
-      }
-      followTabWindow(drag, window, position);
+      drag.floating = api;
+      moveSingleTabWindow(drag);
       return;
     }
     const { x, y, area } = position();
@@ -836,12 +934,14 @@ async function createBrowserWindow(services, options = {}) {
       if (target && !target.window.isDestroyed()) target.window.close();
       if (tabWindowDrag === drag) {
         tabWindowDrag = undefined;
-        window.webContents.send('paper:tab-window-drag-failed');
+        window.webContents.send('paper:tab-window-drag-ended');
       }
       return;
     }
     drag.source = target;
-    followTabWindow(drag, target.window, position);
+    drag.floating = target;
+    if (drag.released) void finishTabWindowDrag(drag.id, drag.focus);
+    else followTabWindow(drag);
   }
 
   function openDocument(bytes, title) {
@@ -1710,6 +1810,10 @@ async function createBrowserWindow(services, options = {}) {
 
   function perform(action, value) {
     if (!window || window.isDestroyed()) return;
+    if (action === 'tab-strip-right') {
+      if (Number.isFinite(value) && value > 0 && value <= window.getContentBounds().width + 1) tabStripRight = value;
+      return;
+    }
     if (action === 'bookmark-bar-height') {
       if (!privateMode && Number.isInteger(value) && value >= 0 && value <= 34 && value !== bookmarkBarHeight) {
         bookmarkBarHeight = value;
@@ -1718,7 +1822,7 @@ async function createBrowserWindow(services, options = {}) {
       return;
     }
     if (action === 'tab-window-drag-end') {
-      finishTabWindowDrag(value?.id, value?.focus === true);
+      if (!tabWindowDrag?.mouse || value?.escape === true) void finishTabWindowDrag(value?.id, value?.focus === true);
       return;
     }
     if (dialogs.isOpen) {
@@ -1990,6 +2094,22 @@ async function createBrowserWindow(services, options = {}) {
     webPreferences: { ...tabSettings, session: chromeSession, preload: path.join(__dirname, 'preload.cjs') },
   });
   window.setMenu(null);
+  if (process.platform === 'win32') {
+    window.hookWindowMessage(WM_ENTERSIZEMOVE, () => {
+      if (tabWindowDrag?.nativeMoving) tabWindowDrag.nativeEntered = true;
+    });
+    window.hookWindowMessage(WM_MOVING, () => {
+      const drag = tabWindowDrag;
+      if (!drag?.nativeMoving || drag.joinRequested || services.allWindows().length < 2 || !drag.mouse.primaryDown()) return;
+      if (findTabDropTarget(drag, screen.getCursorScreenPoint())) {
+        drag.joinRequested = Boolean(drag.mouse.cancelMove(window));
+      }
+    });
+    window.hookWindowMessage(WM_EXITSIZEMOVE, () => {
+      const drag = tabWindowDrag;
+      if (drag?.nativeMoving) drag.nativeReleased = !drag.mouse.primaryDown();
+    });
+  }
   suggestions = new Suggestions(window, { ...tabSettings, session: chromeSession }, (item) => {
     if (item.kind === 'password') {
       const context = passwordSuggestion?.context;
@@ -2014,9 +2134,15 @@ async function createBrowserWindow(services, options = {}) {
   window.on('blur', () => { clearSuggestions(); dialogs.dismissMenu(); extensionPanels.close(false); });
   window.on('close', () => {
     closing = true;
-    clearInterval(tabWindowDrag?.timer);
-    if (tabWindowDrag?.preview) previewTabDrop(tabWindowDrag, undefined);
+    const drag = tabWindowDrag;
     tabWindowDrag = undefined;
+    if (drag) {
+      clearInterval(drag.timer);
+      if (drag.floating && drag.source !== drag.floating) {
+        drag.source.setDraggedTabPosition(null);
+        if (drag.floating !== api && !drag.floating.window.isDestroyed()) drag.floating.window.close();
+      }
+    }
     dialogs.dispose();
     extensionPanels.close(false);
     notices.dispose();
@@ -2060,20 +2186,30 @@ async function createBrowserWindow(services, options = {}) {
       if (tabs.has(before)) reorderTabs({ id: tab.id, before }, false);
       selectTab(tab.id, focus);
     },
-    tabDropPoint(point) {
+    tabDropPoint(point, continuing = false) {
       if (closing || dialogs.isOpen || window.isDestroyed() || !window.isVisible() || window.isMinimized() || window.isFullScreen()) return;
       const bounds = window.getContentBounds();
       const x = point.x - bounds.x;
-      if (x >= 0 && x < bounds.width - 140 && point.y >= bounds.y && point.y < bounds.y + TAB_ROW_HEIGHT) return x;
+      const right = Math.min(tabStripRight ?? bounds.width - 140, bounds.width);
+      const y = point.y - bounds.y;
+      if (continuing && x >= -32 && x < right + 32 && y >= -24 && y < TAB_ROW_HEIGHT + 22) {
+        return Math.min(right, Math.max(0, x));
+      }
+      if (x >= 0 && x < right && y >= 0 && y < TAB_ROW_HEIGHT) return x;
     },
-    showTabDrop(x) {
-      if (!closing && !window.isDestroyed()) window.webContents.send('paper:tab-drop-preview', x);
+    setDraggedTabPosition(position) {
+      if (!closing && !window.isDestroyed()) window.webContents.send('paper:dragged-tab-position', position);
     },
-    dropDraggedTab(tab, destination, before) {
-      if (!transferTab(tab, destination, false, true, before)) return false;
-      destination.window.focus();
-      if (!tabs.size) window.close();
-      return true;
+    transferDraggedTab(tab, destination, before) {
+      return transferTab(tab, destination, false, false, before);
+    },
+    completeDraggedTab(tab, focus, before) {
+      if (tabs.get(tab.id) !== tab || closing || window.isDestroyed()) return;
+      if (focus) {
+        if (before !== undefined) reorderTabs({ id: tab.id, before }, false);
+        window.focus();
+        selectTab(tab.id);
+      } else publish();
     },
     moveTab,
     installFromStore(tab, url) {

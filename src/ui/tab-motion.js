@@ -1,10 +1,8 @@
 function tabDropSlot(x) {
   const strip = document.getElementById('tabs');
-  const track = strip.getBoundingClientRect();
-  const rows = [...strip.children].map((row) => ({ id: Number(row.dataset.tabId), box: row.getBoundingClientRect() }));
-  const before = rows.find(({ box }) => x < box.left + box.width / 2);
-  const edge = before?.box.left ?? rows.at(-1)?.box.right ?? track.left;
-  return { before: before?.id ?? null, x: Math.min(Math.max(edge, track.left), Math.max(track.left + 2, track.right - 2)) };
+  const start = strip.getBoundingClientRect().left - strip.scrollLeft;
+  const before = [...strip.children].find((row) => x < start + row.offsetLeft + row.offsetWidth / 2);
+  return before ? Number(before.dataset.tabId) : null;
 }
 
 function createTabMotion(strip, send, restore) {
@@ -14,11 +12,29 @@ function createTabMotion(strip, send, restore) {
   let frame;
   let lastFrame;
   let drag;
-  const marker = document.getElementById('tab-drop-marker');
-  window.paper.onTabDropPreview((x) => {
-    marker.hidden = x === null;
-    if (x !== null) marker.style.left = tabDropSlot(x).x + 'px';
-  });
+  let external;
+  let completedExternalId = 0;
+  let stripRight;
+  const measureRight = () => tabbar.getBoundingClientRect().right - parseFloat(getComputedStyle(tabbar).paddingRight);
+  const controls = navigator.windowControlsOverlay;
+  const reportDragRight = () => {
+    stripRight = measureRight();
+    send('tab-strip-right', stripRight);
+  };
+  new ResizeObserver(reportDragRight).observe(tabbar);
+  controls?.addEventListener('geometrychange', reportDragRight);
+
+  function openDragSpace() {
+    if (tabbar.classList.contains('dragging-tabs')) return;
+    tabbar.classList.toggle('overflowing-tabs', strip.scrollWidth > strip.clientWidth);
+    tabbar.classList.add('dragging-tabs');
+  }
+
+  function closeDragSpace() {
+    if (!external && !(drag?.active && !drag.windowDrag) && !springs.size) {
+      tabbar.classList.remove('dragging-tabs', 'overflowing-tabs');
+    }
+  }
 
   const place = (row, offset) => { row.style.translate = offset ? `${offset}px` : ''; };
   const left = (row) => strip.getBoundingClientRect().left + row.offsetLeft - strip.scrollLeft;
@@ -40,7 +56,10 @@ function createTabMotion(strip, send, restore) {
       } else place(row, spring.offset);
     }
     frame = springs.size ? requestAnimationFrame(step) : undefined;
-    if (!frame) lastFrame = undefined;
+    if (!frame) {
+      lastFrame = undefined;
+      closeDragSpace();
+    }
   }
 
   function settle(row, offset, velocity = 0) {
@@ -55,13 +74,16 @@ function createTabMotion(strip, send, restore) {
   }
 
   function animateFrom(previous) {
+    const start = strip.getBoundingClientRect().left - strip.scrollLeft;
+    const changes = [];
     for (const [row, oldLeft] of previous) {
-      if (row.parentElement !== strip || (row === drag?.row && drag.active)) continue;
-      settle(row, oldLeft - left(row), springs.get(row)?.velocity);
+      if (row.parentElement !== strip || row === external?.row || (row === drag?.row && drag.active)) continue;
+      changes.push({ row, offset: oldLeft - start - row.offsetLeft });
     }
+    for (const { row, offset } of changes) settle(row, offset, springs.get(row)?.velocity);
   }
 
-  function finish(cancel = false) {
+  function finish(cancel = false, escape = false) {
     const current = drag;
     if (!current) return;
     drag = undefined;
@@ -69,7 +91,7 @@ function createTabMotion(strip, send, restore) {
     row.classList.remove('dragging', 'detaching');
     if (windowDrag) {
       place(row, 0);
-      send('tab-window-drag-end', { id, focus: !cancel });
+      send('tab-window-drag-end', { id, focus: !cancel, escape });
     } else if (active && row.isConnected) {
       settle(row, offset, !cancel && performance.now() - lastTime < 65 ? velocity : 0);
       if (cancel) restore();
@@ -78,11 +100,59 @@ function createTabMotion(strip, send, restore) {
         send('reorder', { id, before: before ? Number(before) : null });
       }
     }
+    closeDragSpace();
   }
+
+  function slide(current, x) {
+    const { row, grabX } = current;
+    const track = strip.getBoundingClientRect();
+    const right = stripRight ?? measureRight();
+    if (tabbar.classList.contains('overflowing-tabs')) {
+      if (x < track.left + 22) strip.scrollLeft -= 12;
+      else if (x > right - 22) strip.scrollLeft += 12;
+    }
+    const width = row.offsetWidth;
+    const desired = x - grabX;
+    const center = desired + width / 2;
+    const start = track.left - strip.scrollLeft;
+    const before = [...strip.children].find((other) =>
+      other !== row && center < start + other.offsetLeft + other.offsetWidth / 2) || null;
+    const previous = before !== row.nextElementSibling && capture();
+    if (previous) strip.insertBefore(row, before);
+    current.offset = Math.max(track.left, Math.min(right - width, desired)) - left(row);
+    if (previous) animateFrom(previous);
+    place(row, current.offset);
+  }
+
+  function endExternalDrag(id) {
+    if (id !== undefined) completedExternalId = Math.max(completedExternalId, id);
+    if (!external || (id !== undefined && id !== Number(external.row.dataset.tabId))) return;
+    const { row, offset } = external;
+    external = undefined;
+    row.classList.remove('dragging');
+    if (row.isConnected) settle(row, offset);
+    closeDragSpace();
+    return row.nextElementSibling ? Number(row.nextElementSibling.dataset.tabId) : null;
+  }
+
+  window.paper.onDraggedTabPosition((position) => {
+    if (!position) return endExternalDrag();
+    if (position.id <= completedExternalId) return;
+    const row = strip.querySelector(`[data-tab-id="${position.id}"]`);
+    if (!row) return;
+    if (external?.row !== row) {
+      endExternalDrag();
+      external = { row, grabX: position.grabX, offset: 0 };
+      springs.delete(row);
+      openDragSpace();
+      row.classList.add('dragging');
+    }
+    slide(external, position.x);
+  });
 
   strip.addEventListener('pointerdown', (event) => {
     const select = event.target.closest('.tab-select');
-    if (!select || drag || event.button !== 0 || !event.isPrimary) return;
+    if (!select || drag || external || event.button !== 0 || !event.isPrimary) return;
     const row = select.closest('.tab');
     const box = row.getBoundingClientRect();
     drag = { row, id: Number(row.dataset.tabId), pointer: event.pointerId, x: event.clientX, y: event.clientY,
@@ -109,6 +179,7 @@ function createTabMotion(strip, send, restore) {
         send('tab-window-drag', { id, grabX: x, grabY: y, moveWindow: true });
         return;
       }
+      openDragSpace();
       row.classList.add('dragging');
     }
     const bounds = tabbar.getBoundingClientRect();
@@ -116,30 +187,17 @@ function createTabMotion(strip, send, restore) {
         event.clientX < bounds.left - 32 || event.clientX > bounds.right + 32)) {
       drag.windowDrag = true;
       row.classList.add('detaching');
+      closeDragSpace();
       send('tab-window-drag', { id, grabX, grabY });
       return;
     }
-    const track = strip.getBoundingClientRect();
-    if (strip.scrollWidth > strip.clientWidth) {
-      if (event.clientX < track.left + 22) strip.scrollLeft -= 12;
-      else if (event.clientX > track.right - 22) strip.scrollLeft += 12;
-    }
-    const desired = event.clientX - grabX;
-    const center = desired + row.offsetWidth / 2;
-    const before = [...strip.children].find((other) => other !== row && center < left(other) + other.offsetWidth / 2) || null;
-    if (before !== row.nextElementSibling) {
-      const previous = capture();
-      strip.insertBefore(row, before);
-      animateFrom(previous);
-    }
+    slide(drag, event.clientX);
     const now = performance.now();
     const delta = Math.max(now - drag.lastTime, 8);
     const velocity = (event.clientX - drag.lastX) * 1000 / delta;
     drag.velocity = Math.max(-1200, Math.min(1200, drag.velocity * .4 + velocity * .6));
     drag.lastTime = now;
     drag.lastX = event.clientX;
-    drag.offset = Math.max(track.left, Math.min(track.right - row.offsetWidth, desired)) - left(row);
-    place(row, drag.offset);
   });
 
   strip.addEventListener('pointerup', (event) => { if (drag?.pointer === event.pointerId) finish(); });
@@ -148,13 +206,13 @@ function createTabMotion(strip, send, restore) {
     if (drag?.pointer === event.pointerId && (!drag.active || event.target === strip)) finish(true);
   });
   window.addEventListener('blur', () => finish(true));
-  window.paper.onTabWindowDragFailed(() => finish(true));
+  window.paper.onTabWindowDragEnded(() => finish(true));
   window.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && drag?.active) {
       event.preventDefault();
-      finish(true);
+      finish(true, true);
     }
   });
 
-  return { capture, animateFrom, reordering: () => drag?.active && !drag.windowDrag };
+  return { capture, animateFrom, endExternalDrag, reordering: () => external || (drag?.active && !drag.windowDrag) };
 }

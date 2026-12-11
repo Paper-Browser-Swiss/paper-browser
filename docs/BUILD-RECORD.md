@@ -1,5 +1,17 @@
 # Paper Windows build record
 
+## 0.3.0-beta.16 Tab dragging
+
+Built for Windows x64 on 11 December 2026.
+
+| Artifact | Value |
+| --- | --- |
+| Installer | `Paper-Setup-0.3.0-beta.16-x64.exe` |
+| Bytes | 127,372,015 |
+| SHA-256 | `eeb030d960eb1f0cb6784e29c4c7bcff519e401a33dfb6e62a5b69468d06ea94` |
+
+All 25 unit tests and the Chromium smoke suite passed. A Windows mouse check verified that grabbing the only tab uses native window movement and that hovering over another Paper window joins the tab before release. Chromium also verified dragging up to the caption buttons, restoring a maximized window under the pointer, and pulling a held tab out and joining it again without reloading its page. The packaged files match the tested source, and the Ed25519 update manifest matches the installer.
+
 ## 0.3.0-beta.15 Settings and Developer Tools
 
 Built for Windows x64 on 11 December 2026.

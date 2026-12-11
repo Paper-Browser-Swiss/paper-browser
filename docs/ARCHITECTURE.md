@@ -4,9 +4,9 @@
 
 Paper 0.3.0-beta.7 uses Electron 45.7.0 and Chromium 156.0.8078.129. Electron supplies the renderer, compositor, JavaScript engine, network stack, storage, and operating-system integration. The browser interface uses local HTML, CSS, JavaScript, and a bundled font.
 
-A single-tab drag moves the same `BrowserWindow` using the screen cursor and the original grab offset. When a maximized Windows window needs to restore its previous size during the drag, the main process calls Win32 `ShowWindow` with `SW_RESTORE` through Koffi. The page and tab stay attached to the window throughout the gesture. [Microsoft ShowWindow reference](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-showwindow)
+A mouse drag by the only tab hands the same `BrowserWindow` to the native Windows move loop after the movement threshold. Windows moves, restores, and snaps the window as it does for the empty title bar. Paper listens for native movement to detect when the pointer reaches an eligible tab strip. [Microsoft native window movement](https://learn.microsoft.com/en-us/windows/win32/winmsg/wm-entersizemove)
 
-During a drag across a window’s tab strip, the destination draws a marker at the insertion point. Dropping transfers the existing page view into that window. Paper only offers a drop between windows sharing the same Chromium session.
+Entering another tab strip transfers the existing page view immediately between windows that share a Chromium session. The previous floating window hides while the held tab follows the pointer in the destination strip. Leaving the strip reuses the floating window. Releasing commits the destination order and closes the empty window.
 
 Paper’s palette controls its own interface. Website theme sets Chromium’s `prefers-color-scheme` preference separately, with Windows as the default. Changing it updates open pages that respond to the media query. [Electron native theme](https://www.electronjs.org/docs/latest/api/native-theme)
 

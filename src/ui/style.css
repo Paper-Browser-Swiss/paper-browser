@@ -131,22 +131,13 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .tool-row strong, .tool-row small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .tabbar {
+  --caption-width: max(0px, calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, calc(100vw - 140px))));
   position: relative;
   display: flex;
   align-items: center;
   height: var(--tab-height);
-  padding-right: clamp(140px, calc(100vw - env(titlebar-area-width, 100vw)), 190px);
+  padding-right: var(--caption-width);
   -webkit-app-region: drag;
-}
-
-#tab-drop-marker {
-  position: absolute;
-  inset: 4px auto 4px 0;
-  z-index: 3;
-  width: 2px;
-  border-radius: 1px;
-  background: var(--accent);
-  pointer-events: none;
 }
 
 .tab-strip {
@@ -159,6 +150,10 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   -webkit-app-region: no-drag;
   touch-action: pan-y;
 }
+
+.tabbar.dragging-tabs:not(.overflowing-tabs) .tab-strip { overflow: visible; }
+.tabbar.dragging-tabs.overflowing-tabs .tab-strip { flex: 1; }
+.tabbar.dragging-tabs.overflowing-tabs .new-tab { position: absolute; right: var(--caption-width); }
 
 .tab {
   position: relative;

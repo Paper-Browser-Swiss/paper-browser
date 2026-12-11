@@ -1,6 +1,91 @@
 const assert = require('node:assert/strict');
+const { execFile } = require('node:child_process');
 const { setTimeout: wait } = require('node:timers/promises');
+const { promisify } = require('node:util');
 const { screen } = require('electron');
+
+async function checkWindowsPointer({ services, site, until }) {
+  const { x, y } = screen.getPrimaryDisplay().workArea;
+  const source = await services.open({ hidden: true, tabs: [site],
+    bounds: { x: x + 110, y: y + 150, width: 640, height: 460 } });
+  const destination = await services.open({ hidden: true, tabs: [site + '/next'],
+    bounds: { x: x + 820, y: y + 250, width: 640, height: 460 } });
+  const { window } = source;
+  const drivePointer = async (steps) => {
+    const { stdout } = await promisify(execFile)('node', ['-e', `
+      const koffi = require(process.env.PAPER_NATIVE_TEST_KOFFI);
+      const user32 = koffi.load('user32.dll');
+      user32.func('int __stdcall SetProcessDPIAware()')();
+      const setCursor = user32.func('int __stdcall SetCursorPos(int x, int y)');
+      const mouse = user32.func('void __stdcall mouse_event(uint32_t flags, uint32_t x, uint32_t y, uint32_t data, uintptr_t extra)');
+      const visible = user32.func('int __stdcall IsWindowVisible(uintptr_t hwnd)');
+      const rect = koffi.struct({ left: 'int', top: 'int', right: 'int', bottom: 'int' });
+      const getBounds = user32.func('GetWindowRect', 'int', ['uintptr_t', koffi.out(koffi.pointer(rect))]);
+      const wait = require('node:timers/promises').setTimeout;
+      const fixture = JSON.parse(process.env.PAPER_NATIVE_TEST_INPUT);
+      const handle = BigInt(fixture.handle);
+      (async () => {
+        try {
+          for (const [action, point] of fixture.steps) {
+            if (action === 'move') {
+              if (!setCursor(point.x, point.y)) throw new Error('Could not move the Windows test pointer');
+            } else if (action === 'wait') await wait(point);
+            else if (action === 'down') mouse(2, 0, 0, 0, 0);
+            else if (action === 'up') mouse(4, 0, 0, 0, 0);
+            else if (action === 'measure') {
+              const bounds = {};
+              getBounds(handle, bounds);
+              console.log(JSON.stringify({ ...bounds, visible: Boolean(visible(handle)) }));
+            }
+          }
+        } finally {
+          setCursor(fixture.restore.x, fixture.restore.y);
+          mouse(4, 0, 0, 0, 0);
+        }
+      })().catch(error => { console.error(error); process.exitCode = 1; });
+    `], { windowsHide: true, env: { ...process.env, PAPER_NATIVE_TEST_KOFFI: require.resolve('koffi'),
+      PAPER_NATIVE_TEST_INPUT: JSON.stringify({ steps, handle: String(window.getNativeWindowHandle().readBigUInt64LE()),
+        restore: screen.dipToScreenPoint(screen.getCursorScreenPoint()) }) } });
+    return JSON.parse(stdout.trim());
+  };
+  const point = (bounds, dx, dy) => screen.dipToScreenPoint({ x: bounds.x + dx, y: bounds.y + dy });
+  const start = (bounds) => [
+    ['move', point(bounds, 65, 16)], ['wait', 90], ['down'], ['wait', 65],
+    ['move', point(bounds, 77, 16)], ['wait', 150],
+  ];
+  try {
+    destination.window.showInactive();
+    window.setAlwaysOnTop(true);
+    window.show();
+    window.focus();
+    window.webContents.focus();
+    await until(() => source.activeTab()?.committed && destination.activeTab()?.committed, 'Windows pointer test pages');
+    const page = source.activeTab().view.webContents;
+    const initial = window.getContentBounds();
+    const move = window.setPosition.bind(window);
+    let timerMoves = 0;
+    window.setPosition = (...args) => { timerMoves++; move(...args); };
+    const held = await drivePointer([
+      ...start(initial), ['move', point(initial, 237, 102)], ['wait', 160],
+      ['measure'], ['up'], ['wait', 180],
+    ]);
+    assert.ok(held.left > point(initial, 100, 0).x, 'the existing window moves while the real mouse is held');
+    assert.equal(timerMoves, 0, 'Windows moves the window without periodic setPosition calls');
+    assert.equal(source.activeTab().view.webContents, page);
+
+    const target = destination.window.getContentBounds();
+    const joined = await drivePointer([
+      ...start(window.getContentBounds()), ['move', point(target, 160, 16)],
+      ['wait', 320], ['measure'], ['up'], ['wait', 180],
+    ]);
+    assert.equal(joined.visible, false, 'the single-tab window hides when its page joins another strip before mouse-up');
+    await until(() => window.isDestroyed() && destination.activeTab().view.webContents === page, 'native window drag joins live page');
+    console.log('Real Windows pointer verified native whole-window movement and joining another strip while held.');
+  } finally {
+    if (!window.isDestroyed()) window.close();
+    if (!destination.window.isDestroyed()) destination.window.close();
+  }
+}
 
 async function checkSingleTabDrag({ services, site, until }) {
   const { x, y } = screen.getPrimaryDisplay().workArea;
@@ -67,6 +152,9 @@ async function checkSingleTabDrag({ services, site, until }) {
 
 async function runTabMotionChecks({ services, site, until }) {
   await checkSingleTabDrag({ services, site, until });
+  if (process.platform === 'win32' && process.env.PAPER_SMOKE_NATIVE_TAB_MOTION === '1') {
+    await checkWindowsPointer({ services, site, until });
+  }
   const source = await services.open({ hidden: true, tabs: [site, site + '/next', ''] });
   const { window, activeTab, snapshot } = source;
   const chrome = window.webContents;
@@ -87,13 +175,20 @@ async function runTabMotionChecks({ services, site, until }) {
     const original = activeTab().view.webContents;
     await original.executeJavaScript('window.paperDetachedFixture = 126');
     const first = await pointOnTab(0);
-    const right = await inspect('Math.round(document.querySelector(".tab:last-child").getBoundingClientRect().right - 10)');
+    const right = await inspect(`(() => {
+      const bar = document.querySelector('.tabbar');
+      return Math.floor(bar.getBoundingClientRect().right - parseFloat(getComputedStyle(bar).paddingRight)) - 8;
+    })()`);
+    const originalStripRight = await inspect('document.getElementById("tabs").getBoundingClientRect().right');
+    assert.ok(right - originalStripRight > 200, 'fixture has empty tab-strip space before the caption buttons');
     mouse('mouseDown', first);
     mouse('mouseMove', { x: right, y: first.y });
     await until(() => inspect('document.querySelector(".tab:last-child").classList.contains("dragging")'),
       'dragged tab follows the press and reorders before mouse-up');
     await until(() => inspect(`Array.from(document.querySelectorAll('.tab')).some((row) =>
       !row.classList.contains('dragging') && row.style.translate !== '')`), 'sibling tabs spring to their new positions');
+    const visualRight = await inspect('document.querySelector(".tab.dragging").getBoundingClientRect().right');
+    assert.ok(visualRight >= right && visualRight <= right + 9, 'the dragged tab reaches the controls across the empty space');
     mouse('mouseUp', { x: right, y: first.y });
     await until(() => snapshot().tabs.at(-1) === site + '/', 'tab reordered to the end');
     await until(() => inspect('[...document.querySelectorAll(".tab")].every((row) => !row.style.translate)'), 'tab springs settle');
@@ -112,14 +207,22 @@ async function runTabMotionChecks({ services, site, until }) {
     assert.equal(await original.executeJavaScript('window.paperDetachedFixture'), 126);
     assert.equal(snapshot().tabs.length, 2);
     assert.equal(detached.snapshot().tabs.length, 1);
+    cursorPoint = { x: bounds.x + right, y: bounds.y + 16 };
+    await until(() => !detached.window.isVisible() && activeTab().view.webContents === original, 'hover joins the original window before mouse-up');
+    assert.equal(snapshot().tabs.at(-1), site + '/', 'the empty space beside the caption controls accepts a tab at the end');
+    await until(() => inspect('document.querySelector(".tab:last-child").classList.contains("dragging")'), 'the joined tab is still being dragged');
+
+    cursorPoint = { x: bounds.x + 36, y: bounds.y + 120 };
+    await until(() => detached.window.isVisible() && detached.activeTab().view.webContents === original,
+      'leaving the strip pulls the same live tab back out while held');
     cursorPoint = { x: bounds.x + 36, y: bounds.y + 16 };
-    await until(() => inspect('!document.getElementById("tab-drop-marker").hidden'), 'original window shows a drop position');
+    await until(() => !detached.window.isVisible() && activeTab().view.webContents === original, 'held tab joins again at the other end');
     mouse('mouseUp', { x: 36, y: 16 });
     await until(() => detached.window.isDestroyed() && activeTab().view.webContents === original, 'live page returns to the source window');
     assert.equal(snapshot().tabs[0], site + '/');
     assert.equal(await original.executeJavaScript('window.paperDetachedFixture'), 126);
-    assert.equal(await inspect('document.getElementById("tab-drop-marker").hidden'), true);
-    console.log('Tab motion verified reordering, spring settling, live detachment, and reinsertion into the original window.');
+    assert.equal(await inspect('!document.querySelector(".tab.dragging")'), true);
+    console.log('Tab motion verified full-width dragging, spring settling, live detachment, immediate joining, and leaving and rejoining a strip while held.');
   } finally {
     screen.getCursorScreenPoint = cursor;
     if (detached && !detached.window.isDestroyed()) detached.window.close();
