@@ -1,4 +1,4 @@
-const TAB_SWAP_OVERLAP = 0.7;
+const TAB_SWAP_OVERLAP = 0.55;
 
 function tabDropSlot(x) {
   const strip = document.getElementById('tabs');
@@ -17,13 +17,28 @@ function createTabMotion(strip, send, restore) {
   let external;
   let completedExternalId = 0;
   let stripRight;
-  const measureRight = () => tabbar.getBoundingClientRect().right - parseFloat(getComputedStyle(tabbar).paddingRight);
+  let tabbarBounds;
+  const preview = () => external ?? (drag?.active && !drag.windowDrag ? drag : undefined);
+  const schedule = () => { frame ??= requestAnimationFrame(step); };
+  const measureRight = () => {
+    tabbarBounds = tabbar.getBoundingClientRect();
+    return tabbarBounds.right - parseFloat(getComputedStyle(tabbar).paddingRight);
+  };
   const controls = navigator.windowControlsOverlay;
+  const invalidateLayout = () => {
+    const current = preview();
+    if (current) {
+      current.layout = undefined;
+      schedule();
+    }
+  };
   const reportDragRight = () => {
     stripRight = measureRight();
     send('tab-strip-right', stripRight);
+    invalidateLayout();
   };
   new ResizeObserver(reportDragRight).observe(tabbar);
+  new ResizeObserver(invalidateLayout).observe(strip);
   controls?.addEventListener('geometrychange', reportDragRight);
 
   function openDragSpace() {
@@ -33,123 +48,165 @@ function createTabMotion(strip, send, restore) {
   }
 
   function closeDragSpace() {
-    if (!external && !(drag?.active && !drag.windowDrag) && !springs.size) {
+    if (!preview() && !springs.size) {
       tabbar.classList.remove('dragging-tabs', 'overflowing-tabs');
     }
   }
 
   const place = (row, offset) => { row.style.translate = offset ? `${offset}px` : ''; };
-  const left = (row) => strip.getBoundingClientRect().left + row.offsetLeft - strip.scrollLeft;
+  const translation = (row) => Number.parseFloat(row.style.translate) || 0;
   const capture = () => new Map([...strip.children].map((row) => [row, row.getBoundingClientRect().left]));
 
   function step(now) {
     const elapsed = Math.min((now - (lastFrame ?? now - 16)) / 1000, .032);
     lastFrame = now;
+    const current = preview();
+    if (current?.pointerX !== undefined && (current.pending || current.scrolling || !current.layout)) slide(current, elapsed);
     for (const [row, spring] of springs) {
       for (let remaining = elapsed; remaining > 0;) {
         const dt = Math.min(remaining, .008);
-        spring.velocity -= (430 * spring.offset + 36 * spring.velocity) * dt;
+        spring.velocity -= (430 * (spring.offset - spring.target) + 36 * spring.velocity) * dt;
         spring.offset += spring.velocity * dt;
         remaining -= dt;
       }
-      if (!row.isConnected || reducedMotion.matches || (Math.abs(spring.offset) < .2 && Math.abs(spring.velocity) < 4)) {
-        place(row, 0);
+      if (!row.isConnected || reducedMotion.matches || (Math.abs(spring.offset - spring.target) < .2 && Math.abs(spring.velocity) < 4)) {
+        place(row, row.isConnected ? spring.target : 0);
         springs.delete(row);
       } else place(row, spring.offset);
     }
-    frame = springs.size ? requestAnimationFrame(step) : undefined;
+    frame = springs.size || current?.scrolling ? requestAnimationFrame(step) : undefined;
     if (!frame) {
       lastFrame = undefined;
       closeDragSpace();
     }
   }
 
-  function settle(row, offset, velocity = 0) {
-    if (reducedMotion.matches || (Math.abs(offset) <= .2 && Math.abs(velocity) < 4)) {
+  function settle(row, offset, velocity = 0, target = 0) {
+    if (reducedMotion.matches || (Math.abs(offset - target) <= .2 && Math.abs(velocity) < 4)) {
       springs.delete(row);
-      place(row, 0);
+      place(row, target);
       return;
     }
-    springs.set(row, { offset, velocity });
+    springs.set(row, { offset, velocity, target });
     place(row, offset);
-    frame ||= requestAnimationFrame(step);
+    schedule();
   }
 
-  function animateFrom(previous) {
-    const start = strip.getBoundingClientRect().left - strip.scrollLeft;
+  function animateFrom(previous, releasedRow, velocity = 0) {
+    invalidateLayout();
     const changes = [];
     for (const [row, oldLeft] of previous) {
       if (row.parentElement !== strip || row === external?.row || (row === drag?.row && drag.active)) continue;
-      changes.push({ row, offset: oldLeft - start - row.offsetLeft });
+      const left = row.getBoundingClientRect().left - translation(row);
+      changes.push({ row, offset: oldLeft - left });
     }
-    for (const { row, offset } of changes) settle(row, offset, springs.get(row)?.velocity);
+    for (const { row, offset } of changes) settle(row, offset, row === releasedRow ? velocity : springs.get(row)?.velocity);
+  }
+
+  function settlePreview(current, commit, velocity = 0) {
+    const { row, before } = current;
+    const previous = capture();
+    if (commit && row.parentElement === strip && before !== undefined &&
+        (before === null || before.parentElement === strip) && before !== row.nextElementSibling) {
+      strip.insertBefore(row, before);
+    }
+    animateFrom(previous, row, velocity);
+    return row.nextElementSibling ? Number(row.nextElementSibling.dataset.tabId) : null;
   }
 
   function finish(cancel = false, escape = false) {
     const current = drag;
     if (!current) return;
+    const { row, active, windowDrag, id, lastTime, velocity } = current;
+    if (active && !windowDrag && !cancel && current.pointerX !== undefined) slide(current, 0);
     drag = undefined;
-    const { row, active, windowDrag, id, lastTime, velocity, offset } = current;
     row.classList.remove('dragging', 'detaching');
     if (windowDrag) {
       place(row, 0);
       send('tab-window-drag-end', { id, focus: !cancel, escape });
     } else if (active && row.isConnected) {
-      settle(row, offset, !cancel && performance.now() - lastTime < 65 ? velocity : 0);
+      const releaseVelocity = !cancel && performance.now() - lastTime < 65 ? velocity : 0;
+      const before = settlePreview(current, !cancel, releaseVelocity);
       if (cancel) restore();
-      else {
-        const before = row.nextElementSibling?.dataset.tabId;
-        send('reorder', { id, before: before ? Number(before) : null });
-      }
+      else send('reorder', { id, before });
     }
     closeDragSpace();
   }
 
-  function slide(current, x) {
-    const { row, grabX } = current;
+  function measureTabs(row) {
     const track = strip.getBoundingClientRect();
-    const right = stripRight ?? measureRight();
-    if (tabbar.classList.contains('overflowing-tabs')) {
-      if (x < track.left + 22) strip.scrollLeft -= 12;
-      else if (x > right - 22) strip.scrollLeft += 12;
-    }
-    const width = row.offsetWidth;
-    const draggedLeft = Math.max(track.left, Math.min(right - width, x - grabX));
-    const draggedRight = draggedLeft + width;
     const start = track.left - strip.scrollLeft;
-    let before = null;
-    let afterDraggedTab = false;
-    for (const other of strip.children) {
-      if (other === row) {
-        afterDraggedTab = true;
-        continue;
-      }
-      const otherLeft = start + other.offsetLeft;
-      const otherWidth = other.offsetWidth;
-      const overlap = Math.min(width, otherWidth) * TAB_SWAP_OVERLAP;
-      const staysBefore = afterDraggedTab ? draggedRight < otherLeft + overlap :
-        draggedLeft <= otherLeft + otherWidth - overlap;
-      if (staysBefore) {
-        before = other;
-        break;
+    const tabs = [...strip.children].map((tab) => {
+      const box = tab.getBoundingClientRect();
+      return { tab, left: box.left - start - translation(tab), width: box.width };
+    });
+    const from = tabs.findIndex(({ tab }) => tab === row);
+    if (from < 0) return;
+    const moving = tabs[from];
+    const last = tabs.at(-1);
+    const maxScroll = Math.max(0, Math.ceil(last.left + last.width - track.width));
+    // Remove the dragged tab from the slot calculation. The preview gap can then move independently of DOM order.
+    const neighbors = tabs.filter(({ tab }) => tab !== row).map((other, index) =>
+      ({ ...other, gapOffset: index >= from ? -moving.width : 0 }));
+    return { from, moving, neighbors, trackLeft: track.left, maxScroll };
+  }
+
+  function slide(current, elapsed) {
+    current.pending = false;
+    current.scrolling = false;
+    const { row, pointerX: x, grabX } = current;
+    const layout = current.layout ??= measureTabs(row);
+    if (!layout) return;
+    const { from, moving, neighbors, trackLeft, maxScroll } = layout;
+    const right = stripRight ?? measureRight();
+    let scroll = strip.scrollLeft;
+    if (elapsed && tabbar.classList.contains('overflowing-tabs')) {
+      const direction = x < trackLeft + 22 ? -1 : x > right - 22 ? 1 : 0;
+      const nextScroll = Math.min(maxScroll, Math.max(0, scroll + direction * 720 * elapsed));
+      if (nextScroll !== scroll) {
+        strip.scrollLeft = nextScroll;
+        current.scrolling = strip.scrollLeft !== scroll;
+        scroll = strip.scrollLeft;
       }
     }
-    const previous = before !== row.nextElementSibling && capture();
-    if (previous) strip.insertBefore(row, before);
-    current.offset = draggedLeft - left(row);
-    if (previous) animateFrom(previous);
-    place(row, current.offset);
+    const width = moving.width;
+    const draggedLeft = Math.max(trackLeft, Math.min(right - width, x - grabX));
+    const draggedRight = draggedLeft + width;
+    const start = trackLeft - scroll;
+    const previousSlot = current.before === null ? neighbors.length : neighbors.findIndex(({ tab }) => tab === current.before);
+    const gap = previousSlot < 0 ? from : previousSlot;
+    const insertion = neighbors.findIndex((other, index) => {
+      const left = start + other.left + other.gapOffset + (index >= gap ? width : 0);
+      const overlap = Math.min(width, other.width) * TAB_SWAP_OVERLAP;
+      return index >= gap ? draggedRight < left + overlap : draggedLeft <= left + other.width - overlap;
+    });
+    const slot = insertion < 0 ? neighbors.length : insertion;
+    current.before = neighbors[slot]?.tab ?? null;
+    for (const [index, other] of neighbors.entries()) {
+      const target = other.gapOffset + (index >= slot ? width : 0);
+      const spring = springs.get(other.tab);
+      const offset = spring?.offset ?? translation(other.tab);
+      if ((spring?.target ?? offset) !== target) settle(other.tab, offset, spring?.velocity, target);
+    }
+    place(row, draggedLeft - start - moving.left);
+  }
+
+  function queueSlide(current, x) {
+    current.pointerX = x;
+    current.pending = true;
+    schedule();
   }
 
   function endExternalDrag(id) {
     if (id !== undefined) completedExternalId = Math.max(completedExternalId, id);
     if (!external || (id !== undefined && id !== Number(external.row.dataset.tabId))) return;
-    const { row, offset } = external;
+    const current = external;
+    if (id !== undefined && current.pointerX !== undefined) slide(current, 0);
     external = undefined;
-    row.classList.remove('dragging');
-    if (row.isConnected) settle(row, offset);
+    current.row.classList.remove('dragging');
+    const before = settlePreview(current, id !== undefined);
     closeDragSpace();
-    return row.nextElementSibling ? Number(row.nextElementSibling.dataset.tabId) : null;
+    return before;
   }
 
   window.paper.onDraggedTabPosition((position) => {
@@ -159,12 +216,12 @@ function createTabMotion(strip, send, restore) {
     if (!row) return;
     if (external?.row !== row) {
       endExternalDrag();
-      external = { row, grabX: position.grabX, offset: 0 };
+      external = { row, grabX: position.grabX };
       springs.delete(row);
       openDragSpace();
       row.classList.add('dragging');
     }
-    slide(external, position.x);
+    queueSlide(external, position.x);
   });
 
   strip.addEventListener('pointerdown', (event) => {
@@ -174,7 +231,7 @@ function createTabMotion(strip, send, restore) {
     const box = row.getBoundingClientRect();
     drag = { row, id: Number(row.dataset.tabId), pointer: event.pointerId, x: event.clientX, y: event.clientY,
       grabX: event.clientX - box.left, grabY: event.clientY - box.top, lastTime: performance.now(),
-      lastX: event.clientX, velocity: 0, offset: 0 };
+      lastX: event.clientX, velocity: 0 };
     select.setPointerCapture(event.pointerId);
   });
 
@@ -199,16 +256,17 @@ function createTabMotion(strip, send, restore) {
       openDragSpace();
       row.classList.add('dragging');
     }
-    const bounds = tabbar.getBoundingClientRect();
+    const bounds = tabbarBounds ?? tabbar.getBoundingClientRect();
     if (event.pointerType === 'mouse' && (event.clientY < bounds.top - 24 || event.clientY > bounds.bottom + 22 ||
         event.clientX < bounds.left - 32 || event.clientX > bounds.right + 32)) {
       drag.windowDrag = true;
       row.classList.add('detaching');
+      animateFrom(capture());
       closeDragSpace();
       send('tab-window-drag', { id, grabX, grabY });
       return;
     }
-    slide(drag, event.clientX);
+    queueSlide(drag, event.clientX);
     const now = performance.now();
     const delta = Math.max(now - drag.lastTime, 8);
     const velocity = (event.clientX - drag.lastX) * 1000 / delta;
@@ -217,7 +275,11 @@ function createTabMotion(strip, send, restore) {
     drag.lastX = event.clientX;
   });
 
-  strip.addEventListener('pointerup', (event) => { if (drag?.pointer === event.pointerId) finish(); });
+  strip.addEventListener('pointerup', (event) => {
+    if (drag?.pointer !== event.pointerId) return;
+    drag.pointerX = event.clientX;
+    finish();
+  });
   strip.addEventListener('pointercancel', (event) => { if (drag?.pointer === event.pointerId) finish(true); });
   strip.addEventListener('lostpointercapture', (event) => {
     if (drag?.pointer === event.pointerId && (!drag.active || event.target === strip)) finish(true);

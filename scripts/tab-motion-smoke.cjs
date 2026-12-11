@@ -218,25 +218,62 @@ async function checkTabSwapOverlap({ services, site, until }) {
         ${x - grab}) <= 1`), 'dragged tab tracks the requested overlap');
       return x;
     };
-    const coverage = Math.min(first.width, second.width) * 0.7;
+    const neighborLeft = () => inspect(`document.querySelector('[data-tab-id="${second.id}"]').getBoundingClientRect().left`);
+    const coverage = Math.min(first.width, second.width) * 0.55;
     const forwardThreshold = second.left - first.width + coverage;
     const reverseThreshold = first.left + second.width - coverage;
     mouse('mouseDown', Math.round(first.left + grab));
     await dragTo(forwardThreshold - 4);
-    assert.deepEqual(await order(), [first.id, second.id], 'just under 70% overlap keeps the right tab in place');
+    assert.equal(await neighborLeft(), second.left, 'just under 55% overlap keeps the right tab in place');
     assert.equal(await plusVisibility(), 'hidden');
     assert.equal(await inspect('document.querySelector("#new-tab").getBoundingClientRect().left'), plusLeft);
     await dragTo(forwardThreshold + 4);
-    assert.deepEqual(await order(), [second.id, first.id], 'just over 70% overlap swaps the tabs');
+    await until(async () => (await neighborLeft()) <= first.left + 1, 'just over 55% overlap moves the right tab aside');
+    assert.deepEqual(await order(), [first.id, second.id], 'crossing a tab previews the order without changing the DOM');
     await dragTo(reverseThreshold + 4);
-    assert.deepEqual(await order(), [second.id, first.id], 'reversing keeps the left tab until 70% overlap');
+    assert.ok((await neighborLeft()) <= first.left + 1, 'reversing keeps the left tab until 55% overlap');
     await dragTo(reverseThreshold - 4);
-    assert.deepEqual(await order(), [first.id, second.id], 'the left tab swaps after 70% overlap on reversal');
-    const x = await dragTo(forwardThreshold + 4);
+    await until(async () => (await neighborLeft()) >= second.left - 1, 'just over 55% overlap moves the left tab back');
+    const x = await dragTo(plusLeft);
     mouse('mouseUp', x);
-    await until(async () => (await plusVisibility()) === 'visible', 'new-tab button returns on release');
+    await until(() => inspect(`!document.querySelector('.tab.dragging') &&
+      Boolean(document.querySelector('[data-tab-id="${first.id}"]').style.translate) &&
+      getComputedStyle(document.querySelector('#new-tab')).visibility === 'hidden'`),
+      'the new-tab button stays hidden while a released tab springs back');
+    await until(async () => (await plusVisibility()) === 'visible', 'new-tab button returns after the spring settles');
+    assert.equal(await inspect(`document.querySelector('[data-tab-id="${first.id}"]').style.translate`), '');
     await until(() => source.snapshot().tabs.at(-1) === site + '/', 'overlap-based order persists');
-    console.log('Tab overlap verified swaps in both directions and a hidden new-tab button while held.');
+    console.log('Tab overlap verified 55% swaps in both directions, unchanged DOM order while held, and the new-tab button returning after settling.');
+  } finally {
+    if (!window.isDestroyed()) window.close();
+  }
+}
+
+async function checkOverflowDrag({ services, site, until }) {
+  const source = await services.open({ hidden: true, bounds: { width: 760, height: 520 },
+    tabs: [site, ...Array(9).fill('')] });
+  const { window } = source;
+  const chrome = window.webContents;
+  try {
+    window.show();
+    window.focus();
+    chrome.focus();
+    await until(() => window.isFocused() && source.activeTab()?.committed, 'overflowing tab strip fixture');
+    const { first, edge, y } = await chrome.executeJavaScript(`(() => {
+      const tab = document.querySelector('.tab-select').getBoundingClientRect();
+      const bar = document.querySelector('.tabbar');
+      return { first: Math.round(tab.left + 28), y: Math.round(tab.top + 15),
+        edge: Math.floor(bar.getBoundingClientRect().right - parseFloat(getComputedStyle(bar).paddingRight)) - 6 };
+    })()`);
+    chrome.sendInputEvent({ type: 'mouseDown', x: first, y, button: 'left', clickCount: 1 });
+    chrome.sendInputEvent({ type: 'mouseMove', x: edge, y, modifiers: ['leftButtonDown'] });
+    await until(() => chrome.executeJavaScript(`(() => {
+      const strip = document.getElementById('tabs');
+      return strip.scrollLeft > 100 && strip.scrollWidth - strip.clientWidth - strip.scrollLeft <= 1;
+    })()`), 'holding the pointer at the edge scrolls through all the tabs');
+    chrome.sendInputEvent({ type: 'mouseUp', x: edge, y, button: 'left', clickCount: 1 });
+    await until(() => source.snapshot().tabs.at(-1) === site + '/', 'dropping at the scrolled edge places the tab last');
+    console.log('Overflowing tab strip verified continuous edge scrolling and dropping at the end.');
   } finally {
     if (!window.isDestroyed()) window.close();
   }
@@ -244,10 +281,8 @@ async function checkTabSwapOverlap({ services, site, until }) {
 
 async function runTabMotionChecks({ services, site, until }) {
   await checkTabSwapOverlap({ services, site, until });
+  await checkOverflowDrag({ services, site, until });
   await checkSingleTabDrag({ services, site, until });
-  if (process.platform === 'win32' && process.env.PAPER_SMOKE_NATIVE_TAB_MOTION === '1') {
-    await checkWindowsPointer({ services, site, until });
-  }
   const source = await services.open({ hidden: true, tabs: [site, site + '/next', ''] });
   const { window, activeTab, snapshot } = source;
   const chrome = window.webContents;
@@ -276,8 +311,8 @@ async function runTabMotionChecks({ services, site, until }) {
     assert.ok(right - originalStripRight > 200, 'fixture has empty tab-strip space before the caption buttons');
     mouse('mouseDown', first);
     mouse('mouseMove', { x: right, y: first.y });
-    await until(() => inspect('document.querySelector(".tab:last-child").classList.contains("dragging")'),
-      'dragged tab follows the press and reorders before mouse-up');
+    await until(() => inspect('document.querySelector(".tab:first-child").classList.contains("dragging")'),
+      'dragged tab follows the press while keeping its DOM position');
     await until(() => inspect(`Array.from(document.querySelectorAll('.tab')).some((row) =>
       !row.classList.contains('dragging') && row.style.translate !== '')`), 'sibling tabs spring to their new positions');
     const visualRight = await inspect('document.querySelector(".tab.dragging").getBoundingClientRect().right');
@@ -301,7 +336,12 @@ async function runTabMotionChecks({ services, site, until }) {
     assert.equal(snapshot().tabs.length, 2);
     assert.equal(detached.snapshot().tabs.length, 1);
     cursorPoint = { x: bounds.x + right, y: bounds.y + 16 };
-    await until(() => !detached.window.isVisible() && activeTab().view.webContents === original, 'hover joins the original window before mouse-up');
+    assert.equal(source.tabDropPoint(cursorPoint), right, 'the original strip accepts the cursor beside the caption controls');
+    await until(() => !detached.window.isVisible() && activeTab().view.webContents === original, 'hover joins the original window before mouse-up')
+      .catch((error) => {
+        error.message += ` (source focused: ${window.isFocused()}, detached focused: ${detached.window.isFocused()}, detached visible: ${detached.window.isVisible()})`;
+        throw error;
+      });
     assert.equal(snapshot().tabs.at(-1), site + '/', 'the empty space beside the caption controls accepts a tab at the end');
     await until(() => inspect('document.querySelector(".tab:last-child").classList.contains("dragging")'), 'the joined tab is still being dragged');
 
@@ -320,6 +360,9 @@ async function runTabMotionChecks({ services, site, until }) {
     screen.getCursorScreenPoint = cursor;
     if (detached && !detached.window.isDestroyed()) detached.window.close();
     if (!window.isDestroyed()) window.close();
+  }
+  if (process.platform === 'win32' && process.env.PAPER_SMOKE_NATIVE_TAB_MOTION === '1') {
+    await checkWindowsPointer({ services, site, until });
   }
 }
 

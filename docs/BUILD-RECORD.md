@@ -1,5 +1,17 @@
 # Paper Windows build record
 
+## 0.3.0-beta.18 Tab strip motion
+
+Built for Windows x64 on 11 December 2026.
+
+| Artifact | Value |
+| --- | --- |
+| Installer | `Paper-Setup-0.3.0-beta.18-x64.exe` |
+| Bytes | 127,372,698 |
+| SHA-256 | `65d855a64a06b72ecbbfe5a61d3ac41e5587d9f6a4500ccc6b94555f1d267112` |
+
+All 25 unit tests and the Chromium smoke suite passed. Browser checks covered the 55% swap in both directions, DOM order during the drag preview, the new-tab button returning after settling, and continuous edge scrolling. Native Windows pointer checks covered whole-window movement and tearing out and rejoining a live tab. The packaged files match the tested source, and the Ed25519 update manifest matches the installer.
+
 ## 0.3.0-beta.17 Detached tab movement and reordering
 
 Built for Windows x64 on 11 December 2026.

@@ -154,7 +154,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .tabbar.dragging-tabs:not(.overflowing-tabs) .tab-strip { overflow: visible; }
 .tabbar.dragging-tabs.overflowing-tabs .tab-strip { flex: 1; }
 .tabbar.dragging-tabs.overflowing-tabs .new-tab { position: absolute; right: var(--caption-width); }
-.tabbar:has(.tab.dragging:not(.detaching)) .new-tab { visibility: hidden; }
+.tabbar.dragging-tabs .new-tab { visibility: hidden; }
 
 .tab {
   position: relative;
@@ -170,7 +170,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .tab:hover { background: var(--hover); }
 .tab.active { background: var(--glass); color: var(--ink); }
 .tab:has(.tab-select:active), .tab.dragging { background: var(--glass); color: var(--ink); }
-.tab.dragging { z-index: 1; }
+.tab.dragging { z-index: 1; will-change: translate; }
 .tab.dragging .tab-select { cursor: grabbing; }
 .tab.detaching { visibility: hidden; }
 .tab:not(.active):has(+ .tab:not(.active))::after {
