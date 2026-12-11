@@ -8,5 +8,6 @@
 - The local harmful-site check uses [uBlock Origin’s badware rules](https://github.com/uBlockOrigin/uAssets/blob/bf0af3451e8221fb9717383d7bc2374a65d50554/filters/badware.txt) under the same GPL-3.0 license, plus [phishing-filter](https://gitlab.com/malware-filter/phishing-filter) under the bundled [MIT license](../vendor/filters/LICENSE-phishing-filter).
 - [parse5](https://github.com/inikulin/parse5) parses imported bookmark HTML. [CSV Parse](https://csv.js.org/parse/) parses imported password CSV files. Both use the MIT license.
 - Paper uses yauzl to read ZIP archives from verified store extensions. Its source and distribution include the MIT license. [yauzl 3.4.0](https://www.npmjs.com/package/yauzl/v/3.4.0)
+- Paper uses MIT-licensed Koffi to restore a maximized window during a tab drag. [Koffi 3.5.0](https://www.npmjs.com/package/koffi/v/3.5.0)
 - The browser interface ships `web/InterVariable.woff2` from the official Inter 4.1 bundle. The font is covered by the SIL Open Font License 1.1 and has the SHA-256 `693b77d4f32ee9b8bfc995589b5fad5e99adf2832738661f5402f9978429a8e3`. [Inter 4.1 release](https://github.com/rsms/inter/releases/tag/v4.1) · [Bundled license](../src/ui/fonts/OFL-Inter.txt)
 - [electron-builder](https://www.electron.build/) and NSIS package the Windows app.

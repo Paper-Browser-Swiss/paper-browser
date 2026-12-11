@@ -1,6 +1,72 @@
 const assert = require('node:assert/strict');
+const { setTimeout: wait } = require('node:timers/promises');
+const { screen } = require('electron');
+
+async function checkSingleTabDrag({ services, site, until }) {
+  const { x, y } = screen.getPrimaryDisplay().workArea;
+  const source = await services.open({ hidden: true, tabs: [site],
+    bounds: { x: x + 60, y: y + 60, width: 760, height: 520 } });
+  const { window, activeTab } = source;
+  const chrome = window.webContents;
+  const cursor = screen.getCursorScreenPoint;
+  let point;
+  screen.getCursorScreenPoint = () => point;
+  try {
+    window.show();
+    window.focus();
+    chrome.focus();
+    await until(() => window.isFocused() && activeTab()?.committed && !activeTab().loading, 'single-tab window drag fixture');
+    const tab = activeTab();
+    const contents = tab.view.webContents;
+    const originalWindows = services.allWindows();
+    const grab = { x: 28, y: 15 };
+    const mouse = (type, position = grab) => chrome.sendInputEvent({ type, ...position, button: 'left', clickCount: 1,
+      ...(type === 'mouseMove' && { modifiers: ['leftButtonDown'] }) });
+    const start = window.getPosition();
+    const normalSize = window.getSize();
+    point = { x: start[0] + grab.x, y: start[1] + grab.y };
+    mouse('mouseDown');
+    mouse('mouseMove', { x: grab.x + 3, y: grab.y });
+    await wait(45);
+    assert.deepEqual(window.getPosition(), start, 'small pointer movements still allow a click');
+    point = { x: point.x + 72, y: point.y };
+    mouse('mouseMove', { x: grab.x + 72, y: grab.y });
+    const followsCursor = () => {
+      const [left, top] = window.getPosition();
+      return left === point.x - grab.x && top === point.y - grab.y;
+    };
+    await until(followsCursor, 'the existing single-tab window follows a horizontal drag before mouse-up');
+    point = { x: point.x + 48, y: point.y + 46 };
+    await until(followsCursor, 'the single-tab window keeps following while held');
+    mouse('mouseUp');
+    const dropped = window.getPosition();
+    await wait(60);
+    point = { x: point.x + 32, y: point.y + 32 };
+    await wait(70);
+    assert.deepEqual(window.getPosition(), dropped, 'the window stops following on mouse-up');
+    assert.deepEqual(window.getSize(), normalSize);
+
+    window.maximize();
+    await until(() => window.isMaximized(), 'single-tab window maximized');
+    const [left, top] = window.getPosition();
+    point = { x: left + grab.x + 160, y: top + grab.y + 90 };
+    mouse('mouseDown');
+    mouse('mouseMove', { x: grab.x + 160, y: grab.y + 90 });
+    await until(() => !window.isMaximized() && followsCursor(), 'drag restores a maximized window under the cursor');
+    mouse('mouseUp');
+    assert.deepEqual(window.getSize(), normalSize);
+    assert.deepEqual(services.allWindows(), originalWindows, 'the drag keeps the same windows');
+    assert.strictEqual(activeTab(), tab);
+    assert.strictEqual(activeTab().view.webContents, contents);
+    console.log('Single-tab window drag verified movement, release, maximized restore, and live tab identity.');
+  } finally {
+    screen.getCursorScreenPoint = cursor;
+    if (!window.isDestroyed()) window.close();
+  }
+}
 
 async function runTabMotionChecks({ services, site, until }) {
+  await checkSingleTabDrag({ services, site, until });
   const source = await services.open({ hidden: true, tabs: [site, site + '/next', ''] });
   const { window, activeTab, snapshot } = source;
   const chrome = window.webContents;

@@ -1,5 +1,18 @@
 # Paper Windows build record
 
+## 0.2.11 drag a single-tab window
+
+Built and installed on 11 December 2026 as a per-user Windows x64 update.
+
+| Artifact | Value |
+| --- | --- |
+| Installer | `Paper-Setup-0.2.11-x64.exe` |
+| Bytes | 127,108,271 |
+| SHA-256 | `a7d7a69a6adc7f00afd0017d61860312a79bd4c7cf5456e278b90189a0e1f111` |
+| Update assets | `paper-update.json` and `paper-update.sig` |
+
+All 23 unit tests and the Chromium smoke suite passed with tab-motion checks enabled. Tests covered the drag threshold, tracking while held, releasing, and keeping the same live page in the window. A Windows pointer test verified the gesture in normal and maximized windows. The multi-tab checks verified spring settling and live detachment before mouse-up. The signed update manifest matched the installer. The installed executable, app archive, and native binding matched the build, and Paper reopened the tab that was open at restart.
+
 ## 0.2.10 keyboard focus in Settings
 
 Built and installed on 11 December 2026 as a per-user Windows x64 update.

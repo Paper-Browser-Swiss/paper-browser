@@ -2,7 +2,9 @@
 
 ## Browser shell
 
-Paper 0.2.10 uses Electron 45.7.0 and Chromium 156.0.8078.129. Electron supplies the renderer, compositor, JavaScript engine, network stack, storage, and operating-system integration. The browser interface uses local HTML, CSS, JavaScript, and a bundled font.
+Paper 0.2.11 uses Electron 45.7.0 and Chromium 156.0.8078.129. Electron supplies the renderer, compositor, JavaScript engine, network stack, storage, and operating-system integration. The browser interface uses local HTML, CSS, JavaScript, and a bundled font.
+
+A single-tab drag moves the same `BrowserWindow` using the screen cursor and the original grab offset. When a maximized Windows window needs to restore its previous size during the drag, the main process calls Win32 `ShowWindow` with `SW_RESTORE` through Koffi. The page and tab stay attached to the window throughout the gesture. [Microsoft ShowWindow reference](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-showwindow)
 
 - `src/main.cjs` owns application startup, sessions, and routing for trusted IPC. `src/browser-window.cjs` owns each window’s tabs, navigation, shortcuts, and menus. A tab allocates a `WebContentsView` when first navigated. Only the active page view is attached to each window.
 - `src/ui/` contains the toolbar, start page, and error screen. `src/preload.cjs` exposes a small IPC bridge. The main process verifies the sender, frame, and URL before accepting actions. A Content Security Policy and a dedicated session keep the interface local.

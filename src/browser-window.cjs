@@ -23,6 +23,7 @@ const { settingsPage, parseSettingsURL, preferenceSections, privateSections } = 
 
 const TAB_ROW_HEIGHT = 34;
 const CHROME_HEIGHT = 76;
+const SW_RESTORE = 9;
 const settingsActions = new Set(['settings-section', 'close-panel', 'setting', 'search-engine', 'clear-data',
   'clear-history', 'repeat-search', 'remove-search', 'history-page', 'open-favorite', 'toggle-bookmarks-bar',
   'import-bookmarks', 'export-bookmarks', 'import-passwords', 'export-passwords', 'passkeys', 'autofill-settings',
@@ -41,6 +42,15 @@ const tabSettings = {
   spellcheck: false,
   devTools: false,
 };
+let showNativeWindow;
+
+function restoreWindowForDrag(window) {
+  if (process.platform !== 'win32') return window.unmaximize();
+  // Win32 can restore the window directly while Chromium still has mouse capture.
+  showNativeWindow ??= require('koffi').load('user32.dll').func('int __stdcall ShowWindow(uintptr_t hwnd, int command)');
+  const handle = window.getNativeWindowHandle();
+  showNativeWindow(handle.length === 8 ? handle.readBigUInt64LE() : handle.readUInt32LE(), SW_RESTORE);
+}
 
 async function createBrowserWindow(services, options = {}) {
   const { privateMode = false, tabs: initialTabs = [], activeIndex = 0, hidden = false, bounds, sharedPrivate } = options;
@@ -67,7 +77,7 @@ async function createBrowserWindow(services, options = {}) {
   let browserFullscreen = false;
   let find;
   let bookmarkBarHeight = 0;
-  let tabDetachment;
+  let tabWindowDrag;
   let passwordSuggestion;
   const closedTabs = [];
   const tabs = new Map();
@@ -584,30 +594,53 @@ async function createBrowserWindow(services, options = {}) {
     return true;
   }
 
-  function finishDetachment(id, focus) {
-    const drag = tabDetachment;
+  function finishTabWindowDrag(id, focus) {
+    const drag = tabWindowDrag;
     if (!drag || drag.id !== id) return;
     drag.released = true;
     drag.focus = focus;
     clearInterval(drag.timer);
     if (!drag.target) return;
-    tabDetachment = undefined;
+    tabWindowDrag = undefined;
     if (!drag.target.isDestroyed() && focus) {
       drag.follow();
       drag.target.focus();
     }
-    if (!closing && !tabs.size) window.close();
   }
 
-  async function detachTab({ id, grabX, grabY } = {}) {
+  function followTabWindow(drag, target, position) {
+    drag.target = target;
+    let lastX;
+    let lastY;
+    drag.follow = () => {
+      const { x, y } = position();
+      if (x !== lastX || y !== lastY) {
+        target.setPosition(x, y);
+        lastX = x;
+        lastY = y;
+      }
+    };
+    drag.follow();
+    if (target !== window) {
+      target.showInactive();
+      target.moveTop();
+      target.once('closed', () => {
+        if (tabWindowDrag === drag) finishTabWindowDrag(drag.id, false);
+      });
+    }
+    if (drag.released) finishTabWindowDrag(drag.id, drag.focus);
+    else drag.timer = setInterval(drag.follow, 16);
+  }
+
+  async function beginTabWindowDrag({ id, grabX, grabY, moveWindow = false } = {}) {
     const tab = tabs.get(id);
-    if (tabDetachment || !tab || tab.fullscreen || window.isFullScreen() ||
+    if (tabWindowDrag || !tab || tab.fullscreen || window.isFullScreen() || moveWindow !== (tabs.size === 1) ||
         !Number.isFinite(grabX) || !Number.isFinite(grabY)) {
-      window.webContents.send('paper:tab-detach-failed');
+      window.webContents.send('paper:tab-window-drag-failed');
       return;
     }
     const drag = { id };
-    tabDetachment = drag;
+    tabWindowDrag = drag;
     const offset = { x: Math.round(Math.max(0, Math.min(grabX, 200))),
       y: Math.round(Math.max(0, Math.min(grabY, TAB_ROW_HEIGHT))) };
     const position = () => {
@@ -615,38 +648,32 @@ async function createBrowserWindow(services, options = {}) {
       const area = screen.getDisplayNearestPoint(point).workArea;
       return { x: point.x - offset.x, y: Math.max(area.y, point.y - offset.y), area };
     };
+    if (moveWindow) {
+      try {
+        if (window.isMaximized()) restoreWindowForDrag(window);
+      } catch (error) {
+        tabWindowDrag = undefined;
+        console.warn('Paper could not restore the window for dragging:', error.message);
+        window.webContents.send('paper:tab-window-drag-failed');
+        return;
+      }
+      followTabWindow(drag, window, position);
+      return;
+    }
     const { x, y, area } = position();
     const { width, height } = window.getNormalBounds();
     const target = await services.open({ hidden: true, privateMode,
       bounds: { x, y, width: Math.min(width, area.width), height: Math.min(height, area.height) },
       ...(privateMode && { sharedPrivate: { browsing, settings } }) });
-    if (tabDetachment !== drag || !transferTab(tab, target, true, false)) {
+    if (tabWindowDrag !== drag || tabs.size < 2 || !transferTab(tab, target, true, false)) {
       if (target && !target.window.isDestroyed()) target.window.close();
-      if (tabDetachment === drag) {
-        tabDetachment = undefined;
-        window.webContents.send('paper:tab-detach-failed');
+      if (tabWindowDrag === drag) {
+        tabWindowDrag = undefined;
+        window.webContents.send('paper:tab-window-drag-failed');
       }
       return;
     }
-    const detached = drag.target = target.window;
-    let lastX;
-    let lastY;
-    drag.follow = () => {
-      const point = position();
-      if (point.x !== lastX || point.y !== lastY) {
-        detached.setPosition(point.x, point.y);
-        lastX = point.x;
-        lastY = point.y;
-      }
-    };
-    drag.follow();
-    detached.showInactive();
-    detached.moveTop();
-    if (drag.released) finishDetachment(id, drag.focus);
-    else {
-      drag.timer = setInterval(drag.follow, 16);
-      detached.once('closed', () => finishDetachment(id, false));
-    }
+    followTabWindow(drag, target.window, position);
   }
 
   function openDocument(bytes, title) {
@@ -1225,8 +1252,8 @@ async function createBrowserWindow(services, options = {}) {
       }
       return;
     }
-    if (action === 'tab-detach-end') {
-      finishDetachment(value?.id, value?.focus === true);
+    if (action === 'tab-window-drag-end') {
+      finishTabWindowDrag(value?.id, value?.focus === true);
       return;
     }
     if (dialogs.isOpen) {
@@ -1242,7 +1269,7 @@ async function createBrowserWindow(services, options = {}) {
       case 'reopen': if (closedTabs.length) addTab(closedTabs.shift()); break;
       case 'home': addTab(!privateMode && settings.homePage || undefined); break;
       case 'reorder': reorderTabs(value); break;
-      case 'tab-detach': void detachTab(value); break;
+      case 'tab-window-drag': void beginTabWindowDrag(value); break;
       case 'tab-menu': tabMenu(value); break;
       case 'mute-tab': muteTab(value); break;
       case 'find':
@@ -1460,8 +1487,8 @@ async function createBrowserWindow(services, options = {}) {
   window.on('blur', () => { suggestions.clear(); dialogs.dismissMenu(); });
   window.on('close', () => {
     closing = true;
-    clearInterval(tabDetachment?.timer);
-    tabDetachment = undefined;
+    clearInterval(tabWindowDrag?.timer);
+    tabWindowDrag = undefined;
     dialogs.dispose();
     notices.dispose();
     suggestions.dispose();

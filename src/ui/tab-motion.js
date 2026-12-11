@@ -51,11 +51,11 @@ function createTabMotion(strip, send, restore) {
     const current = drag;
     if (!current) return;
     drag = undefined;
-    const { row, active, detached, id, lastTime, velocity, offset } = current;
+    const { row, active, windowDrag, id, lastTime, velocity, offset } = current;
     row.classList.remove('dragging', 'detaching');
-    if (detached) {
+    if (windowDrag) {
       place(row, 0);
-      send('tab-detach-end', { id, focus: !cancel });
+      send('tab-window-drag-end', { id, focus: !cancel });
     } else if (active && row.isConnected) {
       settle(row, offset, !cancel && performance.now() - lastTime < 65 ? velocity : 0);
       if (cancel) restore();
@@ -78,22 +78,31 @@ function createTabMotion(strip, send, restore) {
   });
 
   strip.addEventListener('pointermove', (event) => {
-    if (!drag || drag.pointer !== event.pointerId || drag.detached) return;
+    if (!drag || drag.pointer !== event.pointerId) return;
     if (!(event.buttons & 1)) return finish(true);
+    if (drag.windowDrag) return;
     const { row, x, y, grabX, grabY, id } = drag;
     if (!drag.active) {
       if (Math.hypot(event.clientX - x, event.clientY - y) < 6) return;
+      const onlyTab = strip.children.length === 1;
+      if (onlyTab && event.pointerType !== 'mouse') return;
       drag.active = true;
       springs.delete(row);
       strip.setPointerCapture(event.pointerId);
+      if (onlyTab) {
+        drag.windowDrag = true;
+        place(row, 0);
+        send('tab-window-drag', { id, grabX: x, grabY: y, moveWindow: true });
+        return;
+      }
       row.classList.add('dragging');
     }
     const bounds = tabbar.getBoundingClientRect();
     if (event.pointerType === 'mouse' && (event.clientY < bounds.top - 24 || event.clientY > bounds.bottom + 22 ||
         event.clientX < bounds.left - 32 || event.clientX > bounds.right + 32)) {
-      drag.detached = true;
+      drag.windowDrag = true;
       row.classList.add('detaching');
-      send('tab-detach', { id, grabX, grabY });
+      send('tab-window-drag', { id, grabX, grabY });
       return;
     }
     const track = strip.getBoundingClientRect();
@@ -125,7 +134,7 @@ function createTabMotion(strip, send, restore) {
     if (drag?.pointer === event.pointerId && (!drag.active || event.target === strip)) finish(true);
   });
   window.addEventListener('blur', () => finish(true));
-  window.paper.onTabDetachFailed(() => finish(true));
+  window.paper.onTabWindowDragFailed(() => finish(true));
   window.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && drag?.active) {
       event.preventDefault();
@@ -133,5 +142,5 @@ function createTabMotion(strip, send, restore) {
     }
   });
 
-  return { capture, animateFrom, reordering: () => drag?.active && !drag.detached };
+  return { capture, animateFrom, reordering: () => drag?.active && !drag.windowDrag };
 }
