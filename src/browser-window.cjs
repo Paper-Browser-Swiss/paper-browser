@@ -1438,6 +1438,12 @@ async function createBrowserWindow(services, options = {}) {
       case 'favorite-page': favoritePage(tab); break;
       case 'open-favorite': openLibraryItem({ kind: 'favorite', id: value }); break;
       case 'bookmark-menu': bookmarkMenu(value); break;
+      case 'reorder-bookmark': {
+        if (privateMode || !settings.toolbarBookmarks) break;
+        const error = updateLibrary(() => library.moveFavorite(value));
+        if (error) notice(error);
+        break;
+      }
       case 'repeat-search': if (panel === 'history') openLibraryItem({ kind: 'search', id: value }); break;
       case 'remove-search':
         if (panel === 'history') {

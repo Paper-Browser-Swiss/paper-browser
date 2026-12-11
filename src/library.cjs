@@ -175,6 +175,20 @@ class Library {
     return '';
   }
 
+  moveFavorite(change) {
+    const { id, anchor, before } = change || {};
+    if (typeof id !== 'string' || typeof anchor !== 'string' || typeof before !== 'boolean' || id === anchor) return;
+    const from = this.favorites.findIndex((entry) => entry.id === id);
+    const near = this.favorites.findIndex((entry) => entry.id === anchor);
+    if (from < 0 || near < 0) return 'The bookmarks changed before the move could be saved.';
+    const to = near - Number(from < near) + Number(!before);
+    if (to === from) return;
+    const favorites = [...this.favorites];
+    const [bookmark] = favorites.splice(from, 1);
+    favorites.splice(to, 0, bookmark);
+    this.#write(favorites, this.history);
+  }
+
   setFavoriteIcon(origin, icon) {
     if (!isFavicon(icon)) return;
     const updated = this.favorites.map((entry) => new URL(entry.url).origin === origin && entry.icon !== icon

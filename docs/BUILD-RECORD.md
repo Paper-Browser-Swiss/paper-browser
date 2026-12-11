@@ -1,5 +1,18 @@
 # Paper Windows build record
 
+## 0.3.0-beta.3 bookmark bar spacing and reordering
+
+Built and installed on 11 December 2026 as a per-user Windows x64 update.
+
+| Artifact | Value |
+| --- | --- |
+| Installer | `Paper-Setup-0.3.0-beta.3-x64.exe` |
+| Bytes | 127,112,694 |
+| SHA-256 | `53150173557fc3327af1b8ec9d5c68f601cb8f29c454979e6dc5076843d191a4` |
+| Update assets | `paper-update.json` and `paper-update.sig` |
+
+All 24 unit tests and the standard Chromium smoke suite passed. Chromium measured consistent bookmark heights, spacing, and icon insets and confirmed that long labels truncate. The browser test checked the insertion marker while dragging, confirmed that releasing the bookmark saves its new order without opening it, and moved it back with the keyboard shortcut. A separate Windows pointer test moved a bookmark between its neighbors and verified the saved order. The signed update manifest matched the installer. The installed files matched the build, and Paper reopened Settings.
+
 ## 0.3.0-beta.2 in-window popup dismissal
 
 Built and installed on 11 December 2026 as a per-user Windows x64 update.

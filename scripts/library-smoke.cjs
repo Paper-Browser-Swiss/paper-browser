@@ -111,10 +111,63 @@ async function runLibraryChecks({ window, activeTab, site, until, click, inspect
       assert.equal((await readLibrary()).favorites[1].title, beforeDismiss);
       await bookmarkAction(1, 'Edit');
       await panels.waitForDialog('Bookmark properties');
-      await panels.view().webContents.executeJavaScript(`document.querySelector('#sheet-fields input').value = 'Copied bookmark';`);
+      const longTitle = 'Copied bookmark with a deliberately long title to check clipping';
+      await panels.view().webContents.executeJavaScript('document.querySelector("#sheet-fields input").value = ' + JSON.stringify(longTitle));
       await panels.respond('Save');
       copy = (await readLibrary()).favorites[1];
-      assert.equal(copy.title, 'Copied bookmark');
+      assert.equal(copy.title, longTitle);
+      await until(() => inspect('document.querySelector("#bookmark-bar button:last-child .bookmark-label").textContent === ' +
+        JSON.stringify(longTitle)), 'the bar shows the new title');
+      const spacing = await inspect(`(() => {
+        const [first, second] = document.querySelectorAll('.bookmark-item');
+        const a = first.getBoundingClientRect();
+        const b = second.getBoundingClientRect();
+        const icon = first.firstElementChild.getBoundingClientRect();
+        const label = second.lastElementChild;
+        return { heights: [a.height, b.height], gap: b.left - a.right,
+          inset: icon.left - a.left, iconGap: first.lastElementChild.getBoundingClientRect().left - icon.right,
+          truncated: label.scrollWidth > label.clientWidth };
+      })()`);
+      assert.deepEqual(spacing, { heights: [26, 26], gap: 4, inset: 8, iconGap: 6, truncated: true });
+
+      const chrome = window.webContents;
+      chrome.focus();
+      await inspect(`window.bookmarkDragInput = [];
+        for (const type of ['pointerdown', 'pointermove', 'gotpointercapture', 'pointerup', 'lostpointercapture', 'pointercancel', 'blur']) {
+          window.addEventListener(type, event => {
+            if (bookmarkDragInput.length < 30) bookmarkDragInput.push([type, event.clientX, event.clientY, event.buttons, event.target?.id]);
+          }, true);
+        }`);
+      const [start, end] = await inspect(`[...document.querySelectorAll('.bookmark-item')].map((button, index) => {
+        const { x, y, width, height } = button.getBoundingClientRect();
+        return { x: Math.round(x + width * (index ? .8 : .4)), y: Math.round(y + height / 2) };
+      })`);
+      const mouse = (type, point) => chrome.sendInputEvent({ type, ...point, button: 'left', clickCount: 1,
+        ...(type === 'mouseMove' && { modifiers: ['leftButtonDown'] }) });
+      const navigation = activeTab().navigation;
+      mouse('mouseDown', start);
+      mouse('mouseMove', end);
+      await until(() => inspect('!document.querySelector("#bookmark-drop-marker").hidden'), 'bookmark drop marker while held');
+      assert.deepEqual((await readLibrary()).favorites.map(({ id }) => id), [original.id, copy.id]);
+      mouse('mouseUp', end);
+      await until(async () => (await readLibrary()).favorites[0].id === copy.id, 'bookmark drop saved the order')
+        .catch(async (error) => {
+          throw new Error(error.message + ' after ' + JSON.stringify(await inspect('bookmarkDragInput')));
+        });
+      await until(() => inspect('document.querySelector(".bookmark-item").dataset.bookmarkId === ' + JSON.stringify(copy.id)),
+        'bookmark bar reflects the saved order');
+      assert.equal(activeTab().navigation, navigation, 'releasing a drag does not open the bookmark');
+
+      chrome.focus();
+      assert.equal(await inspect(`(() => {
+        const item = document.querySelector('.bookmark-item:last-child');
+        item.focus();
+        return document.activeElement === item;
+      })()`), true, 'the original bookmark has focus');
+      for (const type of ['keyDown', 'keyUp']) chrome.sendInputEvent({ type, keyCode: 'Left', modifiers: ['shift'] });
+      await until(async () => (await readLibrary()).favorites[0].id === original.id, 'keyboard reorder saved the original order');
+      await until(() => inspect('document.querySelector(".bookmark-item:last-child").dataset.bookmarkId === ' + JSON.stringify(copy.id)),
+        'keyboard move updates the bar');
       await bookmarkAction(1, 'Delete');
       await until(() => inspect('document.querySelectorAll("#bookmark-bar button").length === 1'), 'delete removes only the duplicate');
       assert.equal((await readLibrary()).favorites[0].id, original.id);

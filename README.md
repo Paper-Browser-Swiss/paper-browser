@@ -14,7 +14,7 @@ Paper is a small Windows browser built on Chromium via Electron. It has visible 
 - Closing the last tab closes Paper.
 - Select the lock in the address field to view the HTTPS certificate issuer, subject, validity, and connection details. For HTTP sites, the connection panel identifies the page as unencrypted. Connection details and **⋯ → About Paper** display inside the browser window.
 - Select the shield to see how many requests Paper blocked on the current page. Its checkbox pauses or resumes blocking for that site.
-- Select the star in the address bar to save or remove a bookmark. Use **Ctrl+Shift+B** to show the bar, then right-click a bookmark to edit its properties, duplicate it, or delete it. **⋯ → Bookmarks** opens the manager for organizing, importing, and exporting.
+- Select the star in the address bar to save or remove a bookmark. Use **Ctrl+Shift+B** to show the bar. Drag bookmarks to reorder them, or right-click one to edit, duplicate, or delete it. **⋯ → Bookmarks** opens the manager for organizing, importing, and exporting.
 - Click the empty address bar to see recent searches, visited sites, and favorites from this device. Use the arrow keys and Enter to open a suggestion, or click it.
 - As you type in either search field, Paper can complete a visited website, favorite, or previous search. The suggested text is selected in blue so you can type over it. Press Enter to accept, or use the arrow keys to choose another match.
 - Open **⋯ → Extensions → Open Chrome Web Store**. On an extension listing, select **Add to Paper** and review the requested access. The installed extension uses the Chrome extension APIs Electron supports. [Electron extension compatibility](https://www.electronjs.org/docs/latest/api/extensions)
