@@ -2,7 +2,7 @@ const list = document.getElementById('suggestions');
 let currentToken;
 let currentButtons = [];
 
-window.suggestions.onItems(({ token, items, selected, theme }) => {
+window.suggestions.onItems(({ token, items, selected, field, theme }) => {
   document.documentElement.dataset.theme = theme;
   if (token !== currentToken) {
     currentToken = token;
@@ -13,6 +13,7 @@ window.suggestions.onItems(({ token, items, selected, theme }) => {
       const name = document.createElement('span');
       const source = document.createElement('span');
       button.type = 'button';
+      button.className = 'suggestion-choice';
       icon.className = 'glyph';
       icon.setAttribute('aria-hidden', 'true');
       icon.textContent = String.fromCodePoint({ favorite: 0xe734, search: 0xe823, site: 0xe774, password: 0xe8d7 }[kind] || 0xe721);
@@ -22,9 +23,24 @@ window.suggestions.onItems(({ token, items, selected, theme }) => {
       source.textContent = hint;
       source.className = 'hint';
       button.append(icon, name, source);
-      button.addEventListener('mousedown', (event) => event.preventDefault());
       button.addEventListener('click', () => window.suggestions.pick(token, index));
       row.append(button);
+      if (field === 'address') {
+        const dismiss = document.createElement('button');
+        const close = document.createElement('span');
+        dismiss.type = 'button';
+        dismiss.className = 'suggestion-dismiss';
+        dismiss.title = 'Remove suggestion';
+        dismiss.setAttribute('aria-label', 'Remove suggestion for ' + label);
+        close.className = 'glyph';
+        close.setAttribute('aria-hidden', 'true');
+        close.dataset.icon = 'close';
+        close.textContent = '\uE8BB';
+        dismiss.append(close);
+        dismiss.addEventListener('click', () => window.suggestions.dismiss(token, index));
+        row.append(dismiss);
+      }
+      row.addEventListener('mousedown', (event) => event.preventDefault());
       return button;
     });
     list.replaceChildren(...currentButtons.map((button) => button.parentElement));

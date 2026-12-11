@@ -80,11 +80,19 @@ async function checkWindowsPointer({ services, site, until }) {
     assert.equal(source.activeTab().view.webContents, page);
 
     const target = destination.window.getContentBounds();
+    const hide = window.hide.bind(window);
+    let handoffOrigin;
+    window.hide = () => {
+      handoffOrigin = window.getContentBounds();
+      hide();
+    };
     const joined = await drivePointer([
       ...start(window.getContentBounds()), ['move', point(target, 160, 16)],
       ['wait', 320], ['measure'], ['up'], ['wait', 180],
     ]);
     assert.equal(joined.visible, false, 'the single-tab window hides when its page joins another strip before mouse-up');
+    assert.ok(Math.abs(handoffOrigin.x - (target.x + 160 - 77)) < 25 && Math.abs(handoffOrigin.y - target.y) < 25,
+      'the floating window stays near the join point until it hides');
     await until(() => window.isDestroyed() && destination.activeTab().view.webContents === page, 'native window drag joins live page');
 
     const origin = destination.window;
@@ -335,6 +343,21 @@ async function runTabMotionChecks({ services, site, until }) {
     assert.equal(await original.executeJavaScript('window.paperDetachedFixture'), 126);
     assert.equal(snapshot().tabs.length, 2);
     assert.equal(detached.snapshot().tabs.length, 1);
+    await inspect(`(() => {
+      const strip = document.getElementById('tabs');
+      const rows = new Set(strip.children);
+      const observer = new MutationObserver(() => {
+        const incoming = [...strip.children].find(row => !rows.has(row));
+        if (!incoming) return;
+        observer.disconnect();
+        window.paperTabArrival = {
+          dragging: incoming.classList.contains('dragging'),
+          left: incoming.getBoundingClientRect().left,
+          plusHidden: getComputedStyle(document.getElementById('new-tab')).visibility === 'hidden'
+        };
+      });
+      observer.observe(strip, { childList: true });
+    })()`);
     cursorPoint = { x: bounds.x + right, y: bounds.y + 16 };
     assert.equal(source.tabDropPoint(cursorPoint), right, 'the original strip accepts the cursor beside the caption controls');
     await until(() => !detached.window.isVisible() && activeTab().view.webContents === original, 'hover joins the original window before mouse-up')
@@ -343,6 +366,9 @@ async function runTabMotionChecks({ services, site, until }) {
         throw error;
       });
     assert.equal(snapshot().tabs.at(-1), site + '/', 'the empty space beside the caption controls accepts a tab at the end');
+    const arrival = await inspect('window.paperTabArrival');
+    assert.ok(arrival.dragging && arrival.plusHidden && Math.abs(arrival.left - (right - 28)) < 3,
+      'the incoming tab is already held at the pointer in its first destination frame');
     await until(() => inspect('document.querySelector(".tab:last-child").classList.contains("dragging")'), 'the joined tab is still being dragged');
 
     cursorPoint = { x: bounds.x + 36, y: bounds.y + 120 };

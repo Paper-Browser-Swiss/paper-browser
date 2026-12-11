@@ -25,8 +25,8 @@ const { settingsPage, parseSettingsURL, preferenceSections, privateSections } = 
 const TAB_ROW_HEIGHT = 34;
 const CHROME_HEIGHT = 76;
 const SW_RESTORE = 9;
-const WM_CANCELMODE = 0x001f;
 const WM_SYSCOMMAND = 0x0112;
+const WM_LBUTTONUP = 0x0202;
 const WM_MOVING = 0x0216;
 const WM_ENTERSIZEMOVE = 0x0231;
 const WM_EXITSIZEMOVE = 0x0232;
@@ -86,7 +86,8 @@ function windowsMouse() {
       // Windows keeps the drag in its native move loop until release or cancellation.
       sendMessage.async(nativeWindowHandle(window), WM_SYSCOMMAND, SC_MOVE | HTCAPTION, point, done);
     },
-    cancelMove: (window) => postMessage(nativeWindowHandle(window), WM_CANCELMODE, 0, 0),
+    // Finish the window's move at its current position. The physical button stays held for the tab drag.
+    finishMove: (window) => postMessage(nativeWindowHandle(window), WM_LBUTTONUP, 0, 0),
   };
 }
 
@@ -120,6 +121,7 @@ async function createBrowserWindow(services, options = {}) {
   let pendingFilter = '';
   let checkingUpdate = false;
   let tabWindowDrag;
+  let incomingTabFrame;
   let tabStripRight;
   let passwordSuggestion;
   const extensionIcons = new Map();
@@ -166,7 +168,7 @@ async function createBrowserWindow(services, options = {}) {
     return cached;
   }
 
-  function publish() {
+  function publish(tabHandoff) {
     if (!window || window.isDestroyed() || closing) return;
     const tab = activeTab();
     if (!tab) return;
@@ -184,6 +186,7 @@ async function createBrowserWindow(services, options = {}) {
     };
     const state = {
       activeId,
+      tabHandoff,
       panel,
       settingsURL: settingsPage(panel)?.url || '',
       version: app.getVersion(),
@@ -292,6 +295,10 @@ async function createBrowserWindow(services, options = {}) {
     view.setBackgroundColor(settings.themeMode === 'dark' ? '#191b20' : '#eef2f7');
     view.webContents.on('will-frame-navigate', (event) => event.preventDefault());
     view.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    view.webContents.on('focus', dismissSearchSuggestions);
+    view.webContents.on('before-mouse-event', (_event, mouse) => {
+      if (mouse.type === 'mouseDown') dismissSearchSuggestions();
+    });
     installShortcuts(view.webContents);
     void view.webContents.loadURL(settingsPage(panel).url).catch(() => notice('Paper couldn’t open Settings.'));
     return view;
@@ -302,7 +309,7 @@ async function createBrowserWindow(services, options = {}) {
     window.webContents.send('paper:focus-address', showRecent);
   }
 
-  function selectTab(id, focus = true) {
+  function selectTab(id, focus = true, tabHandoff) {
     if (!tabs.has(id)) return;
     extensionPanels?.close(false);
     const previous = activeTab();
@@ -317,7 +324,7 @@ async function createBrowserWindow(services, options = {}) {
     panel = activeTab().sections?.[activeTab().sectionIndex] || '';
     clearSuggestions();
     showActivePage();
-    publish();
+    publish(tabHandoff);
     if (!focus) return;
     const tab = activeTab();
     if (panel) settingsView.webContents.focus();
@@ -523,6 +530,12 @@ async function createBrowserWindow(services, options = {}) {
     });
     on('zoom-changed', (_event, direction) => {
       if (tab.id === activeId && !panel && !dialogs.isOpen) setZoom(tab, direction === 'in' ? 1 : -1);
+    });
+    on('focus', () => {
+      if (tab.id === activeId && attached === tab.view) dismissSearchSuggestions();
+    });
+    on('before-mouse-event', (_event, mouse) => {
+      if (mouse.type === 'mouseDown' && tab.id === activeId && attached === tab.view) dismissSearchSuggestions();
     });
     on('enter-html-full-screen', () => {
       clearSuggestions();
@@ -743,7 +756,7 @@ async function createBrowserWindow(services, options = {}) {
     if (!tabs.size) window.close();
   }
 
-  function transferTab(tab, target, replaceBlank, focus, before = null) {
+  function transferTab(tab, target, replaceBlank, focus, before = null, tabHandoff) {
     if (closing || !target || target === api || target.window.isDestroyed() || target.browsing !== browsing ||
         tabs.get(tab.id) !== tab || tab.fullscreen) return false;
     const id = tab.id;
@@ -760,7 +773,7 @@ async function createBrowserWindow(services, options = {}) {
     }
     tab.detach?.();
     tabs.delete(id);
-    target.accept(tab, replaceBlank, focus, before);
+    target.accept(tab, replaceBlank, focus, before, tabHandoff);
     if (tabs.size) publish();
     return true;
   }
@@ -780,13 +793,25 @@ async function createBrowserWindow(services, options = {}) {
     try {
       const before = await entry.window.webContents.executeJavaScript('tabDropSlot(' + x + ')');
       if (tabWindowDrag !== drag || (drag.released && !drag.focus)) return;
-      const currentX = entry.tabDropPoint(drag.releasePoint || screen.getCursorScreenPoint());
-      if (currentX === undefined || !drag.source.transferDraggedTab(drag.tab, entry, before)) return;
+      const point = drag.releasePoint || screen.getCursorScreenPoint();
+      const currentX = entry.tabDropPoint(point);
+      if (currentX === undefined) return;
+      const floating = drag.floating.window;
+      const bounds = entry.window.getContentBounds();
+      const from = drag.mouse && drag.source === drag.floating ? floating.getContentBounds() :
+        { x: point.x - drag.offset.x, y: point.y - drag.offset.y };
+      const handoff = { x: currentX, grabX: drag.offset.x, left: from.x - bounds.x, top: from.y - bounds.y };
+      if (!drag.source.transferDraggedTab(drag.tab, entry, before, handoff)) return;
       drag.source.setDraggedTabPosition(null);
       drag.source = entry;
       drag.lastStripX = currentX;
-      entry.setDraggedTabPosition({ id: drag.tab.id, x: currentX, grabX: drag.offset.x });
-      drag.floating.window.hide();
+      if (floating.isVisible()) await entry.waitForTabFrame(drag.tab.id);
+      if (tabWindowDrag !== drag) return;
+      if (entry.window.isDestroyed()) {
+        void finishTabWindowDrag(drag.id, false);
+        return;
+      }
+      if (!floating.isDestroyed()) floating.hide();
       entry.window.moveTop();
     } catch {
       // The destination may have closed while its tab strip was being read.
@@ -895,7 +920,7 @@ async function createBrowserWindow(services, options = {}) {
     target.hookWindowMessage(WM_ENTERSIZEMOVE, () => { entered = true; });
     target.hookWindowMessage(WM_MOVING, () => {
       if (tabWindowDrag !== drag || joining || services.allWindows().length < 2 || !mouse.primaryDown()) return;
-      if (findTabDropTarget(drag, screen.getCursorScreenPoint())) joining = Boolean(mouse.cancelMove(target));
+      if (findTabDropTarget(drag, screen.getCursorScreenPoint())) joining = Boolean(mouse.finishMove(target));
     });
     target.hookWindowMessage(WM_EXITSIZEMOVE, () => { released = !mouse.primaryDown(); });
     mouse.move(target, () => {
@@ -1659,9 +1684,20 @@ async function createBrowserWindow(services, options = {}) {
     suggestions.clear(field);
   }
 
+  function dismissSearchSuggestions() {
+    suggestions.clear('address');
+    suggestions.clear('search');
+  }
+
   function matchingSuggestions(field, term) {
     const options = { includeWebsites: field === 'address' };
     return term === '' ? library.recentSuggestions(options) : library.suggest(term, options);
+  }
+
+  function dismissLibrarySuggestion(item, field, term) {
+    const error = updateLibrary(() => library.dismissSuggestion(item));
+    if (error) { notice(error); return null; }
+    return matchingSuggestions(field, term);
   }
 
   function currentPasswordSuggestion(context) {
@@ -1846,6 +1882,10 @@ async function createBrowserWindow(services, options = {}) {
       if (!tabWindowDrag?.mouse || value?.escape === true) void finishTabWindowDrag(value?.id, value?.focus === true);
       return;
     }
+    if (action === 'tab-drag-presented') {
+      if (incomingTabFrame?.id === value) incomingTabFrame.done();
+      return;
+    }
     if (dialogs.isOpen) {
       dialogs.focus();
       return;
@@ -2002,11 +2042,7 @@ async function createBrowserWindow(services, options = {}) {
         break;
       case 'suggest-step': if (value) suggestions.step(value); break;
       case 'suggest-dismiss':
-        if (!privateMode && value) suggestions.dismiss(value, (item) => {
-          const error = updateLibrary(() => library.dismissSuggestion(item));
-          if (error) { notice(error); return null; }
-          return matchingSuggestions(value.field, value.term);
-        });
+        if (!privateMode && value) suggestions.dismiss(value, dismissLibrarySuggestion);
         break;
       case 'suggest-accept':
         if (value && !suggestions.accept(value) && value.fallback) submitAddress(value.fallback);
@@ -2139,6 +2175,7 @@ async function createBrowserWindow(services, options = {}) {
   window.on('blur', () => { clearSuggestions(); dialogs.dismissMenu(); extensionPanels.close(false); });
   window.on('close', () => {
     closing = true;
+    incomingTabFrame?.done();
     const drag = tabWindowDrag;
     tabWindowDrag = undefined;
     if (drag) {
@@ -2183,13 +2220,13 @@ async function createBrowserWindow(services, options = {}) {
     snapshot: () => ({ tabs: [...tabs.values()].map((tab) =>
       settingsPage(tab.sections?.[tab.sectionIndex])?.url || (!tab.source && webURL(tab.url)?.href) || ''),
       activeIndex: [...tabs.keys()].indexOf(activeId) }),
-    accept(tab, replaceBlank, focus = true, before = null) {
+    accept(tab, replaceBlank, focus = true, before = null, tabHandoff) {
       if (replaceBlank && tabs.size === 1 && !activeTab()?.url) tabs.delete(activeId);
       tab.id = nextId++;
       if (tab.view) createView(tab, tab.view);
       tabs.set(tab.id, tab);
       if (tabs.has(before)) reorderTabs({ id: tab.id, before }, false);
-      selectTab(tab.id, focus);
+      selectTab(tab.id, focus, tabHandoff && { ...tabHandoff, id: tab.id });
     },
     tabDropPoint(point, continuing = false) {
       if (closing || dialogs.isOpen || window.isDestroyed() || !window.isVisible() || window.isMinimized() || window.isFullScreen()) return;
@@ -2205,8 +2242,21 @@ async function createBrowserWindow(services, options = {}) {
     setDraggedTabPosition(position) {
       if (!closing && !window.isDestroyed()) window.webContents.send('paper:dragged-tab-position', position);
     },
-    transferDraggedTab(tab, destination, before) {
-      return transferTab(tab, destination, false, false, before);
+    transferDraggedTab(tab, destination, before, tabHandoff) {
+      return transferTab(tab, destination, false, false, before, tabHandoff);
+    },
+    waitForTabFrame(id) {
+      incomingTabFrame?.done();
+      return new Promise((resolve) => {
+        const done = () => {
+          clearTimeout(timer);
+          incomingTabFrame = undefined;
+          resolve();
+        };
+        // A covered destination can be throttled. Bound the wait for its next frame.
+        const timer = setTimeout(done, 80);
+        incomingTabFrame = { id, done };
+      });
     },
     completeDraggedTab(tab, focus, before) {
       if (tabs.get(tab.id) !== tab || closing || window.isDestroyed()) return;
@@ -2234,6 +2284,9 @@ async function createBrowserWindow(services, options = {}) {
     },
     pickSuggestion(event, token, index) {
       if (suggestions.isSender(event)) suggestions.pick(token, index);
+    },
+    dismissSuggestion(event, token, index) {
+      if (!privateMode && suggestions.isSender(event) && suggestions.dismissAt(token, index, dismissLibrarySuggestion)) focusAddress();
     },
     respondToDialog: (event, token, response, values) => dialogs.receive(event, token, response, values),
     noticeAction: (event, action, value) => notices.receive(event, action, value),

@@ -1,4 +1,5 @@
 const TAB_SWAP_OVERLAP = 0.55;
+const TAB_ARRIVAL_MS = 140;
 
 function tabDropSlot(x) {
   const strip = document.getElementById('tabs');
@@ -53,28 +54,43 @@ function createTabMotion(strip, send, restore) {
     }
   }
 
-  const place = (row, offset) => { row.style.translate = offset ? `${offset}px` : ''; };
+  const place = (row, offset, top = 0) => {
+    row.style.translate = top ? `${offset}px ${top}px` : offset ? `${offset}px` : '';
+  };
   const translation = (row) => Number.parseFloat(row.style.translate) || 0;
   const capture = () => new Map([...strip.children].map((row) => [row, row.getBoundingClientRect().left]));
+
+  function advance(spring, elapsed) {
+    for (let remaining = elapsed; remaining > 0;) {
+      const dt = Math.min(remaining, .008);
+      spring.velocity -= (430 * (spring.offset - spring.target) + 36 * spring.velocity) * dt;
+      spring.offset += spring.velocity * dt;
+      remaining -= dt;
+    }
+    return Math.abs(spring.offset - spring.target) < .2 && Math.abs(spring.velocity) < 4;
+  }
 
   function step(now) {
     const elapsed = Math.min((now - (lastFrame ?? now - 16)) / 1000, .032);
     lastFrame = now;
     const current = preview();
     if (current?.pointerX !== undefined && (current.pending || current.scrolling || !current.layout)) slide(current, elapsed);
+    if (current?.arrival) {
+      const arrival = current.arrival;
+      arrival.started ??= now;
+      arrival.remaining = reducedMotion.matches ? 0 : Math.max(0, 1 - (now - arrival.started) / TAB_ARRIVAL_MS) ** 3;
+      placePreview(current);
+      if (!arrival.remaining) current.arrival = undefined;
+    }
     for (const [row, spring] of springs) {
-      for (let remaining = elapsed; remaining > 0;) {
-        const dt = Math.min(remaining, .008);
-        spring.velocity -= (430 * (spring.offset - spring.target) + 36 * spring.velocity) * dt;
-        spring.offset += spring.velocity * dt;
-        remaining -= dt;
-      }
-      if (!row.isConnected || reducedMotion.matches || (Math.abs(spring.offset - spring.target) < .2 && Math.abs(spring.velocity) < 4)) {
+      const horizontalSettled = advance(spring, elapsed);
+      const verticalSettled = !spring.vertical || advance(spring.vertical, elapsed);
+      if (!row.isConnected || reducedMotion.matches || (horizontalSettled && verticalSettled)) {
         place(row, row.isConnected ? spring.target : 0);
         springs.delete(row);
-      } else place(row, spring.offset);
+      } else place(row, spring.offset, spring.vertical?.offset);
     }
-    frame = springs.size || current?.scrolling ? requestAnimationFrame(step) : undefined;
+    frame = springs.size || current?.scrolling || current?.arrival ? requestAnimationFrame(step) : undefined;
     if (!frame) {
       lastFrame = undefined;
       closeDragSpace();
@@ -82,13 +98,15 @@ function createTabMotion(strip, send, restore) {
   }
 
   function settle(row, offset, velocity = 0, target = 0) {
-    if (reducedMotion.matches || (Math.abs(offset - target) <= .2 && Math.abs(velocity) < 4)) {
+    const top = Number.parseFloat(row.style.translate.split(' ')[1]) || 0;
+    if (reducedMotion.matches || (Math.abs(offset - target) <= .2 && Math.abs(velocity) < 4 && Math.abs(top) <= .2)) {
       springs.delete(row);
       place(row, target);
       return;
     }
-    springs.set(row, { offset, velocity, target });
-    place(row, offset);
+    const vertical = Math.abs(top) > .2 ? { offset: top, velocity: 0, target: 0 } : undefined;
+    springs.set(row, { offset, velocity, target, vertical });
+    place(row, offset, top);
     schedule();
   }
 
@@ -188,7 +206,19 @@ function createTabMotion(strip, send, restore) {
       const offset = spring?.offset ?? translation(other.tab);
       if ((spring?.target ?? offset) !== target) settle(other.tab, offset, spring?.velocity, target);
     }
-    place(row, draggedLeft - start - moving.left);
+    current.offset = draggedLeft - start - moving.left;
+    if (current.entry && !reducedMotion.matches) {
+      const { left, top } = current.entry;
+      current.arrival = { x: Math.max(-width, Math.min(width, left - draggedLeft)),
+        y: Math.max(-32, Math.min(32, top - strip.getBoundingClientRect().top)), remaining: 1 };
+    }
+    current.entry = undefined;
+    placePreview(current);
+  }
+
+  function placePreview({ row, offset, arrival }) {
+    const remaining = arrival?.remaining ?? 0;
+    place(row, offset + (arrival?.x ?? 0) * remaining, (arrival?.y ?? 0) * remaining);
   }
 
   function queueSlide(current, x) {
@@ -209,8 +239,7 @@ function createTabMotion(strip, send, restore) {
     return before;
   }
 
-  window.paper.onDraggedTabPosition((position) => {
-    if (!position) return endExternalDrag();
+  function startExternalDrag(position) {
     if (position.id <= completedExternalId) return;
     const row = strip.querySelector(`[data-tab-id="${position.id}"]`);
     if (!row) return;
@@ -221,7 +250,24 @@ function createTabMotion(strip, send, restore) {
       openDragSpace();
       row.classList.add('dragging');
     }
-    queueSlide(external, position.x);
+    return external;
+  }
+
+  function receiveTab(position, previousPositions) {
+    const current = startExternalDrag(position);
+    if (previousPositions) animateFrom(previousPositions);
+    if (!current) return;
+    current.pointerX = position.x;
+    current.entry = position;
+    slide(current, 0);
+    schedule();
+    requestAnimationFrame(() => send('tab-drag-presented', position.id));
+  }
+
+  window.paper.onDraggedTabPosition((position) => {
+    if (!position) return endExternalDrag();
+    const current = startExternalDrag(position);
+    if (current) queueSlide(current, position.x);
   });
 
   strip.addEventListener('pointerdown', (event) => {
@@ -293,5 +339,5 @@ function createTabMotion(strip, send, restore) {
     }
   });
 
-  return { capture, animateFrom, endExternalDrag, reordering: () => external || (drag?.active && !drag.windowDrag) };
+  return { capture, animateFrom, receiveTab, endExternalDrag, reordering: () => external || (drag?.active && !drag.windowDrag) };
 }

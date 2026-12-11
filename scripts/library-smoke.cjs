@@ -346,6 +346,12 @@ async function runLibraryChecks({ window, activeTab, site, until, click, inspect
   })()`);
   const recentPopup = await popupContaining('blue folded paper');
   await popupContaining('Paper second page');
+  const addressBounds = await inspect(`(() => {
+    const { x, width } = document.querySelector('.address').getBoundingClientRect();
+    return { x: Math.round(x), width: Math.round(width) };
+  })()`);
+  assert.deepEqual({ x: recentPopup.getBounds().x, width: recentPopup.getBounds().width }, addressBounds,
+    'the dropdown spans the full address bar');
   assert.deepEqual(await selection('address'), ['', 0, 0]);
   assert.equal(await recentPopup.webContents.executeJavaScript('!!document.querySelector("button.active")'), false);
   const earlierSearches = submissions.length;
@@ -397,6 +403,57 @@ async function runLibraryChecks({ window, activeTab, site, until, click, inspect
   assert.ok(savedLibrary.dismissedSuggestions.includes('favorite:' + first.id));
   await type('address', 'paper second');
   assert.equal(await inspect('document.querySelector("#address").getAttribute("aria-expanded")'), 'false');
+
+  const wasVisible = window.isVisible();
+  window.show();
+  window.focus();
+  window.webContents.focus();
+  try {
+    await until(() => window.isFocused(), 'focused browser for suggestion mouse input');
+    await type('address', site + '/next');
+    await submit('address');
+    await until(() => activeTab().url === site + '/next' && activeTab().committed && !activeTab().loading &&
+      window.contentView.children.includes(activeTab().view), 'visible webpage under suggestions');
+    await type('address', '');
+    const removable = await popupContaining('blue folded paper');
+    const popupWidth = removable.getBounds().width;
+    await until(() => removable.webContents.executeJavaScript('innerWidth === ' + popupWidth),
+      'the suggestion renderer has the full dropdown width');
+    if (preview) {
+      const screenshot = await removable.webContents.capturePage();
+      await fs.writeFile(path.join(artifacts, 'address-suggestions.png'), screenshot.toPNG());
+    }
+    const removePoint = await removable.webContents.executeJavaScript(`(() => {
+      const button = document.querySelector('[aria-label="Remove suggestion for blue folded paper"]');
+      const { x, y, width, height } = button.getBoundingClientRect();
+      return { x: Math.round(x + width / 2), y: Math.round(y + height / 2) };
+    })()`);
+    const beforeRemove = submissions.length;
+    for (const type of ['mouseDown', 'mouseUp']) {
+      removable.webContents.sendInputEvent({ type, ...removePoint, button: 'left', clickCount: 1 });
+    }
+    await until(() => suggestionsView()?.webContents.executeJavaScript(`
+      !document.querySelector('[aria-label="Remove suggestion for blue folded paper"]') &&
+      Boolean(document.querySelector('.suggestion-choice'))
+    `), 'clicking X dismisses only that suggestion');
+    assert.equal(submissions.length, beforeRemove, 'dismissing a suggestion never navigates');
+    assert.ok((await readLibrary()).history.some(({ query }) => query === 'blue folded paper'));
+    await until(() => inspect('document.activeElement.id === "address"'), 'removing a suggestion keeps address focus');
+    const guest = activeTab().view.webContents;
+    let closedOnPress;
+    guest.on('before-mouse-event', function checkDismiss(_event, mouse) {
+      if (mouse.type !== 'mouseDown') return;
+      closedOnPress = !suggestionsView();
+      guest.off('before-mouse-event', checkDismiss);
+    });
+    guest.sendInputEvent({ type: 'mouseDown', x: 10, y: 65, button: 'left', clickCount: 1 });
+    await until(() => closedOnPress !== undefined, 'the webpage receives the outside mouse press');
+    guest.sendInputEvent({ type: 'mouseUp', x: 10, y: 65, button: 'left', clickCount: 1 });
+    assert.equal(closedOnPress, true, 'the dropdown closes before dispatching the outside press to the webpage');
+    console.log('Address recommendations verified full width, individual removal, and dismissal on an outside mouse press.');
+  } finally {
+    if (!wasVisible) window.hide();
+  }
 
   await menuItem('Search history');
   await until(() => settings.visible('history'), 'reopened search history');

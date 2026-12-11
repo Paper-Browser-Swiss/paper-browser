@@ -51,21 +51,22 @@ class Suggestions {
 
   layout() {
     if (this.view && this.state && !this.window.isDestroyed()) {
-      const { anchor, items } = this.state;
+      const { anchor, items, field } = this.state;
       const [width, height] = this.window.getContentSize();
       const fullHeight = items.length * ROW_HEIGHT + 2;
-      const popupWidth = Math.max(1, Math.min(Math.round(anchor.width), width - 16, 640));
+      const limit = field === 'address' ? width - 16 : Math.min(width - 16, 640);
+      const popupWidth = Math.max(1, Math.min(Math.round(anchor.width), limit));
       const x = Math.max(8, Math.min(width - popupWidth - 8, Math.round(anchor.x)));
       const below = Math.max(0, height - Math.round(anchor.bottom) - 8);
       const above = Math.max(0, Math.round(anchor.top) - 8);
       const openBelow = below >= fullHeight || below >= above;
       const popupHeight = Math.max(1, Math.min(fullHeight, openBelow ? below : above));
       const y = openBelow ? Math.round(anchor.bottom) + 4 : Math.round(anchor.top) - popupHeight - 4;
+      this.view.setBounds({ x, y, width: popupWidth, height: popupHeight });
       if (!this.attached) {
         this.window.contentView.addChildView(this.view);
         this.attached = true;
       }
-      this.view.setBounds({ x, y, width: popupWidth, height: popupHeight });
     }
   }
 
@@ -73,7 +74,7 @@ class Suggestions {
     if (!this.state || this.window.isDestroyed()) return;
     const { token, field, term, edit, items, selected, inline } = this.state;
     this.layout();
-    if (this.ready) this.view.webContents.send('paper:suggestion-items', { token, items, selected, theme: this.theme() });
+    if (this.ready) this.view.webContents.send('paper:suggestion-items', { token, items, selected, field, theme: this.theme() });
     if (field === 'password') return;
     this.window.webContents.send('paper:suggestion-state', {
       field, term, edit, count: items.length, selected, label: items[selected]?.label || '',
@@ -100,14 +101,25 @@ class Suggestions {
   dismiss({ field, term, edit } = {}, getRemaining) {
     const state = this.state;
     if (!state || state.field !== field || field === 'password' || state.term !== term || state.edit !== edit) return;
-    const item = state.items[state.selected];
+    this.dismissAt(state.token, state.selected, getRemaining);
+  }
+
+  dismissAt(token, index, getRemaining) {
+    const state = this.state;
+    if (!state || state.token !== token || state.field === 'password' || !Number.isInteger(index)) return;
+    const item = state.items[index];
     if (!item) return;
-    const remaining = getRemaining(item);
+    const remaining = getRemaining(item, state.field, state.term);
     if (!remaining) return;
-    if (!remaining.length) return this.clear(field);
-    this.state = { ...state, items: remaining, selected: Math.min(state.selected, remaining.length - 1),
+    if (!remaining.length) {
+      this.clear(state.field);
+      return true;
+    }
+    const selected = state.selected > index ? state.selected - 1 : state.selected;
+    this.state = { ...state, items: remaining, selected: Math.min(selected, remaining.length - 1),
       inline: -1, token: ++this.serial };
     this.render();
+    return true;
   }
 
   pick(token, index) {

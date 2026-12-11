@@ -234,7 +234,8 @@ async function start() {
     const window = tab.owner();
     if (window && !window.isDestroyed()) windows.get(window.webContents.id)?.passwordIntent(event, intent, url, value).catch(() => {});
   });
-  for (const [channel, method] of [['paper:suggestion-pick', 'pickSuggestion'], ['paper:dialog-response', 'respondToDialog'],
+  for (const [channel, method] of [['paper:suggestion-pick', 'pickSuggestion'], ['paper:suggestion-dismiss', 'dismissSuggestion'],
+    ['paper:dialog-response', 'respondToDialog'],
     ['paper:notice-action', 'noticeAction']]) {
     ipcMain.on(channel, (event, ...args) => { for (const entry of windows.values()) entry[method](event, ...args); });
   }

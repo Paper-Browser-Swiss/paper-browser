@@ -95,12 +95,18 @@ function settingsChecks(window, until) {
     const custom = '[data-setting="customSearch"]';
     const customRow = `document.querySelector('${custom}').closest('.setting-line')`;
     const savedURL = 'https://search.example.test/?q={query}';
+    const addressPrompt = (value) => window.webContents.executeJavaScript(
+      'document.getElementById("address").placeholder === ' + JSON.stringify(value));
     assert.equal(await inspect(customRow + '.hidden'), true);
+    await input('#search-engine', 'google');
+    await until(() => addressPrompt('Search Google or type a URL'), 'the address bar names Google');
     await input('#search-engine', 'custom');
     await until(async () => (await read()).searchEngine === 'custom' && await inspect('!' + customRow + '.hidden'),
       'select Custom before entering its URL');
+    await until(() => addressPrompt('Search or type a URL'), 'a custom engine uses the generic address prompt');
     await input('#search-engine', 'duckduckgo');
     await until(() => inspect(customRow + '.hidden'), 'inactive custom settings are hidden');
+    await until(() => addressPrompt('Search DuckDuckGo or type a URL'), 'the address prompt updates for DuckDuckGo');
 
     await select('bookmarks');
     await input('#settings-query', 'custom search', 'input');

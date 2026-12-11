@@ -11,22 +11,41 @@ ul {
   border-radius: 5px;
   background: var(--panel);
 }
+li {
+  display: flex;
+  align-items: center;
+}
 li button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.suggestion-choice {
   display: flex;
   align-items: center;
   gap: 10px;
   height: 38px;
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   text-align: left;
-  border: 0;
-  background: transparent;
   padding: 0 12px;
-  color: inherit;
+  padding-right: 6px;
   font: inherit;
   font-size: 13px;
-  cursor: pointer;
 }
-li button:is(:hover, :focus-visible, .active) { background: var(--highlight); }
+li:is(:hover, :has(.suggestion-choice:is(:focus-visible, .active))) { background: var(--highlight); }
+.suggestion-dismiss {
+  display: grid;
+  flex: 0 0 28px;
+  height: 28px;
+  place-items: center;
+  margin-right: 5px;
+  border-radius: 4px;
+  padding: 0;
+}
+.suggestion-dismiss:is(:hover, :focus-visible) { background: var(--hover); }
+.suggestion-dismiss .glyph { width: auto; font-size: 10px; }
 .glyph { width: 14px; flex: none; color: var(--muted); }
 .label, .hint { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .label { flex: 1; }

@@ -1,5 +1,17 @@
 # Paper Windows build record
 
+## 0.3.0-beta.19 Tab handoff and address suggestions
+
+Built for Windows x64 on 11 December 2026.
+
+| Artifact | Value |
+| --- | --- |
+| Installer | `Paper-Setup-0.3.0-beta.19-x64.exe` |
+| Bytes | 127,374,446 |
+| SHA-256 | `83bd2b03a4f472bc3aa6bf5171285d41a44af76f841d799da54b7b3592af07af` |
+
+All 25 unit tests and the Chromium smoke suite passed. Windows mouse input verified that the floating window stays at the join point until it hides, and Chromium checked the arriving tab's first position. Browser checks verified dynamic search prompts, full-width address suggestions, individual dismissal with the X, and dismissal before an outside mouse press reaches the webpage. The packaged files match the tested source, and the Ed25519 update manifest matches the installer.
+
 ## 0.3.0-beta.18 Tab strip motion
 
 Built for Windows x64 on 11 December 2026.

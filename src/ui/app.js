@@ -98,8 +98,9 @@ function syncTabs(state) {
     view.muteIcon.textContent = tab.muted ? '\uE74F' : '\uE767';
     view.muteIcon.dataset.icon = tab.muted ? 'muted' : 'volume';
   }
-  if (previousPositions) tabMotion.animateFrom(previousPositions);
-  if (scrollToSelected && reconcileOrder) {
+  if (state.tabHandoff) tabMotion.receiveTab(state.tabHandoff, previousPositions);
+  else if (previousPositions) tabMotion.animateFrom(previousPositions);
+  if (scrollToSelected && reconcileOrder && !state.tabHandoff) {
     tabElements.get(state.activeId).row.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 }
@@ -143,6 +144,10 @@ function render(state) {
   }
   const shownURL = state.settingsURL || active.document || active.url;
   if (!addressEdited && address.value !== shownURL) address.value = shownURL;
+  if (state.searchEngine !== previous?.searchEngine) {
+    const engine = state.searchEngines.find(({ id }) => id === state.searchEngine && id !== 'custom');
+    address.placeholder = engine ? `Search ${engine.label} or type a URL` : 'Search or type a URL';
+  }
   const secure = shownURL.startsWith('https:') && active.committed && !active.error;
   const connection = byId('connection');
   connection.disabled = !shownURL || Boolean(state.settingsURL || active.document);
@@ -207,9 +212,13 @@ function discardCompletion(input) {
 function renderSuggestions(state) {
   if (state) {
     const input = byId(state.field);
-    const selected = selectedCompletion(input);
+    let selected = selectedCompletion(input);
     if (state.edit !== lastSuggestionEdit || document.activeElement !== input ||
         (selected?.term || input.value) !== state.term) return;
+    if (selected && state.completion !== selected.value) {
+      discardCompletion(input);
+      selected = null;
+    }
     if (!selected && state.selected < 0 && state.completion &&
         input.selectionStart === input.value.length && input.selectionEnd === input.value.length) {
       input.value = state.completion;
@@ -259,13 +268,24 @@ function bindSearch(form, input, anchor = form) {
     }
   });
   input.addEventListener('compositionend', () => suggest());
-  input.addEventListener('blur', () => {
+  function dismiss() {
+    lastSuggestionEdit++;
     completionRequested = false;
     discardCompletion(input);
-    const edit = lastSuggestionEdit;
-    setTimeout(() => {
-      if (edit === lastSuggestionEdit && document.activeElement !== input) act('suggest-close', field);
-    }, 180);
+    if (suggestionState?.field === field) renderSuggestions(null);
+    act('suggest-close', field);
+  }
+  document.addEventListener('pointerdown', (event) => {
+    if (event.target !== input && (suggestionState?.field === field || document.activeElement === input)) dismiss();
+  }, true);
+  input.addEventListener('blur', (event) => {
+    if (event.relatedTarget) dismiss();
+    else {
+      const edit = lastSuggestionEdit;
+      queueMicrotask(() => {
+        if (edit === lastSuggestionEdit && document.hasFocus() && document.activeElement !== input) dismiss();
+      });
+    }
   });
   input.addEventListener('keydown', (event) => {
     if (event.isComposing) return;
