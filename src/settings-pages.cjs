@@ -14,7 +14,7 @@ const privateSections = new Set(['settings', 'about']);
 const assets = new Map([
   ['settings.css', 'text/css'], ['style.css', 'text/css'], ['themes.css', 'text/css'],
   ['settings.js', 'text/javascript'], ['settings-search.js', 'text/javascript'], ['library.js', 'text/javascript'], ['logo.png', 'image/png'],
-  ['extension-icon.js', 'text/javascript'],
+  ['extension-icon.js', 'text/javascript'], ['focus-modality.js', 'text/javascript'],
   ['folds.webp', 'image/webp'],
   ...['pink', 'red', 'green', 'dark', 'light', 'blue-dark', 'pink-dark', 'red-dark', 'green-dark']
     .map((theme) => [`logo-${theme}.png`, 'image/png']),

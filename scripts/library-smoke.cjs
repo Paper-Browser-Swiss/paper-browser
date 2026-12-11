@@ -186,6 +186,29 @@ async function runLibraryChecks({ window, activeTab, site, until, click, inspect
 
   await click('#new-tab');
   await until(() => inspect('!document.querySelector("#home").hidden'), 'start page');
+  window.showInactive();
+  try {
+    window.focus();
+    await until(() => window.isFocused(), 'focused start-page test window');
+    const position = await inspect(`(() => {
+      const bounds = document.querySelector('#search').getBoundingClientRect();
+      return { x: Math.round(bounds.left + bounds.width / 2), y: Math.round(bounds.top + bounds.height / 2) };
+    })()`);
+    const pressSearch = () => {
+      for (const type of ['mouseDown', 'mouseUp']) {
+        window.webContents.sendInputEvent({ type, ...position, button: 'left', clickCount: 1 });
+      }
+    };
+    const searchHasOutline = (visible) => inspect(`document.activeElement.id === 'search' &&
+      (getComputedStyle(document.querySelector('#search-form')).outlineStyle !== 'none') === ${visible}`);
+    pressSearch();
+    await until(() => searchHasOutline(false), 'clicking the start-page search leaves its ring hidden');
+    await inspect('document.querySelector("#menu").focus()');
+    for (const type of ['keyDown', 'keyUp']) window.webContents.sendInputEvent({ type, keyCode: 'Tab' });
+    await until(() => searchHasOutline(true), 'Tab into the start-page search shows its ring');
+    pressSearch();
+    await until(() => searchHasOutline(false), 'clicking the already-focused search clears its ring');
+  } finally { window.hide(); }
   await until(() => inspect('document.querySelectorAll(".favorite-link").length === 1'), 'favorite on start page');
   await until(() => inspect('document.querySelector(".favorite-initial img")?.naturalWidth === 32'),
     'saved favorite favicon on the start page');
@@ -204,14 +227,17 @@ async function runLibraryChecks({ window, activeTab, site, until, click, inspect
   }
 
   await type('search', 'paper start');
+  await settle(120);
+  assert.equal(suggestionsView(), undefined, 'the start-page search excludes matching bookmarks');
+  await type('address', 'paper start');
   const homePopup = await popupContaining('Paper start');
   if (preview) {
     await settle(22_000);
   }
-  await key('search', 'ArrowDown');
+  await key('address', 'ArrowDown');
   await until(() => homePopup.webContents.executeJavaScript('!!document.querySelector("button.active")'),
     'keyboard-selected favorite');
-  await submit('search');
+  await submit('address');
   await until(() => activeTab().url === site + '/' && activeTab().committed, 'favorite selected by keyboard');
   if (preview) window.hide();
   assert.deepEqual((await readLibrary()).history, []);
@@ -241,6 +267,17 @@ async function runLibraryChecks({ window, activeTab, site, until, click, inspect
   await settings.click('#close-settings');
   await click('#new-tab');
   await until(() => inspect('!document.querySelector("#home").hidden'), 'new start page for query recommendation');
+  await inspect(`(() => {
+    const field = document.querySelector('#search');
+    field.value = '';
+    field.focus();
+    field.click();
+  })()`);
+  const recentSearchPopup = await popupContaining('blue folded paper');
+  await until(() => inspect('document.querySelector("#search").getAttribute("aria-expanded") === "true"'),
+    'recent searches expand on the focused start-page field');
+  assert.deepEqual(await recentSearchPopup.webContents.executeJavaScript(
+    '[...document.querySelectorAll("li .hint")].map(item => item.textContent)'), ['Search history']);
   await type('search', 'blue fold');
   const historyPopup = await popupContaining('Search history');
   assert.equal(submissions.length, 1);
@@ -291,8 +328,13 @@ async function runLibraryChecks({ window, activeTab, site, until, click, inspect
   await until(() => inspect('!document.querySelector("#home").hidden'), 'start page for a one-letter draft');
   for (const field of ['search', 'address']) {
     await type(field, 'y', true);
-    await popupContaining('youtube.com');
-    assert.deepEqual(await selection(field), ['youtube.com', 1, 11]);
+    const expected = field === 'address' ? 'youtube.com' : 'youtube';
+    const popup = await popupContaining(expected);
+    if (field === 'search') {
+      assert.deepEqual(await popup.webContents.executeJavaScript(
+        '[...document.querySelectorAll("li .label")].map(item => item.textContent)'), ['youtube']);
+    }
+    assert.deepEqual(await selection(field), [expected, 1, expected.length]);
     await inspect('document.querySelector("#menu").focus()');
     assert.equal((await selection(field))[0], 'y', 'keep the typed letter when focus leaves ' + field);
   }
@@ -374,7 +416,7 @@ async function runLibraryChecks({ window, activeTab, site, until, click, inspect
   await until(() => inspect('document.querySelectorAll(".tab").length === 3'), 'closed library test tab');
   await click('.tab.active .tab-close');
   await until(() => inspect('document.querySelectorAll(".tab").length === 2'), 'restored initial tabs');
-  console.log('Library smoke checks passed: local history and favorites, empty address suggestions, inline completion, keyboard and mouse selection, and clearing history.');
+  console.log('Library smoke checks passed: local history and favorites, start-page search focus and search-only suggestions, address suggestions, inline completion, and clearing history.');
 }
 
 module.exports = { runLibraryChecks };

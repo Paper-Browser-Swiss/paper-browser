@@ -118,6 +118,7 @@ async function runThemeChecks({ window, services, inspect, click, openSettings, 
   assert.equal(await inspect('document.querySelector(".wordmark img").decode().then(() => document.querySelector(".wordmark img").naturalWidth)'), 512);
   await inspect('document.querySelector("#search").value = ""');
   await capture('paper-start-dark.png');
+  services.library.search('paper theme fixture');
   await inspect(`(() => {
     const search = document.querySelector('#search');
     search.focus();

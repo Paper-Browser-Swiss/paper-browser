@@ -223,11 +223,12 @@ class Library {
     return Object.fromEntries(this.visited.filter(({ icon }) => icon).map(({ origin, icon }) => [origin, icon]));
   }
 
-  recentSuggestions() {
+  recentSuggestions({ includeWebsites = true } = {}) {
     const visible = (kind, id) => !this.dismissedSuggestions.has(suggestionKey({ kind, id }));
     const searches = this.history.filter(({ id }) => visible('search', id)).slice(0, 6).map(({ id, query }) => ({
       id, kind: 'search', label: query, hint: 'Search history',
     }));
+    if (!includeWebsites) return searches;
     const favoriteURLs = new Set(this.favorites.map(({ url }) => url));
     const sites = this.visited.filter(({ origin }) => !favoriteURLs.has(origin + '/') && visible('site', origin)).slice(0, 6)
       .map(({ origin }) => ({ id: origin, kind: 'site', label: displaySite(origin, ''), hint: 'Recent site' }));
@@ -238,7 +239,7 @@ class Library {
       ...searches.slice(3), ...sites.slice(2), ...favorites.slice(1)].slice(0, 6);
   }
 
-  suggest(term) {
+  suggest(term, { includeWebsites = true } = {}) {
     const query = fold(term.trim());
     if (!query) return [];
     const score = (text) => {
@@ -249,30 +250,34 @@ class Library {
       return value.includes(query) ? 3 : Infinity;
     };
     const withoutPadding = term === term.trim();
-    const favorites = this.favorites.map(({ id, title, url }) => {
-      const site = displaySite(url, term);
-      return {
-        id, kind: 'favorite', label: title, hint: site, score: Math.min(score(title), score(url), score(site)),
-        inline: withoutPadding ? completion(site, term) : '',
-      };
-    });
-    const origins = this.visited.map(({ origin }) => origin);
-    if (this.#hasYouTubeSearch() && !origins.some((origin) => displaySite(origin, '') === 'youtube.com')) {
-      origins.push(YOUTUBE);
+    const websites = [];
+    if (includeWebsites) {
+      for (const { id, title, url } of this.favorites) {
+        const site = displaySite(url, term);
+        websites.push({
+          id, kind: 'favorite', label: title, hint: site, score: Math.min(score(title), score(url), score(site)),
+          inline: withoutPadding ? completion(site, term) : '',
+        });
+      }
+      const origins = this.visited.map(({ origin }) => origin);
+      if (this.#hasYouTubeSearch() && !origins.some((origin) => displaySite(origin, '') === 'youtube.com')) {
+        origins.push(YOUTUBE);
+      }
+      const favoriteOrigins = new Set(this.favorites.map(({ url }) => new URL(url).origin));
+      for (const origin of origins) {
+        if (favoriteOrigins.has(origin)) continue;
+        const site = displaySite(origin, term);
+        websites.push({
+          id: origin, kind: 'site', label: site, hint: 'Website', score: score(site),
+          inline: withoutPadding ? completion(site, term) : '',
+        });
+      }
     }
-    const favoriteOrigins = new Set(this.favorites.map(({ url }) => new URL(url).origin));
-    const sites = origins.filter((origin) => !favoriteOrigins.has(origin)).map((origin) => {
-      const site = displaySite(origin, term);
-      return {
-        id: origin, kind: 'site', label: site, hint: 'Website', score: score(site),
-        inline: withoutPadding ? completion(site, term) : '',
-      };
-    });
     const history = this.history.map(({ id, query }) => ({
       id, kind: 'search', label: query, hint: 'Search history', score: score(query),
       inline: withoutPadding ? completion(query, term) : '',
     }));
-    return [...favorites, ...sites, ...history]
+    return [...websites, ...history]
       .filter((entry) => Number.isFinite(entry.score) && !this.dismissedSuggestions.has(suggestionKey(entry)))
       .sort((left, right) => left.score - right.score).slice(0, 6)
       .map(({ id, kind, label, hint, inline }) => ({ id, kind, label, hint, inline }));

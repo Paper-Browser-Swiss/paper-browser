@@ -232,11 +232,12 @@ function bindSearch(form, input, anchor = form) {
   };
   input.addEventListener('focus', () => {
     lastSuggestionEdit++;
-    if (input.value || (input === address && suggestionState?.field === field)) suggest();
+    if (input.value || suggestionState?.field === field) suggest();
   });
+  input.addEventListener('click', suggestRecent);
   if (input === address) {
-    input.addEventListener('click', suggestRecent);
     window.paper.onFocusAddress((showRecent) => {
+      if (showRecent) document.body.removeAttribute('data-pointer-focus');
       input.focus();
       if (showRecent || !addressEdited) input.select();
       if (showRecent) suggestRecent();
@@ -290,7 +291,7 @@ function bindSearch(form, input, anchor = form) {
       suggestionState.selected = suggestionState.selected === -1 && direction < 0 ? suggestionState.count - 1 :
         (suggestionState.selected + direction + suggestionState.count) % suggestionState.count;
       act('suggest-step', { ...query(), direction });
-    } else if (input === address && input.value === '' && event.key === 'ArrowDown') {
+    } else if (input.value === '' && event.key === 'ArrowDown') {
       event.preventDefault();
       suggestRecent();
     } else if (event.key === 'Escape' && hasSuggestions) {

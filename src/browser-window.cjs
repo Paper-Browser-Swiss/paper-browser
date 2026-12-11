@@ -1458,7 +1458,8 @@ async function createBrowserWindow(services, options = {}) {
   }
 
   function matchingSuggestions(field, term) {
-    return field === 'address' && term === '' ? library.recentSuggestions() : library.suggest(term);
+    const options = { includeWebsites: field === 'address' };
+    return term === '' ? library.recentSuggestions(options) : library.suggest(term, options);
   }
 
   function currentPasswordSuggestion(context) {
