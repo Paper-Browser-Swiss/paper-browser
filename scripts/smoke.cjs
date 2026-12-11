@@ -117,11 +117,14 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
       type: 'mouseWheel', x: 100, y: 90, deltaY, modifiers, canScroll: true,
     });
     const actualZoom = (percent) => Math.round(page().getZoomFactor() * 100) === percent;
+    const unzoomedWidth = await page().executeJavaScript('window.innerWidth');
     wheel(-120);
     await until(() => page().executeJavaScript('window.wheelOnPage === 2'), 'ordinary wheel reaches the webpage');
     assert.ok(actualZoom(100), 'webpage-dispatched Ctrl+wheel and ordinary wheel leave page zoom alone');
     wheel(120, ['control']);
     await until(() => actualZoom(110), 'Ctrl+wheel zooms in over a page with its own wheel handler');
+    await until(async () => Math.abs(await page().executeJavaScript('window.innerWidth') - unzoomedWidth / 1.1) <= 1,
+      'the webpage layout changes at 110% zoom');
     await until(() => inspect('document.querySelector("#page-zoom").title === "Page zoom (110%)" && !document.querySelector("#page-zoom").hidden'), 'address-bar zoom indicator');
     assert.equal(await page().executeJavaScript('window.wheelOnPage'), 2);
     assert.equal(JSON.parse(await fs.readFile(preference, 'utf8')).zoomLevels[site], 1.1);
@@ -195,6 +198,24 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
     window.show();
     window.focus();
     try {
+      await page().executeJavaScript(`const marker = document.createElement('div');
+        marker.id = 'zoom-paint-marker';
+        marker.style.cssText = 'position:fixed;top:4px;left:4px;width:100px;height:8px;background:lime;pointer-events:none;z-index:999';
+        document.body.append(marker);`);
+      const paintedWidth = async () => {
+        const shot = await page().capturePage({ x: 0, y: 0, width: 150, height: 25 });
+        const pixels = shot.toBitmap();
+        let run = 0;
+        let widest = 0;
+        for (let offset = 0; offset < pixels.length; offset += 4) {
+          const green = pixels[offset] === 0 && pixels[offset + 1] === 255 && pixels[offset + 2] === 0;
+          run = green ? run + 1 : 0;
+          widest = Math.max(widest, run);
+        }
+        return widest;
+      };
+      let initialPixels;
+      await until(async () => (initialPixels = await paintedWidth()) > 0, 'zoom marker is painted');
       await inspect(`(() => {
         const address = document.getElementById('address');
         address.focus();
@@ -208,7 +229,10 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
       try {
         await devToolsWheel(suggestionContents, 90, 18, -30);
         await until(() => actualZoom(110) && !suggestions(), 'Ctrl+wheel over suggestions zooms the webpage');
+        await until(async () => Math.abs(await paintedWidth() - initialPixels * 1.1) <= 2,
+          'Ctrl+wheel paints a 100 CSS pixel element 10% wider');
       } finally { suggestionContents.debugger.detach(); }
+      await page().executeJavaScript('document.getElementById("zoom-paint-marker").remove()');
     } finally {
       if (!wasVisible) window.hide();
     }
@@ -364,6 +388,10 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
     assert.equal(activeTab().id, initialTab);
     assert.equal(await inspect('getComputedStyle(document.querySelector("#home h1")).userSelect'), 'none');
     assert.equal(await inspect('getComputedStyle(document.querySelector("#home input")).userSelect'), 'text');
+    assert.ok(await inspect(`['.tab-name', '.tab-favicon', '.tab-close .glyph', '#new-tab .glyph',
+      '#reload .glyph', '#protection .glyph', '#blocked-count', '#menu .glyph'].every(selector =>
+        getComputedStyle(document.querySelector(selector)).userSelect === 'none')`), 'tabs and toolbar controls exclude text selection');
+    assert.equal(await inspect('getComputedStyle(document.querySelector("#address")).userSelect'), 'text');
     assert.equal(await inspect('document.querySelector("#home img").draggable'), false);
     ui.focus();
     ctrlWheel(ui, 320, 280, 30);
@@ -385,12 +413,17 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
     try {
       await until(() => window.isFocused(), 'focused Settings zoom fixture');
       settingsContents.focus();
+      const initialWidth = await settingsContents.executeJavaScript('window.innerWidth');
       await devToolsWheel(settingsContents, 300, 190, -30);
       await until(() => Math.round(settingsContents.getZoomFactor() * 100) === 110, 'Ctrl+wheel zooms Settings');
+      await until(async () => Math.abs(await settingsContents.executeJavaScript('window.innerWidth') - initialWidth / 1.1) <= 1,
+        'Settings layout reflects the 110% zoom');
       await until(() => inspect('document.querySelector("#page-zoom").title === "Page zoom (110%)"'), 'Settings zoom appears in the address bar');
       await devToolsWheel(settingsContents, 300, 190, 30);
       await until(async () => Math.round(settingsContents.getZoomFactor() * 100) === 100 && await inspect('document.querySelector("#page-zoom").hidden'),
         'Ctrl+wheel restores Settings zoom');
+      await until(async () => await settingsContents.executeJavaScript('window.innerWidth') === initialWidth,
+        'Settings layout returns to its original width');
     } finally {
       settingsContents.debugger.detach();
       window.hide();

@@ -130,6 +130,8 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .tool-row > div { flex: 1; min-width: 0; }
 .tool-row strong, .tool-row small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+.tabbar, .toolbar { user-select: none; }
+
 .tabbar {
   --caption-width: max(0px, calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, calc(100vw - 140px))));
   position: relative;
@@ -310,7 +312,7 @@ input {
   padding: 7px 0;
   outline: 0;
 }
-.address input { font-size: 13px; }
+.address input { font-size: 13px; user-select: text; }
 input::placeholder { color: var(--muted); opacity: 1; }
 #address::selection, #search::selection { background: #075ac8; color: #fff; }
 

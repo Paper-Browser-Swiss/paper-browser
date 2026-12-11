@@ -1,5 +1,21 @@
 # Paper Windows build record
 
+## 0.3.0-beta.25 Visible page zoom
+
+Built for Windows x64 on 11 December 2026.
+
+| Artifact | Value |
+| --- | --- |
+| Installer | `Paper-Setup-0.3.0-beta.25-x64.exe` |
+| Bytes | 127,380,011 |
+| SHA-256 | `30f0d2e1341fb5ab30500ce6b4917acdf0d195ac38a64e131021fa7dac75907a` |
+
+Beta 24 accepted the wheel gesture and saved the new percentage. Its manual zoom mode left webpage and Settings content at the default size. Earlier wheel tests checked the reported level and the toolbar indicator. Beta 25 uses isolated Chromium zoom for both views.
+
+A Windows test sent Ctrl+wheel to a packaged Paper window and measured a 200-pixel strip on the screen. At 110% and 90% the strip stayed 200 pixels wide in Beta 24. In Beta 25 it measured 220 and 180 pixels respectively. Ctrl+0 restored 200 pixels, and ordinary scrolling moved the page at the same zoom. The Chromium regression suite checks painted pixels on a webpage and the Settings layout viewport.
+
+The tab strip and navigation toolbar now suppress text selection on their controls. The address field keeps its editable selection.
+
 ## 0.3.0-beta.24 Zoom across Paper pages
 
 Built for Windows x64 on 11 December 2026.

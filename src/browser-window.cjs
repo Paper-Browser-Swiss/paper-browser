@@ -310,7 +310,7 @@ async function createBrowserWindow(services, options = {}) {
     const view = new WebContentsView({ webPreferences: { ...tabSettings, session: services.settingsSession,
       preload: path.join(__dirname, 'settings-preload.cjs') } });
     settingsView = view;
-    view.webContents.setZoomMode('manual');
+    view.webContents.setZoomMode('isolated');
     const applyZoom = () => view.webContents.setZoomFactor(settings.zoomLevels?.[SETTINGS_PAGE_ZOOM] || 1);
     view.webContents.on('did-navigate', applyZoom);
     view.webContents.on('zoom-changed', (_event, direction) => {
@@ -460,7 +460,7 @@ async function createBrowserWindow(services, options = {}) {
         devTools: !privateMode, ...(!privateMode && { preload: path.join(__dirname, 'password-forms.cjs') }) },
     });
     const page = view.webContents;
-    page.setZoomMode('manual');
+    page.setZoomMode('isolated');
     const listeners = [];
     function on(event, listener) {
       listeners.push([event, listener]);
