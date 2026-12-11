@@ -6,7 +6,7 @@ const http = require('node:http');
 const { setTimeout: wait } = require('node:timers/promises');
 const { app, BrowserWindow, dialog, Menu } = require('electron');
 const { dialogChecks } = require('./dialog-smoke.cjs');
-const { toolbarMenuChecks } = require('./toolbar-menu-smoke.cjs');
+const { toolbarMenuChecks, openToolbarButton } = require('./toolbar-menu-smoke.cjs');
 const { settingsChecks } = require('./settings-smoke.cjs');
 const { checkNotice } = require('./notice-smoke.cjs');
 
@@ -86,7 +86,7 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
   }
 
   async function connectionInfo() {
-    await click('#connection');
+    await openToolbarButton(window, until, click, '#connection');
     const info = await panels.waitForDialog('Site information');
     assert.equal(await inspect('document.querySelector("#connection").ariaExpanded'), 'true');
     assert.ok(panels.view().getBounds().y >= 76, 'the open popup leaves its toolbar button under the pointer');

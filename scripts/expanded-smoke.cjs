@@ -4,6 +4,7 @@ const path = require('node:path');
 const { app, nativeImage } = require('electron');
 const { settingsChecks } = require('./settings-smoke.cjs');
 const { dialogChecks } = require('./dialog-smoke.cjs');
+const { openToolbarButton } = require('./toolbar-menu-smoke.cjs');
 
 async function expandedChecks({ services, window, activeTab, inspect, site, until, click, tabCount }) {
   const normal = services.allWindows()[0];
@@ -102,7 +103,7 @@ async function expandedChecks({ services, window, activeTab, inspect, site, unti
     await until(() => activeTab().committed && !activeTab().loading && activeTab().url.endsWith('/extension-fixture'), 'extension test navigation');
     await until(() => page().executeJavaScript('document.documentElement.dataset.paperExtension === "loaded"'), 'unpacked extension content script');
     await until(() => inspect('!document.querySelector("#extension-menu").hidden'), 'extension toolbar button');
-    await click('#extension-menu');
+    await openToolbarButton(window, until, click, '#extension-menu');
     await panels.waitForDialog('Paper menu');
     await until(() => inspect('document.querySelector("#extension-menu").ariaExpanded === "true"'), 'the extension menu shows its open state');
     const menu = panels.view().webContents;
@@ -155,7 +156,7 @@ async function expandedChecks({ services, window, activeTab, inspect, site, unti
     const choose = (action) => settings.click(`[data-extension-action="${extension.id}-${action}"]`);
     const preferences = JSON.parse(await fs.readFile(services.settingsPath, 'utf8'));
     assert.deepEqual(preferences.pinnedExtensions, [extension.id]);
-    await click('#pinned-extensions button');
+    await openToolbarButton(window, until, click, '#pinned-extensions button');
     await until(() => Boolean(popup()), 'pinned button opens the extension directly');
     await until(() => inspect('document.querySelector("#pinned-extensions button").ariaExpanded === "true"'),
       'the pinned extension shows its own open state');

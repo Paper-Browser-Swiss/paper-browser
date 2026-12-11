@@ -1,20 +1,35 @@
 const assert = require('node:assert/strict');
 const { dialogChecks } = require('./dialog-smoke.cjs');
 
+async function openToolbarButton(window, until, click, selector) {
+  const button = 'document.querySelector(' + JSON.stringify(selector) + ')';
+  const inspect = (code) => window.webContents.executeJavaScript(code);
+  const iconPaint = () => inspect(`Array.from(${button}.children, (icon) => {
+    const style = getComputedStyle(icon);
+    return [style.color, style.backgroundColor, style.filter, icon.getAttribute('src')];
+  })`);
+  const before = await iconPaint();
+  await click(selector);
+  await until(() => inspect(`(() => {
+    const trigger = ${button};
+    const style = getComputedStyle(trigger);
+    const fill = matchMedia('(forced-colors: active)').matches ? getComputedStyle(trigger, '::before') : style;
+    const box = trigger.getBoundingClientRect();
+    return trigger.ariaExpanded === 'true' && style.cursor === 'pointer' &&
+      fill.backgroundColor !== 'rgba(0, 0, 0, 0)' && style.boxShadow === 'none' &&
+      style.borderTopWidth === '0px' && (trigger.matches(':focus-visible') || style.outlineStyle === 'none') &&
+      document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)?.closest('button') === trigger;
+  })()`), selector + ' shows its expanded background and owns its pointer hit area');
+  assert.deepEqual(await iconPaint(), before, selector + ' keeps its original icon colors');
+}
+
 function toolbarMenuChecks(window, until, click) {
   const { view } = dialogChecks(window, until);
   const execute = (source) => view().webContents.executeJavaScript(source);
   const open = async () => {
-    await click('#menu');
+    await openToolbarButton(window, until, click, '#menu');
     await until(() => view()?.webContents.executeJavaScript('Boolean(document.querySelector("dialog.menu[open]"))'),
       'in-window Paper menu');
-    await until(() => window.webContents.executeJavaScript(`(() => {
-      const trigger = document.querySelector('#menu');
-      const box = trigger.getBoundingClientRect();
-      return trigger.ariaExpanded === 'true' && getComputedStyle(trigger).cursor === 'pointer' &&
-        getComputedStyle(trigger).boxShadow !== 'none' &&
-        document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)?.closest('button') === trigger;
-    })()`), 'the expanded menu has a distinct highlight and owns its pointer hit area');
     assert.equal(await execute(`(() => {
       const box = document.querySelector('dialog').getBoundingClientRect();
       return box.left >= 8 && box.right <= innerWidth - 8 && box.top >= 0 && box.bottom <= innerHeight;
@@ -36,4 +51,4 @@ function toolbarMenuChecks(window, until, click) {
   return { open, enabled, select, labels, dismiss, execute };
 }
 
-module.exports = { toolbarMenuChecks };
+module.exports = { toolbarMenuChecks, openToolbarButton };

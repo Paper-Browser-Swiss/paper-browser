@@ -1,5 +1,19 @@
 # Paper Windows build record
 
+## 0.3.0-beta.27 Toolbar popup backgrounds
+
+Built for Windows x64 on 11 December 2026.
+
+| Artifact | Value |
+| --- | --- |
+| Installer | `Paper-Setup-0.3.0-beta.27-x64.exe` |
+| Bytes | 127,382,186 |
+| SHA-256 | `5d97abdccb47e194dfe289e94d47284d97f8a1c458c4dd396f4238bf28cfdef2` |
+
+Opening a toolbar popup now changes the button background alone. The expanded button uses a light or dark shade from the current palette. Windows contrast themes use a blend of the system button foreground and background. Keyboard focus keeps its own outline.
+
+All 26 unit tests and the Chromium smoke suite passed. Tests opened Site Controls, Extensions, and the Paper menu from the packaged interface in all ten palettes and with Windows forced colors emulated. They checked the original icon colors, distinct hover and open fills, the hand cursor, and second-click dismissal. Tab and Enter verified keyboard focus and activation. The installer digest and the update manifest’s Ed25519 signature matched.
+
 ## 0.3.0-beta.26 Tab details and toolbar feedback
 
 Built for Windows x64 on 11 December 2026.
