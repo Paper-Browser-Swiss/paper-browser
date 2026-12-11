@@ -7,6 +7,7 @@ const path = require('node:path');
 const { app } = require('electron');
 const { toolbarMenuChecks } = require('./toolbar-menu-smoke.cjs');
 const { dialogChecks } = require('./dialog-smoke.cjs');
+const { checkNotice } = require('./notice-smoke.cjs');
 const { settingsChecks } = require('./settings-smoke.cjs');
 
 const hosts = ['login.paper.test', 'other.paper.test'];
@@ -60,7 +61,14 @@ async function runPasswordChecks({ window, activeTab, until, click, navigate, in
         (page.pathname === '/frame' ? '<iframe src="/login"></iframe>' :
           '<form method="' + method + '" action="' + action + '">' +
           '<input id="user" name="user" autocomplete="username">' +
-          (page.pathname === '/profile' ? '<input id="fixture-address" name="address" autocomplete="street-address">' : '') +
+          (page.pathname === '/profile' ?
+            '<textarea id="fixture-address" name="address" autocomplete="street-address"></textarea>' +
+            '<input id="fixture-organization" autocomplete="organization">' +
+            '<input id="fixture-birthday" type="date" autocomplete="bday">' +
+            '<input id="fixture-birthyear" type="number" autocomplete="bday-year">' +
+            '<select id="fixture-birthmonth" autocomplete="bday-month"><option value="">Choose month</option><option value="2">February</option></select>' +
+            '<input id="fixture-birthday-part" autocomplete="bday-day">' +
+            '<input id="fixture-hidden-birthday" type="date" autocomplete="bday" hidden>' : '') +
           '<input id="pass" type="password" name="pass" autocomplete="' + autocomplete + '"' + hidden + '>' +
           '<button' + override + '>Sign in</button></form>'));
     });
@@ -187,19 +195,52 @@ async function runPasswordChecks({ window, activeTab, until, click, navigate, in
     await panels.respond('Block');
     assert.equal(await pageJS('window.permissionFixture'), 'denied');
 
-    await navigateTo(origin + '/profile');
-    const profile = { 'street-address': '12 Paper Fixture Lane' };
-    await services.autofill.save(profile);
+    const legacy = { 'street-address': '12 Paper Fixture Lane' };
+    await services.autofill.save(legacy);
+    await openSettings('autofill');
+    assert.match(await settings.inspect('document.querySelector("#autofill-privacy").textContent'), /off remote servers/);
+    assert.deepEqual(await settings.inspect('[...document.querySelectorAll("#autofill-profile h2")].map((heading) => heading.textContent)'),
+      ['Personal information', 'Contact details', 'Address', 'Payment card']);
+    await settings.inspect(`const query = document.getElementById("settings-query");
+      query.value = 'birthday'; query.dispatchEvent(new Event('input', { bubbles: true }));`);
+    await settings.click('#settings-result-list button');
+    assert.equal(await settings.inspect('document.activeElement.name'), 'bday');
+    const profile = { ...legacy, bday: '1992-02-29', organization: 'Paper Fixture', 'address-line2': 'Suite 6' };
+    const submitProfile = (values) => settings.inspect(`(() => {
+      const form = document.querySelector('#autofill-profile');
+      for (const [name, value] of Object.entries(${JSON.stringify(values)})) form.elements.namedItem(name).value = value;
+      form.requestSubmit();
+    })()`);
+    await submitProfile({ bday: '2999-01-01' });
+    await checkNotice(window, until, 'Enter a valid date of birth.');
+    assert.equal(await settings.inspect('document.querySelector("[name=bday]").value'), '2999-01-01');
+    assert.deepEqual(await services.autofill.read(), legacy);
+    await submitProfile({ bday: profile.bday, organization: profile.organization, 'address-line2': profile['address-line2'] });
+    await checkNotice(window, until, 'Saved autofill details on this PC.');
+    await until(() => settings.inspect('document.querySelector("[name=bday]").value === ""'), 'submitted fields cleared after save');
+    assert.deepEqual(await services.autofill.read(), profile);
     const profileFile = await fs.readFile(path.join(app.getPath('userData'), 'autofill.bin'));
-    assert.ok(!profileFile.includes(Buffer.from(profile['street-address'])));
+    for (const value of Object.values(profile)) assert.ok(!profileFile.includes(Buffer.from(value)));
+    await settings.click('#close-settings');
+    await navigateTo(origin + '/profile');
+    const filledFields = () => pageJS(`['#fixture-address', '#fixture-organization', '#fixture-birthday', '#fixture-birthyear', '#fixture-birthmonth',
+      '#fixture-birthday-part', '#fixture-hidden-birthday'].map(selector => document.querySelector(selector).value)`);
     await pageJS('document.querySelector("#fixture-address").focus()');
     services.allWindows().find((entry) => entry.window === window).perform('fill-profile');
     await panels.waitForDialog('Fill saved details');
+    assert.deepEqual(await filledFields(), Array(7).fill(''), 'form requires confirmation before receiving data');
+    const beforeFill = submissions;
     await panels.respond('Fill this form');
-    await until(async () => await pageJS('document.querySelector("#fixture-address").value') === profile['street-address'], 'explicit address autofill');
-    await services.autofill.clear();
+    await until(async () => (await filledFields())[5] === '29', 'explicit birthday and address autofill');
+    assert.deepEqual(await filledFields(), ['12 Paper Fixture Lane\nSuite 6', profile.organization, profile.bday, '1992', '2', '29', '']);
+    assert.equal(submissions, beforeFill, 'filling leaves submission to the user');
+    await openSettings('autofill');
+    await settings.click('#clear-profile');
+    await checkNotice(window, until, 'Removed saved autofill details.');
+    assert.deepEqual(await services.autofill.read(), {});
+    await settings.click('#close-settings');
 
-    console.log('Verified login encryption, manual and prompted save, explicit fill, permission denial, and encrypted address autofill.');
+    console.log('Verified login encryption, manual and prompted save, explicit fill, permission denial, and encrypted autofill settings and birthday fill.');
   } finally {
     browsing.setCertificateVerifyProc(null);
     for (const server of servers) {

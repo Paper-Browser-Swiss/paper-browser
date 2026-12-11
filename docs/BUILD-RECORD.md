@@ -1,5 +1,17 @@
 # Paper Windows build record
 
+## 0.3.0-beta.5 Autofill settings
+
+Built and installed on 11 December 2026 as a per-user Windows x64 update.
+
+| Artifact | Value |
+| --- | --- |
+| Installer | `Paper-Setup-0.3.0-beta.5-x64.exe` |
+| Bytes | 127,115,587 |
+| SHA-256 | `7da0f7a5b01e96ddb09ed59412fa29c9947bba261b3dd73f8c343f667f2f6ab8` |
+
+All 25 unit tests and the Chromium smoke suite with `PAPER_SMOKE_PASSWORDS=1` passed. The browser test saved a date of birth in Autofill, preserved an existing address and an invalid draft, checked the encrypted local vault, and filled the new fields in a loopback HTTPS form after confirmation. It also checked that the form stayed unsubmitted, the hidden field stayed empty, and Settings could remove the profile. The layout was inspected in Light and at the minimum window width in Dark. The installed files matched the build, and Paper reopened the previous tab.
+
 ## 0.3.0-beta.4 notifications and icon alignment
 
 Built on 11 December 2026 as a per-user Windows x64 beta.

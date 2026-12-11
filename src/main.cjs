@@ -199,6 +199,8 @@ async function start() {
   }
   ipcMain.handle('paper:edit-favorite', (event, change) =>
     (caller(event) || settingsCaller(event))?.editFavorite(change) ?? 'Open a regular new tab or Bookmarks to edit favorites.');
+  ipcMain.handle('paper:write-autofill-profile', (event, action, value) =>
+    settingsCaller(event)?.writeAutofillProfile(action, value) ?? false);
   app.on('before-quit', (event) => {
     quitting = true;
     if (regularWindows().length) state.write(snapshots());

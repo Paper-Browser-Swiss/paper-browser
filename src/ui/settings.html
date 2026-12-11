@@ -110,22 +110,51 @@
         </div>
       </section>
       <section id="autofill" class="settings-pane" aria-labelledby="autofill-title" hidden>
-        <header class="pane-heading"><h1 id="autofill-title" tabindex="-1">Autofill</h1><p>Save a local profile and fill it from a page’s right-click menu.</p></header>
-        <form id="autofill-profile" autocomplete="off">
-          <div class="settings-group">
-            <label class="setting-line"><span>Name</span><input name="name" maxlength="200" autocomplete="off"></label>
-            <label class="setting-line"><span>Email</span><input name="email" type="email" maxlength="200" autocomplete="off"></label>
-            <label class="setting-line"><span>Phone</span><input name="tel" type="tel" maxlength="200" autocomplete="off"></label>
-            <label class="setting-line"><span>Street address</span><input name="street-address" maxlength="200" autocomplete="off"></label>
-            <label class="setting-line"><span>City</span><input name="address-level2" maxlength="200" autocomplete="off"></label>
-            <label class="setting-line"><span>State or region</span><input name="address-level1" maxlength="200" autocomplete="off"></label>
-            <label class="setting-line"><span>Postal code</span><input name="postal-code" maxlength="40" autocomplete="off"></label>
-            <label class="setting-line"><span>Country</span><input name="country-name" maxlength="200" autocomplete="off"></label>
-            <label class="setting-line"><span>Cardholder</span><input name="cc-name" maxlength="200" autocomplete="off"></label>
-            <label class="setting-line"><span>Card number</span><input name="cc-number" type="password" inputmode="numeric" maxlength="25" autocomplete="off"></label>
-            <fieldset class="setting-line expiration"><legend>Expires</legend><input name="cc-exp-month" aria-label="Month" inputmode="numeric" maxlength="2" placeholder="MM" autocomplete="off"><input name="cc-exp-year" aria-label="Year" inputmode="numeric" maxlength="4" placeholder="YYYY" autocomplete="off"></fieldset>
-          </div>
-          <div class="pane-actions"><button class="settings-button" type="submit">Save profile</button><button class="settings-button" type="button" data-action="clear-profile">Remove saved profile</button></div>
+        <header class="pane-heading"><h1 id="autofill-title" tabindex="-1">Autofill</h1><p>Fill saved details from the right-click menu on supported forms.</p></header>
+        <p class="autofill-privacy" id="autofill-privacy"><strong>Stored on this device</strong> Paper encrypts your saved autofill data and keeps it off remote servers. Websites can read the details you choose to fill in their forms.</p>
+        <form id="autofill-profile" autocomplete="off" aria-describedby="autofill-privacy autofill-help">
+          <p id="autofill-help">Enter the details you want to add or replace. Blank fields keep their saved values.</p>
+          <section class="autofill-section" aria-labelledby="personal-heading">
+            <h2 class="group-heading" id="personal-heading">Personal information</h2>
+            <div class="settings-group">
+              <label class="setting-line"><span>Full name</span><input name="name" maxlength="200"></label>
+              <label class="setting-line" data-search-terms="birthday birth date"><span>Date of birth</span><input name="bday" type="date" min="0001-01-01"></label>
+            </div>
+          </section>
+          <section class="autofill-section" aria-labelledby="contact-heading">
+            <h2 class="group-heading" id="contact-heading">Contact details</h2>
+            <div class="settings-group">
+              <label class="setting-line"><span>Email</span><input name="email" type="email" maxlength="200"></label>
+              <label class="setting-line"><span>Phone</span><input name="tel" type="tel" maxlength="200"></label>
+              <label class="setting-line" data-search-terms="company business"><span>Organization</span><input name="organization" maxlength="200"></label>
+            </div>
+          </section>
+          <section class="autofill-section" aria-labelledby="address-heading">
+            <h2 class="group-heading" id="address-heading">Address</h2>
+            <div class="settings-group">
+              <label class="setting-line"><span>Street address</span><input name="street-address" maxlength="200"></label>
+              <label class="setting-line" data-search-terms="address line 2"><span>Apartment or suite</span><input name="address-line2" maxlength="200"></label>
+              <label class="setting-line"><span>City</span><input name="address-level2" maxlength="200"></label>
+              <label class="setting-line"><span>State or region</span><input name="address-level1" maxlength="200"></label>
+              <label class="setting-line"><span>Postal code</span><input name="postal-code" maxlength="40"></label>
+              <label class="setting-line"><span>Country</span><input name="country-name" maxlength="200"></label>
+            </div>
+          </section>
+          <section class="autofill-section" aria-labelledby="payment-heading">
+            <h2 class="group-heading" id="payment-heading">Payment card</h2>
+            <div class="settings-group">
+              <label class="setting-line"><span>Cardholder</span><input name="cc-name" maxlength="200"></label>
+              <label class="setting-line"><span>Card number</span><input name="cc-number" type="password" inputmode="numeric" maxlength="25" autocomplete="off"></label>
+              <div class="setting-line" role="group" aria-labelledby="expiration-label">
+                <span id="expiration-label">Expiration date</span>
+                <div class="expiration">
+                  <input name="cc-exp-month" aria-label="Expiration month" inputmode="numeric" maxlength="2" placeholder="MM">
+                  <input name="cc-exp-year" aria-label="Expiration year" inputmode="numeric" maxlength="4" placeholder="YYYY">
+                </div>
+              </div>
+            </div>
+          </section>
+          <div class="pane-actions"><button class="settings-button" type="submit">Save profile</button><button class="settings-button" id="clear-profile" type="button">Remove saved profile</button></div>
         </form>
       </section>
       <section id="bookmarks" class="settings-pane" aria-labelledby="bookmarks-title" hidden>

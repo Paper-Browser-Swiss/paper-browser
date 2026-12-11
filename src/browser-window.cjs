@@ -27,7 +27,7 @@ const SW_RESTORE = 9;
 const settingsActions = new Set(['settings-section', 'close-panel', 'setting', 'search-engine', 'clear-data',
   'clear-history', 'repeat-search', 'remove-search', 'history-page', 'open-favorite', 'toggle-bookmarks-bar',
   'import-bookmarks', 'export-bookmarks', 'import-passwords', 'export-passwords', 'passkeys', 'autofill-settings',
-  'show-passwords', 'remove-password', 'save-profile', 'clear-profile', 'open-web-store', 'add-extension',
+  'show-passwords', 'remove-password', 'open-web-store', 'add-extension',
   'remove-extension', 'download-action', 'default-browser', 'update-check', 'filter-import', 'filter-update', 'suggest-close']);
 const storeInstalls = new Set();
 const uiPath = path.join(__dirname, 'ui', 'index.html');
@@ -482,7 +482,7 @@ async function createBrowserWindow(services, options = {}) {
     if (!privateMode) items.push({ type: 'separator' }, { label: 'Inspect', click: () => contents(tab)?.openDevTools({ mode: 'bottom' }) });
     if (isEditable && !privateMode && passwordPage()) {
       if (formControlType === 'input-password') items.push({ label: 'Generate password', click: () => perform('generate-password') });
-      items.push({ label: 'Fill saved address or payment details', click: () => perform('fill-profile') });
+      items.push({ label: 'Fill saved details', click: () => perform('fill-profile') });
     }
     Menu.buildFromTemplate(items).popup({ window });
   }
@@ -1251,16 +1251,22 @@ async function createBrowserWindow(services, options = {}) {
     const profile = await services.autofill.read();
     if (!Object.keys(profile).length) { notice('Set up an autofill profile in Settings first.'); return; }
     const { response } = await dialogs.show({ title: 'Fill saved details', message: context.origin,
-      detail: 'Fill matching fields in the focused form with your saved contact and payment details?',
+      detail: 'This website can read any saved details that Paper puts in matching fields in the focused form.',
       buttons: ['Cancel', 'Fill this form'], cancelId: 0 });
     if (response === 1 && await passwords.fillProfile(context, profile) !== true) notice('Focus a supported field on this page to fill it.');
   }
 
-  async function changeProfile(clear, value) {
-    if (privateMode || panel !== 'autofill') return;
-    if (clear) await services.autofill.clear();
-    else await services.autofill.save(value);
-    notice(clear ? 'Removed saved autofill details.' : 'Saved autofill details on this PC.');
+  async function writeAutofillProfile(action, value) {
+    if (privateMode || panel !== 'autofill' || !['save', 'clear'].includes(action)) return false;
+    try {
+      if (action === 'clear') await services.autofill.clear();
+      else await services.autofill.save(value);
+      notice(action === 'clear' ? 'Removed saved autofill details.' : 'Saved autofill details on this PC.');
+      return true;
+    } catch (error) {
+      notice(error.message);
+      return false;
+    }
   }
 
   async function showConnectionInfo(tab) {
@@ -1388,8 +1394,6 @@ async function createBrowserWindow(services, options = {}) {
       case 'generate-password': if (passwordPage()) void passwords.generate(passwordPage()); break;
       case 'fill-profile': void fillProfile().catch(() => notice('Paper couldn’t fill this form.')); break;
       case 'autofill-settings': if (!privateMode) showPanel('autofill'); break;
-      case 'save-profile': case 'clear-profile':
-        void changeProfile(action === 'clear-profile', value).catch((error) => notice(error.message)); break;
       case 'import-bookmarks': case 'export-bookmarks': case 'import-passwords': case 'export-passwords':
         void transfer(action).catch((error) => notice(error.message)); break;
       case 'add-extension': case 'remove-extension':
@@ -1628,7 +1632,7 @@ async function createBrowserWindow(services, options = {}) {
       }
     },
     open: (url) => { if (activeTab()?.url || panel) addTab(url); else load(activeTab(), url); },
-    trusted, trustedSettings,
+    trusted, trustedSettings, writeAutofillProfile,
     settingsAction(name, value) { if (settingsActions.has(name)) perform(name, value); },
     perform, passwordIntent,
     editFavorite(change) {

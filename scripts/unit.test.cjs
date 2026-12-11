@@ -267,6 +267,16 @@ test('local payment profile normalizes a test card and never stores a security c
   assert.throws(() => normalizeProfile({ 'cc-number': '1234' }), /card number/);
 });
 
+test('autofill stores only a valid full calendar birthday and preserves older profile fields', () => {
+  const previous = { name: 'Paper Fixture', 'street-address': '12 Fixture Lane' };
+  assert.deepEqual(normalizeProfile(previous), previous);
+  assert.deepEqual(normalizeProfile({ ...previous, bday: ' 1992-02-29 ', 'bday-month': '02' }),
+    { ...previous, bday: '1992-02-29' });
+  for (const bday of ['1991-02-29', '2020-02-30', '1990-1-01', '0000-01-01', '2999-01-01']) {
+    assert.throws(() => normalizeProfile({ bday }), /date of birth/);
+  }
+});
+
 test('navigation defenses load only valid phishing hosts and document threat rules', () => {
   assert.deepEqual([...phishingDomains('# Example\nPHISH.example.org\nhttps://example.org/\ncom\n')], ['phish.example.org']);
   assert.equal(compileThreatFilter('||threat.example^$document\n||ad.example^$image').getFilters().networkFilters.length, 1);

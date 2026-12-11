@@ -6,6 +6,7 @@ contextBridge.exposeInMainWorld('paper', {
   ready: () => ipcRenderer.send('paper:settings-ready'),
   action: (name, value) => ipcRenderer.send('paper:settings-action', name, value),
   editFavorite: (change) => ipcRenderer.invoke('paper:edit-favorite', change),
+  writeAutofillProfile: (action, value) => ipcRenderer.invoke('paper:write-autofill-profile', action, value),
   onState: (callback) => on('paper:state', callback),
   onSavedPasswords: (callback) => on('paper:saved-passwords', callback),
 });

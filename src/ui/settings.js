@@ -9,6 +9,8 @@
   const passwordList = byId('password-list');
   const passwordStatus = byId('passwords-status');
   const managePasswords = byId('manage-passwords');
+  const profile = byId('autofill-profile');
+  let savingProfile = false;
   const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
   let state;
   const settingsSearch = createSettingsSearch(sections, navigation, (section) => act('settings-section', section));
@@ -143,11 +145,28 @@
   byId('bookmark-add').addEventListener('click', () => window.paperLibrary.edit());
   searchEngine.addEventListener('change', () => act('search-engine', searchEngine.value));
   managePasswords.addEventListener('click', () => showPasswords(passwordPanel.hidden));
-  byId('autofill-profile').addEventListener('submit', (event) => {
+  async function writeProfile(action) {
+    if (savingProfile) return;
+    savingProfile = true;
+    profile.setAttribute('aria-busy', 'true');
+    const values = Object.fromEntries(new FormData(profile));
+    try {
+      if (await window.paper.writeAutofillProfile(action, action === 'save' ? values : undefined)) {
+        for (const input of profile.querySelectorAll('input[name]')) {
+          if (input.value === values[input.name]) input.value = '';
+        }
+      }
+    } finally {
+      savingProfile = false;
+      profile.removeAttribute('aria-busy');
+    }
+  }
+
+  profile.addEventListener('submit', (event) => {
     event.preventDefault();
-    act('save-profile', Object.fromEntries(new FormData(event.target)));
-    event.target.reset();
+    void writeProfile('save');
   });
+  byId('clear-profile').addEventListener('click', () => { void writeProfile('clear'); });
 
   window.paper.onState((next) => {
     const previous = state;
@@ -172,7 +191,7 @@
         heading.focus({ preventScroll: true });
       }
       if (state.panel !== 'passwords' && !passwordPanel.hidden) showPasswords(false);
-      if (state.panel !== 'autofill') byId('autofill-profile').reset();
+      if (state.panel !== 'autofill') profile.reset();
     }
     searchEngine.value = state.searchEngine;
     byId('search-engine-help').textContent = state.searchEngine === 'custom' && !state.options?.customSearch

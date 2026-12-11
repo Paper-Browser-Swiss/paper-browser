@@ -96,7 +96,7 @@ body.settings-document {
 .setting-line + .setting-line { border-top: 1px solid var(--settings-line); }
 .setting-line > span { min-width: 0; }
 .setting-line small { display: block; margin-top: 4px; color: var(--muted); font-size: 12px; }
-.setting-line > :is(input:not([type="checkbox"]), select) {
+.setting-line > :is(input:not([type="checkbox"]), select), .expiration > input {
   flex: 0 1 290px;
   width: min(53%, 290px);
   min-width: 0;
@@ -133,9 +133,22 @@ body.settings-document {
 }
 .setting-line input[type="checkbox"]:checked { background: var(--accent); }
 .setting-line input[type="checkbox"]:checked::after { translate: 14px; background: var(--accent-ink); }
-.expiration { min-width: 0; margin: 0; border: 0; justify-content: flex-end; }
-.expiration legend { float: left; margin-right: auto; padding: 0; }
-.expiration > input:not([type="checkbox"]) { flex-basis: 66px; }
+.autofill-privacy {
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--settings-line);
+  border-radius: 10px;
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.autofill-privacy strong { display: block; margin-bottom: 3px; color: var(--ink); font-weight: 650; }
+#autofill-help { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.45; }
+#autofill-profile { --autofill-control-width: min(53%, 290px); }
+.autofill-section .setting-line > input, .expiration { flex: 0 1 auto; width: var(--autofill-control-width); }
+.expiration { display: flex; min-width: 0; gap: 8px; }
+.expiration > input { flex: 0 1 68px; width: 0; }
 .theme-group .theme-picker { padding: 13px; }
 .theme-group .setting-line { border-top: 1px solid var(--settings-line); }
 .pane-actions { display: flex; flex-wrap: wrap; gap: 7px; margin: 14px 0; }

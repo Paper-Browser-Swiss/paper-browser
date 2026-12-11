@@ -5,6 +5,9 @@ const formProperty = (form, property) =>
 const getAttribute = (element, name) => Element.prototype.getAttribute.call(element, name);
 const autocomplete = (input, name) => input.autocomplete.toLowerCase().split(/\s+/).includes(name);
 const setInputValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+const setSelectValue = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set;
+const setTextAreaValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
+const birthdayParts = ['bday-year', 'bday-month', 'bday-day'];
 
 function visibleInput(input) {
   if (!input.isConnected || input.matches(':disabled') || input.closest('[inert]') || input.readOnly ||
@@ -57,6 +60,36 @@ function loginFields(origin) {
   return { password, username: known[0] || fallback[0] };
 }
 
+function fillProfile(form, login) {
+  const values = { ...login, 'address-line1': login['street-address'] };
+  const birthday = login.bday?.split('-') || [];
+  for (const [index, name] of birthdayParts.entries()) values[name] = birthday[index];
+  let filled = false;
+  for (const field of formProperty(form, 'elements')) {
+    const name = field.autocomplete?.trim().toLowerCase().split(/\s+/).at(-1);
+    if (!Object.hasOwn(values, name) || !values[name] || !visibleInput(field)) continue;
+    let value = values[name];
+    let setter = setInputValue;
+    if (field instanceof HTMLSelectElement && !field.multiple && birthdayParts.includes(name)) {
+      const part = [...field.options].find((option) => !option.matches(':disabled') &&
+        [value, String(Number(value))].includes(option.value));
+      if (!part) continue;
+      value = part.value;
+      setter = setSelectValue;
+    } else if (field instanceof HTMLTextAreaElement && name === 'street-address') {
+      setter = setTextAreaValue;
+    } else if (!(field instanceof HTMLInputElement) ||
+        !(['text', 'tel', 'email', 'number'].includes(field.type) || (name === 'bday' && field.type === 'date'))) {
+      continue;
+    }
+    if (name === 'street-address' && login['address-line2']) {
+      value += (setter === setTextAreaValue ? '\n' : ', ') + login['address-line2'];
+    }
+    filled = writeInput(field, value, setter) || filled;
+  }
+  return filled;
+}
+
 function processRequest({ action, origin, url, login, limits }) {
   if (window !== window.top || !window.isSecureContext || location.protocol !== 'https:' || location.origin !== origin ||
       location.href !== url) return null;
@@ -73,16 +106,7 @@ function processRequest({ action, origin, url, login, limits }) {
   }
   if (action === 'profile') {
     const form = document.activeElement?.form;
-    if (!supportedForm(form, origin)) return false;
-    let filled = false;
-    for (const field of formProperty(form, 'elements')) {
-      if (!(field instanceof HTMLInputElement) || !['text', 'tel', 'email', 'number'].includes(field.type) || !visibleInput(field)) continue;
-      const fieldName = field.autocomplete.toLowerCase().split(/\s+/).at(-1);
-      if (!Object.hasOwn(login, fieldName)) continue;
-      writeInput(field, login[fieldName]);
-      filled = true;
-    }
-    return filled;
+    return supportedForm(form, origin) && fillProfile(form, login);
   }
   const fields = loginFields(origin);
   if (!fields) return null;
@@ -100,10 +124,12 @@ function processRequest({ action, origin, url, login, limits }) {
   return true;
 }
 
-function writeInput(field, value) {
-  setInputValue.call(field, value);
+function writeInput(field, value, setter = setInputValue) {
+  setter.call(field, value);
+  const accepted = Boolean(field.value);
   field.dispatchEvent(new Event('input', { bubbles: true }));
   field.dispatchEvent(new Event('change', { bubbles: true }));
+  return accepted;
 }
 
 if (process.isMainFrame) {

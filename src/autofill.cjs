@@ -1,8 +1,8 @@
 const origin = 'https://autofill.paper.invalid';
 const user = 'Paper autofill';
 
-const fields = ['name', 'email', 'tel', 'street-address', 'address-level2', 'address-level1', 'postal-code',
-  'country-name', 'cc-name', 'cc-number', 'cc-exp-month', 'cc-exp-year'];
+const fields = ['name', 'bday', 'email', 'tel', 'organization', 'street-address', 'address-line2',
+  'address-level2', 'address-level1', 'postal-code', 'country-name', 'cc-name', 'cc-number', 'cc-exp-month', 'cc-exp-year'];
 
 function validCard(number) {
   if (!/^\d{13,19}$/.test(number)) return false;
@@ -13,11 +13,25 @@ function validCard(number) {
   return total % 10 === 0;
 }
 
-function normalizeProfile(input) {
+function profileFields(input) {
   const value = {};
   for (const key of fields) {
     const text = typeof input?.[key] === 'string' ? input[key].trim().slice(0, 200) : '';
     if (text) value[key] = text;
+  }
+  return value;
+}
+
+function normalizeProfile(input) {
+  const value = profileFields(input);
+  if (value.bday) {
+    const date = new Date(value.bday + 'T00:00:00Z');
+    const today = new Date();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value.bday) || value.bday.startsWith('0000-') ||
+        !Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== value.bday ||
+        date.getTime() > Date.UTC(today.getFullYear(), today.getMonth(), today.getDate())) {
+      throw new Error('Enter a valid date of birth.');
+    }
   }
   if (value['cc-number']) {
     value['cc-number'] = value['cc-number'].replace(/[ -]/g, '');
@@ -30,23 +44,39 @@ function normalizeProfile(input) {
 }
 
 class Autofill {
+  #pending = Promise.resolve();
+
   constructor(vault) { this.vault = vault; }
 
-  async read() {
+  #serialize(operation) {
+    const result = this.#pending.then(operation);
+    this.#pending = result.catch(() => {});
+    return result;
+  }
+
+  async #read() {
     const [entry] = await this.vault.list(origin);
     if (!entry) return {};
     return normalizeProfile(JSON.parse((await this.vault.get(origin, entry.id)).password));
   }
 
-  async save(value) {
-    const profile = normalizeProfile(value);
-    if (!Object.keys(profile).length) return this.clear();
-    await this.vault.save(origin, { username: user, password: JSON.stringify(profile) });
+  read() { return this.#serialize(() => this.#read()); }
+
+  save(value) {
+    return this.#serialize(async () => {
+      const changes = normalizeProfile(value);
+      if (!Object.keys(changes).length) throw new Error('Enter a detail to save.');
+      const previous = await this.#read();
+      const profile = normalizeProfile({ ...previous, ...changes });
+      await this.vault.save(origin, { username: user, password: JSON.stringify(profile) });
+    });
   }
 
-  async clear() {
-    const [entry] = await this.vault.list(origin);
-    if (entry) await this.vault.remove(entry.id);
+  clear() {
+    return this.#serialize(async () => {
+      const [entry] = await this.vault.list(origin);
+      if (entry) await this.vault.remove(entry.id);
+    });
   }
 }
 
