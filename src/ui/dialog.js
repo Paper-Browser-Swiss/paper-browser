@@ -5,6 +5,14 @@ const actions = byId('sheet-actions');
 const fields = byId('sheet-fields');
 let menuLevels = [];
 
+function menuGlyph(code) {
+  const icon = document.createElement('span');
+  icon.className = 'glyph';
+  icon.setAttribute('aria-hidden', 'true');
+  icon.textContent = code;
+  return icon;
+}
+
 function choose(response) {
   if (!current || !sheet.open) return;
   const accepted = !fields.hidden && response !== current.cancelId;
@@ -49,7 +57,7 @@ function showMenuLevel(focusLabel) {
     const back = document.createElement('button');
     back.type = 'button';
     back.className = 'menu-back';
-    back.textContent = '‹  ' + title;
+    back.append(menuGlyph('\uE76B'), document.createTextNode(title));
     back.setAttribute('aria-label', 'Back from ' + title);
     back.addEventListener('click', () => showMenuLevel(menuLevels.pop().trigger));
     actions.append(back);
@@ -66,8 +74,10 @@ function showMenuLevel(focusLabel) {
     const text = document.createElement('span');
     text.textContent = item.dataset.label;
     const ending = document.createElement('small');
-    ending.textContent = children ? '›' : accelerator || '';
     ending.setAttribute('aria-hidden', 'true');
+    if (type === 'checkbox' && checked) ending.append(menuGlyph('\uE73E'));
+    if (children) ending.append(menuGlyph('\uE76C'));
+    else if (accelerator) ending.append(document.createTextNode(accelerator));
     item.append(text, ending);
     if (type === 'checkbox') {
       item.setAttribute('role', 'menuitemcheckbox');

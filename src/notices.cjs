@@ -5,13 +5,14 @@ const { WebContentsView } = require('electron');
 const noticePath = path.join(__dirname, 'ui', 'notice.html');
 const noticeURL = pathToFileURL(noticePath).href;
 const margin = 14;
+const shadowGutter = { inline: 8, bottom: 12 };
 
 class Notices {
   constructor(window, preferences, theme) {
     this.window = window;
     this.preferences = preferences;
     this.theme = theme;
-    this.height = 44;
+    this.height = 61;
   }
 
   show(message) {
@@ -51,15 +52,16 @@ class Notices {
   layout() {
     if (!this.attached || this.window.isDestroyed()) return;
     const [width, height] = this.window.getContentSize();
-    this.view.setBounds({ x: margin, y: height - this.height - margin,
-      width: Math.min(360, width - margin * 2), height: this.height });
+    const widthWithShadow = Math.min(310, width - margin * 2) + shadowGutter.inline * 2;
+    this.view.setBounds({ x: margin - shadowGutter.inline, y: height - this.height - margin + shadowGutter.bottom,
+      width: widthWithShadow, height: this.height });
   }
 
   receive(event, action, value) {
     const page = this.view?.webContents;
     if (!this.attached || !page || page.isDestroyed() || event.sender !== page ||
         !event.senderFrame || event.senderFrame !== page.mainFrame || event.senderFrame.url !== noticeURL) return;
-    if (action === 'height' && Number.isInteger(value) && value >= 36 && value <= 184 && value !== this.height) {
+    if (action === 'height' && Number.isInteger(value) && value >= 61 && value <= 184 && value !== this.height) {
       this.height = value;
       this.layout();
     }

@@ -14,7 +14,7 @@ function toolbarMenuChecks(window, until, click) {
     })()`), true, 'menu fits inside the window');
     assert.equal(await execute(`(() => {
       const left = document.querySelector('dialog').getBoundingClientRect().left;
-      const labels = [...document.querySelectorAll('button[data-label] span')].map((span) => span.getBoundingClientRect().left);
+      const labels = [...document.querySelectorAll('button[data-label] > span')].map((span) => span.getBoundingClientRect().left);
       return labels[0] - left <= 15 && labels.every((x) => x === labels[0]);
     })()`), true, 'menu labels share a narrow left inset');
   };

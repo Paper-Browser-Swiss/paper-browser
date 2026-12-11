@@ -30,7 +30,11 @@ Show a visible focus ring when someone navigates Settings with the keyboard. Kee
 
 ## Notifications
 
-Place temporary browser notifications in the bottom-left corner of the window. Keep the address bar clear and keep keyboard focus in the current page or control.
+Place temporary browser notifications in the bottom-left corner of the window. Use a softly tinted surface, a faint edge and shadow, and a quiet dismiss control. Keep the address bar clear and keep keyboard focus in the current page or control.
+
+## Icon alignment
+
+Inspect every new or changed icon by eye at its shipped size, inside its actual control and alongside neighboring icons. Check light and dark surfaces, the relevant Windows display scales, and every distinct state, including selected, disabled, muted, and fallback icons. Use the visible shape and its visual weight to judge the center. Use image bounds and font metrics as a starting point. Adjust the glyph inside its box and keep the control, hit target, and focus ring in place. Check website favicons in their display frame and preserve the site's artwork. [Segoe Fluent Icons](https://learn.microsoft.com/en-us/windows/apps/design/iconography/segoe-fluent-icons-font)
 
 ## Mark and type
 

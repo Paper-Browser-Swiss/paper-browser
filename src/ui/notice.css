@@ -1,39 +1,51 @@
 * { box-sizing: border-box; }
-body { margin: 0; overflow: hidden; }
+html { overflow: hidden; }
+/* Match the native view's shadow gutter in notices.cjs. */
+body { margin: 0; padding: 5px 8px 12px; }
 #notice-card {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  min-height: 44px;
-  padding: 10px 10px 10px 13px;
-  border: 1px solid var(--rim);
-  border-radius: 9px;
-  background: var(--panel);
+  --sheen: #ffffff64;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 28px;
+  align-items: start;
+  gap: 12px;
+  padding: 7px 7px 7px 14px;
+  border: 1px solid color-mix(in srgb, var(--ink) 15%, transparent);
+  border-radius: 12px;
+  background: linear-gradient(155deg, var(--sheen), transparent 66%),
+    color-mix(in srgb, var(--glass) 45%, var(--panel));
   color: var(--ink);
+  box-shadow: inset 0 1px 0 var(--sheen), 0 3px 10px -3px var(--shadow), 0 1px 3px var(--shadow);
 }
+:root[data-theme="dark"] #notice-card { --sheen: #ffffff0d; }
 #notice-message {
-  flex: 1;
-  min-width: 0;
-  margin: 2px 0;
+  margin: 0;
   max-height: 148px;
+  padding-block: 5px;
   overflow: auto;
   font-size: 13px;
-  line-height: 1.4;
+  font-weight: 500;
+  line-height: 18px;
   overflow-wrap: anywhere;
+  scrollbar-width: thin;
+  scrollbar-color: var(--muted) transparent;
 }
 button {
-  flex: none;
-  width: 22px;
-  height: 22px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
   padding: 0;
   border: 0;
-  border-radius: 5px;
+  border-radius: 6px;
   background: transparent;
   color: var(--muted);
   font: inherit;
-  font-size: 16px;
-  line-height: 1;
+  font-size: 10px;
   cursor: pointer;
 }
 button:hover { background: var(--hover); color: var(--ink); }
-button:focus-visible { outline: 2px solid var(--accent); }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+@media (forced-colors: active) {
+  #notice-card { border-color: CanvasText; background: Canvas; color: CanvasText; }
+  button:focus-visible { outline-color: Highlight; }
+}

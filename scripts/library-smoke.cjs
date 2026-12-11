@@ -150,12 +150,13 @@ async function runLibraryChecks({ window, activeTab, site, until, click, inspect
       await until(() => inspect('!document.querySelector("#bookmark-drop-marker").hidden'), 'bookmark drop marker while held');
       assert.deepEqual((await readLibrary()).favorites.map(({ id }) => id), [original.id, copy.id]);
       mouse('mouseUp', end);
-      await until(async () => (await readLibrary()).favorites[0].id === copy.id, 'bookmark drop saved the order')
+      // The rendered order follows the atomic save. Reading the file during a Windows rename can lock it.
+      await until(() => inspect('document.querySelector(".bookmark-item").dataset.bookmarkId === ' + JSON.stringify(copy.id)),
+        'bookmark bar reflects the saved order')
         .catch(async (error) => {
           throw new Error(error.message + ' after ' + JSON.stringify(await inspect('bookmarkDragInput')));
         });
-      await until(() => inspect('document.querySelector(".bookmark-item").dataset.bookmarkId === ' + JSON.stringify(copy.id)),
-        'bookmark bar reflects the saved order');
+      assert.deepEqual((await readLibrary()).favorites.map(({ id }) => id), [copy.id, original.id]);
       assert.equal(activeTab().navigation, navigation, 'releasing a drag does not open the bookmark');
 
       chrome.focus();
@@ -165,9 +166,9 @@ async function runLibraryChecks({ window, activeTab, site, until, click, inspect
         return document.activeElement === item;
       })()`), true, 'the original bookmark has focus');
       for (const type of ['keyDown', 'keyUp']) chrome.sendInputEvent({ type, keyCode: 'Left', modifiers: ['shift'] });
-      await until(async () => (await readLibrary()).favorites[0].id === original.id, 'keyboard reorder saved the original order');
       await until(() => inspect('document.querySelector(".bookmark-item:last-child").dataset.bookmarkId === ' + JSON.stringify(copy.id)),
         'keyboard move updates the bar');
+      assert.deepEqual((await readLibrary()).favorites.map(({ id }) => id), [original.id, copy.id]);
       await bookmarkAction(1, 'Delete');
       await until(() => inspect('document.querySelectorAll("#bookmark-bar button").length === 1'), 'delete removes only the duplicate');
       assert.equal((await readLibrary()).favorites[0].id, original.id);

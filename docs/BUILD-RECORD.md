@@ -1,5 +1,18 @@
 # Paper Windows build record
 
+## 0.3.0-beta.4 notifications and icon alignment
+
+Built on 11 December 2026 as a per-user Windows x64 beta.
+
+| Artifact | Value |
+| --- | --- |
+| Installer | `Paper-Setup-0.3.0-beta.4-x64.exe` |
+| Bytes | 127,113,398 |
+| SHA-256 | `02009885f663ea9f1c9299e2e37914515afcb5514ca49cc7fed9ea076cd35dc6` |
+| Update assets | `paper-update.json` and `paper-update.sig` |
+
+All 24 unit tests and the Chromium smoke suite passed. Window captures at 100% and 125% scaling covered the notice in all six themes and the icon states in the tab strip, toolbar, find bar, bookmarks, start page, error page, menus, suggestions, and Settings. The notice check confirmed bottom-left placement, retained focus, wrapping and resizing, and dismissal. The bookmark smoke check waits for the rendered order before reading the saved file to keep the test from locking it during the Windows rename. Paper's updater verifies the signed manifest and installer digest. The installer has no Windows Authenticode signature.
+
 ## 0.3.0-beta.3 bookmark bar spacing and reordering
 
 Built and installed on 11 December 2026 as a per-user Windows x64 update.

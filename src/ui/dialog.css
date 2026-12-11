@@ -36,13 +36,14 @@ dialog.menu::backdrop { background: transparent; }
   text-align: left;
 }
 .menu #sheet-actions button span { overflow-wrap: anywhere; }
-.menu #sheet-actions button small { flex: none; color: var(--muted); }
+.menu #sheet-actions button small { display: inline-flex; align-items: center; gap: 6px; flex: none; color: var(--muted); }
 .menu #sheet-actions button:enabled:hover, .menu #sheet-actions button:focus-visible { background: var(--hover); }
 .menu #sheet-actions button:focus-visible { outline-offset: -2px; }
 .menu #sheet-actions button:disabled { opacity: .56; cursor: default; }
-.menu #sheet-actions button[aria-checked="true"] small::before { content: '✓'; margin-inline-end: 6px; }
-.menu #sheet-actions button[role="menuitemcheckbox"] span { flex: 1; }
-.menu #sheet-actions .menu-back { font-weight: 650; border-bottom: 1px solid var(--rim); }
+.menu #sheet-actions button[role="menuitemcheckbox"] > span { flex: 1; }
+.menu #sheet-actions button[role="menuitemcheckbox"] small .glyph { translate: 0 -.045em; }
+.menu #sheet-actions .menu-back { justify-content: flex-start; font-weight: 650; border-bottom: 1px solid var(--rim); }
+.menu #sheet-actions button > .glyph, .menu #sheet-actions button small .glyph { font-size: 10px; }
 .menu hr { width: 100%; margin: 3px 0; border: 0; border-top: 1px solid var(--rim); }
 h1 { margin: 0 0 12px; font-size: 22px; line-height: 1.2; letter-spacing: -.026em; }
 #sheet-message { margin: 0 0 10px; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }

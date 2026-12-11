@@ -1,9 +1,9 @@
-const card = document.getElementById('notice-card');
 const message = document.getElementById('notice-message');
+const resize = () => window.paperNotice.height(document.body.offsetHeight);
 window.paperNotice.onContent((value) => {
   document.documentElement.dataset.theme = value.theme;
   message.textContent = value.message;
-  window.paperNotice.height(Math.ceil(card.getBoundingClientRect().height));
+  resize();
 });
-new ResizeObserver(() => window.paperNotice.height(Math.ceil(card.getBoundingClientRect().height))).observe(card);
+new ResizeObserver(resize).observe(document.body);
 document.querySelector('button').addEventListener('click', () => window.paperNotice.dismiss());

@@ -45,11 +45,18 @@
     return icon;
   }
 
-  function button(label, className) {
+  function button(label, className, glyph) {
     const item = document.createElement('button');
     item.type = 'button';
     item.className = className;
     item.setAttribute('aria-label', label);
+    if (glyph) {
+      const icon = document.createElement('span');
+      icon.className = 'glyph';
+      icon.setAttribute('aria-hidden', 'true');
+      icon.textContent = glyph;
+      item.append(icon);
+    }
     return item;
   }
 
@@ -87,7 +94,7 @@
     favorites.replaceChildren(...items.map((entry) => {
       const row = document.createElement('li');
       const open = button('Open ' + entry.title, 'favorite-link');
-      const edit = button('Edit ' + entry.title, 'favorite-edit glyph');
+      const edit = button('Edit ' + entry.title, 'favorite-edit', '\uE70F');
       const icon = document.createElement('span');
       const label = document.createElement('span');
       icon.className = 'favorite-initial';
@@ -99,12 +106,13 @@
         image.src = entry.icon;
         icon.append(image);
       } else {
-        icon.textContent = [...entry.title][0]?.toUpperCase() || '•';
+        const initial = document.createElement('span');
+        initial.textContent = [...entry.title][0]?.toUpperCase() || '•';
+        icon.append(initial);
       }
       label.textContent = entry.title;
       open.title = entry.url;
       open.append(icon, label);
-      edit.textContent = String.fromCodePoint(0xe712);
       edit.title = 'Edit favorite';
       open.addEventListener('click', () => window.paper.action('open-favorite', entry.id));
       edit.addEventListener('click', () => showEditor(entry));
@@ -121,14 +129,13 @@
     history.replaceChildren(...items.map(({ id, query, used }) => {
       const row = document.createElement('li');
       const open = button('Search again for ' + query, 'history-query');
-      const remove = button('Remove ' + query + ' from history', 'icon-button glyph');
+      const remove = button('Remove ' + query + ' from history', 'icon-button', '\uE8BB');
       const text = document.createElement('bdi');
       const date = document.createElement('time');
       text.textContent = query;
       date.textContent = dateFormat.format(new Date(used));
       open.append(text, date);
       open.addEventListener('click', () => window.paper.action('repeat-search', id));
-      remove.textContent = String.fromCodePoint(0xe8bb);
       remove.title = 'Remove search';
       remove.addEventListener('click', () => window.paper.action('remove-search', id));
       row.append(open, remove);

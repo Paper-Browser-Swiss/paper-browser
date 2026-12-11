@@ -83,10 +83,33 @@
   --hover: color-mix(in srgb, var(--accent) 13%, transparent);
   --highlight: color-mix(in srgb, var(--accent) 15%, var(--panel));
   --shadow: #08132e29;
+  --glyph-family: "Segoe Fluent Icons", "Segoe MDL2 Assets", sans-serif;
   --art-opacity: .67;
   --art-brightness: 1.04;
   --art-saturation: 1.75;
 }
+
+.glyph {
+  display: inline-block;
+  font-family: var(--glyph-family);
+  font-weight: normal;
+  line-height: 1;
+  text-align: center;
+  translate: var(--glyph-x, 0px) var(--glyph-y, 0px);
+}
+
+/* Adjust the visible glyph while keeping the surrounding control in place. */
+.glyph[data-icon="add"], .glyph[data-icon="search"], .glyph[data-icon="information"],
+.glyph[data-icon="history"] { --glyph-x: .03em; --glyph-y: .03em; }
+.glyph[data-icon="back"] { --glyph-x: .06em; --glyph-y: .03em; }
+.glyph[data-icon="forward"] { --glyph-x: -.06em; --glyph-y: .03em; }
+.glyph[data-icon="reload"] { --glyph-x: -.02em; --glyph-y: .03em; }
+.glyph[data-icon="star"], .glyph[data-icon="lock"] { --glyph-y: -.045em; }
+.glyph[data-icon="shield"] { --glyph-y: .025em; }
+.glyph[data-icon="volume"] { --glyph-x: -.04em; }
+.glyph[data-icon="muted"] { --glyph-x: .06em; }
+.glyph[data-icon="appearance"], .glyph[data-icon="extensions"] { --glyph-x: -.045em; }
+.glyph[data-icon="downloads"] { --glyph-x: .03em; --glyph-y: -.12em; }
 
 :root[data-theme="dark"] {
   --panel: color-mix(in srgb, var(--canvas) 91%, white);

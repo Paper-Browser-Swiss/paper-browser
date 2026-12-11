@@ -20,33 +20,33 @@
       <div class="tab-strip" id="tabs" role="group" aria-label="Open tabs"></div>
       <span id="tab-drop-marker" aria-hidden="true" hidden></span>
       <button class="icon-button new-tab" id="new-tab" type="button" title="New tab (Ctrl+T)" aria-label="New tab">
-        <span class="glyph" aria-hidden="true">&#xE710;</span>
+        <span class="glyph" data-icon="add" aria-hidden="true">&#xE710;</span>
       </button>
     </div>
     <div class="toolbar">
       <nav class="nav-group" aria-label="Page navigation">
         <button class="icon-button" id="back" type="button" title="Back (Alt+Left)" aria-label="Go back" disabled>
-          <span class="glyph" aria-hidden="true">&#xE72B;</span>
+          <span class="glyph" data-icon="back" aria-hidden="true">&#xE72B;</span>
         </button>
         <button class="icon-button" id="forward" type="button" title="Forward (Alt+Right)" aria-label="Go forward" disabled>
-          <span class="glyph" aria-hidden="true">&#xE72A;</span>
+          <span class="glyph" data-icon="forward" aria-hidden="true">&#xE72A;</span>
         </button>
       </nav>
       <div class="address">
         <form id="address-form">
           <button id="connection" class="icon-button site-symbol" type="button" title="Connection information" aria-label="Connection information" disabled>
-            <span class="glyph" aria-hidden="true">&#xE721;</span>
+            <span class="glyph" data-icon="search" aria-hidden="true">&#xE721;</span>
           </button>
           <button class="icon-button" id="reload" type="button" title="Reload (Ctrl+R)" aria-label="Reload" hidden>
-            <span class="glyph" aria-hidden="true">&#xE72C;</span>
+            <span class="glyph" data-icon="reload" aria-hidden="true">&#xE72C;</span>
           </button>
           <input type="text" id="address" aria-label="Address and search bar" role="combobox" aria-autocomplete="list" aria-expanded="false" placeholder="Search or enter a website" spellcheck="false" autocomplete="off" maxlength="16384">
         </form>
         <button class="icon-button" id="bookmark" type="button" title="Bookmark this page" aria-label="Bookmark this page" aria-pressed="false" hidden>
-          <span class="glyph" aria-hidden="true">&#xE734;</span>
+          <span class="glyph" data-icon="star" aria-hidden="true">&#xE734;</span>
         </button>
         <button class="icon-button protection" id="protection" type="button" title="Paper protection" aria-label="Paper protection" aria-haspopup="menu">
-          <span class="glyph" aria-hidden="true">&#xEA18;</span><span id="blocked-count" aria-hidden="true" hidden></span>
+          <span class="glyph" data-icon="shield" aria-hidden="true">&#xEA18;</span><span id="blocked-count" aria-hidden="true" hidden></span>
         </button>
       </div>
       <button class="icon-button" id="menu" type="button" title="Paper menu" aria-label="Paper menu" aria-haspopup="menu">
@@ -61,9 +61,9 @@
     <form id="find-bar" class="find-bar" hidden>
       <input id="find-text" aria-label="Find in page" placeholder="Find in page" autocomplete="off" maxlength="4096">
       <span id="find-count" role="status"></span>
-      <button id="find-previous" class="settings-button" type="button" aria-label="Previous match">↑</button>
-      <button class="settings-button" type="submit" aria-label="Next match">↓</button>
-      <button id="find-close" class="settings-button" type="button" aria-label="Close find bar">×</button>
+      <button id="find-previous" class="icon-button" type="button" aria-label="Previous match"><span class="glyph" aria-hidden="true">&#xE70E;</span></button>
+      <button class="icon-button" type="submit" aria-label="Next match"><span class="glyph" aria-hidden="true">&#xE70D;</span></button>
+      <button id="find-close" class="icon-button" type="button" aria-label="Close find bar"><span class="glyph" aria-hidden="true">&#xE8BB;</span></button>
     </form>
   </header>
   <main id="home" class="home">
@@ -74,15 +74,15 @@
       </div>
       <p id="private-label" hidden>Private browsing</p>
       <form id="search-form" class="search">
-        <span class="glyph" aria-hidden="true">&#xE721;</span>
+        <span class="glyph" data-icon="search" aria-hidden="true">&#xE721;</span>
         <input type="text" id="search" aria-label="Search or enter a website" role="combobox" aria-autocomplete="list" aria-expanded="false" placeholder="Search or enter a website" spellcheck="false" autocomplete="off" maxlength="16384">
-        <button type="submit" class="search-go" aria-label="Go" title="Go"><span class="glyph" aria-hidden="true">&#xE72A;</span></button>
+        <button type="submit" class="search-go" aria-label="Go" title="Go"><span class="glyph" data-icon="forward" aria-hidden="true">&#xE72A;</span></button>
       </form>
       <section class="favorites" aria-label="Favorites">
         <div class="favorites-header">
           <h2>Favorites</h2>
           <button id="add-favorite" class="favorite-add" type="button">
-            <span class="glyph" aria-hidden="true">&#xE710;</span> Add favorite
+            <span class="glyph" data-icon="add" aria-hidden="true">&#xE710;</span> Add favorite
           </button>
         </div>
         <ul id="favorite-list" hidden></ul>

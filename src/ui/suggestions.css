@@ -27,7 +27,7 @@ li button {
   cursor: pointer;
 }
 li button:is(:hover, :focus-visible, .active) { background: var(--highlight); }
-.glyph { font-family: "Segoe Fluent Icons", "Segoe MDL2 Assets", sans-serif; color: var(--muted); }
+.glyph { width: 14px; flex: none; color: var(--muted); }
 .label, .hint { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .label { flex: 1; }
 .hint { max-width: 35%; color: var(--muted); font-size: 11px; }

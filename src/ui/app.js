@@ -16,6 +16,8 @@ function makeTab(id) {
   const select = document.createElement('button');
   const close = document.createElement('button');
   const mute = document.createElement('button');
+  const closeIcon = document.createElement('span');
+  const muteIcon = document.createElement('span');
   const symbol = document.createElement('span');
   const favicon = document.createElement('img');
   const name = document.createElement('span');
@@ -23,17 +25,22 @@ function makeTab(id) {
   row.dataset.tabId = id;
   select.type = close.type = mute.type = 'button';
   select.className = 'tab-select';
-  close.className = 'tab-close glyph';
-  mute.className = 'tab-audio glyph';
+  close.className = 'tab-close';
+  mute.className = 'tab-audio';
   mute.hidden = true;
-  symbol.className = 'glyph';
+  closeIcon.className = muteIcon.className = 'glyph';
+  closeIcon.setAttribute('aria-hidden', 'true');
+  muteIcon.setAttribute('aria-hidden', 'true');
+  symbol.className = 'tab-symbol glyph';
   symbol.setAttribute('aria-hidden', 'true');
   favicon.className = 'tab-favicon';
   favicon.alt = '';
   favicon.draggable = false;
   favicon.hidden = true;
   name.className = 'tab-name';
-  close.textContent = String.fromCodePoint(0xe8bb);
+  closeIcon.textContent = '\uE8BB';
+  close.append(closeIcon);
+  mute.append(muteIcon);
   close.title = 'Close tab';
   select.append(symbol, favicon, name);
   row.append(select, mute, close);
@@ -47,7 +54,7 @@ function makeTab(id) {
     act('close', id);
   });
   tabs.append(row);
-  return { row, select, close, mute, name, symbol, favicon };
+  return { row, select, close, mute, muteIcon, name, symbol, favicon };
 }
 
 function syncTabs(state) {
@@ -85,7 +92,8 @@ function syncTabs(state) {
     view.mute.hidden = !tab.audible && !tab.muted;
     view.mute.title = tab.muted ? 'Unmute tab' : 'Mute tab';
     view.mute.setAttribute('aria-label', view.mute.title);
-    view.mute.textContent = String.fromCodePoint(tab.muted ? 0xe74f : 0xe767);
+    view.muteIcon.textContent = tab.muted ? '\uE74F' : '\uE767';
+    view.muteIcon.dataset.icon = tab.muted ? 'muted' : 'volume';
   }
   if (previousPositions) tabMotion.animateFrom(previousPositions);
   if (scrollToSelected && reconcileOrder) {
@@ -114,6 +122,7 @@ function render(state) {
   connection.title = connectionLabel;
   connection.setAttribute('aria-label', connectionLabel);
   connection.firstElementChild.textContent = String.fromCodePoint(state.settingsURL ? 0xe713 : secure ? 0xe72e : shownURL ? 0xe774 : 0xe721);
+  connection.firstElementChild.dataset.icon = secure ? 'lock' : shownURL ? '' : 'search';
   byId('back').disabled = !active.canGoBack;
   byId('forward').disabled = !active.canGoForward;
 
@@ -123,6 +132,7 @@ function render(state) {
   reload.title = active.loading ? label : label + ' (Ctrl+R)';
   reload.setAttribute('aria-label', label);
   reload.firstElementChild.textContent = String.fromCodePoint(active.loading ? 0xe71a : 0xe72c);
+  reload.firstElementChild.dataset.icon = active.loading ? '' : 'reload';
   byId('loading').hidden = Boolean(state.panel) || !active.loading;
 
   const bookmark = byId('bookmark');
