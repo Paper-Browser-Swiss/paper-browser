@@ -104,6 +104,7 @@ async function expandedChecks({ services, window, activeTab, inspect, site, unti
     await until(() => inspect('!document.querySelector("#extension-menu").hidden'), 'extension toolbar button');
     await click('#extension-menu');
     await panels.waitForDialog('Paper menu');
+    await until(() => inspect('document.querySelector("#extension-menu").ariaExpanded === "true"'), 'the extension menu shows its open state');
     const menu = panels.view().webContents;
     const menuRow = (name) => `[...document.querySelectorAll('.extension-menu-row')].find(
       row => row.querySelector('.extension-menu-main').dataset.label === ${JSON.stringify(name)})`;
@@ -156,11 +157,14 @@ async function expandedChecks({ services, window, activeTab, inspect, site, unti
     assert.deepEqual(preferences.pinnedExtensions, [extension.id]);
     await click('#pinned-extensions button');
     await until(() => Boolean(popup()), 'pinned button opens the extension directly');
+    await until(() => inspect('document.querySelector("#pinned-extensions button").ariaExpanded === "true"'),
+      'the pinned extension shows its own open state');
     window.show();
     window.focus();
     popup().webContents.focus();
     popup().webContents.sendInputEvent(escape);
     await until(() => !popup(), 'Escape closes a pinned extension');
+    await until(() => inspect('document.querySelector("#pinned-extensions button").ariaExpanded === "false"'), 'the pin clears its open state');
     window.hide();
     await settings.inspect('[...document.querySelectorAll("#extension-list button")].find(button => button.textContent === "Options").click()');
     const options = () => child(origin + 'options.html');

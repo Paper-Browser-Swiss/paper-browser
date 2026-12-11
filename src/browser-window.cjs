@@ -5,8 +5,9 @@ const {
   app, BrowserWindow, Menu, WebContentsView, clipboard, dialog, ipcMain, screen, shell,
 } = require('electron');
 const { getPageFilters, siteKey } = require('./privacy.cjs');
+const { TabHoverCard, tabMemory } = require('./tab-hover-card.cjs');
 const { resolveAddress, searchTarget, webURL, SEARCH_ENGINES, isSearchEngine } = require('./urls.cjs');
-const { DEFAULT_THEME, DEFAULT_THEME_MODE, START_PAGE_ZOOM, SETTINGS_PAGE_ZOOM, appearanceTheme, validateSetting } = require('./settings.cjs');
+const { DEFAULT_THEME, DEFAULT_THEME_MODE, ERROR_PAGE_ZOOM, SETTINGS_PAGE_ZOOM, appearanceTheme, validateSetting } = require('./settings.cjs');
 const { observePageCertificate, readPageCertificate, certificateRows } = require('./certificate.cjs');
 const { passwordOrigin, validLogin } = require('./password-vault.cjs');
 const { Passwords } = require('./passwords.cjs');
@@ -36,7 +37,7 @@ const WM_EXITSIZEMOVE = 0x0232;
 const SC_MOVE = 0xf010;
 const HTCAPTION = 2;
 const settingsActions = new Set(['settings-section', 'close-panel', 'setting', 'search-engine', 'clear-data',
-  'clear-history', 'repeat-search', 'remove-search', 'history-page', 'open-favorite', 'toggle-bookmarks-bar',
+  'clear-history', 'repeat-search', 'remove-search', 'history-page', 'open-favorite', 'open-favorite-in-tab', 'toggle-bookmarks-bar',
   'import-bookmarks', 'export-bookmarks', 'import-passwords', 'export-passwords', 'passkeys', 'autofill-settings',
   'show-passwords', 'add-password', 'edit-password', 'remove-password', 'open-web-store', 'add-extension',
   'remove-extension', 'open-extension', 'extension-options', 'pin-extension', 'download-action',
@@ -107,6 +108,7 @@ async function createBrowserWindow(services, options = {}) {
   let dialogs;
   let extensionPanels;
   let notices;
+  let tabCard;
   let favicons;
   let panel = '';
   let settingsView;
@@ -371,6 +373,7 @@ async function createBrowserWindow(services, options = {}) {
   function closeTab(id, replace = true) {
     const tab = tabs.get(id);
     if (!tab) return;
+    if (tabCard.current?.id === id) tabCard.hide();
     clearLoginAttempt(tab);
     if (replace && tabs.size === 1) {
       window.close();
@@ -692,7 +695,7 @@ async function createBrowserWindow(services, options = {}) {
   function zoomKey(tab) {
     if (!tab) return;
     if (settingsRoute(tab)) return SETTINGS_PAGE_ZOOM;
-    if (!tab.url || tab.error) return START_PAGE_ZOOM;
+    if (tab.error) return ERROR_PAGE_ZOOM;
     if (tab.committed) return webURL(tab.url)?.origin;
   }
 
@@ -703,7 +706,11 @@ async function createBrowserWindow(services, options = {}) {
   }
 
   function zoomFromSurface(steps) {
-    if (!dialogs.isOpen) setZoom(activeTab(), steps, true);
+    const fromZoomPanel = Boolean(dialogs.current?.zoom);
+    if (dialogs.isOpen && !fromZoomPanel) return;
+    const tab = activeTab();
+    setZoom(tab, steps, true);
+    if (fromZoomPanel && zoomState(tab)?.percent === 100) (attached?.webContents || window.webContents).focus();
   }
 
   function setZoom(tab, steps, quiet = false) {
@@ -733,7 +740,7 @@ async function createBrowserWindow(services, options = {}) {
     if (!zoom || zoom.percent === 100) return;
     const right = Number.isFinite(position?.right) ? Math.round(position.right) : 8;
     void dialogs.show({
-      title: 'Page zoom', zoom, right, pointer: position?.pointer === true,
+      title: 'Page zoom', toolbarButton: 'page-zoom', zoom, right, pointer: position?.pointer === true,
       buttons: ['Zoom out', 'Zoom in', 'Reset', 'Close'], cancelId: 3,
       minPercent: MIN_ZOOM_PERCENT, maxPercent: MAX_ZOOM_PERCENT,
       onMenuAction(response) {
@@ -1161,7 +1168,7 @@ async function createBrowserWindow(services, options = {}) {
     const currentSite = () => !closing && tab === activeTab() &&
       protectionMenuState(tab).hostname === protection.hostname;
     void dialogs.show({
-      title: 'Paper protection', protection, right, buttons: ['', '', ''], cancelId: 2,
+      title: 'Paper protection', toolbarButton: 'protection', protection, right, buttons: ['', '', ''], cancelId: 2,
       onMenuAction: (response) => {
         if (response !== 0) return false;
         if (currentSite() && protection.site) toggleSite(tab);
@@ -1182,7 +1189,7 @@ async function createBrowserWindow(services, options = {}) {
     });
   }
 
-  function showMenu(items, position) {
+  function showMenu(items, position, toolbarButton = 'menu') {
     const actions = [];
     const pinActions = new Set();
     const describe = (entries) => entries.map(({ label, type, enabled, accelerator, checked, click, submenu, art, pin }) => {
@@ -1207,7 +1214,7 @@ async function createBrowserWindow(services, options = {}) {
     });
     const menu = describe(items);
     const right = Number.isFinite(position) ? Math.max(8, Math.round(position)) : 8;
-    void dialogs.show({ title: 'Paper menu', menu, right, buttons: Array(actions.length + 1).fill(''),
+    void dialogs.show({ title: 'Paper menu', toolbarButton, menu, right, buttons: Array(actions.length + 1).fill(''),
       cancelId: actions.length, onMenuAction: (response) => {
         if (closing || !pinActions.has(response)) return false;
         actions[response]();
@@ -1217,14 +1224,14 @@ async function createBrowserWindow(services, options = {}) {
     });
   }
 
-  function openExtension(id, mode, position) {
+  function openExtension(id, mode, position, toolbarButton) {
     if (privateMode || closing || typeof id !== 'string') return;
     const extension = browsing.extensions.getExtension(id);
     const popup = mode === 'options' ? undefined : extensionPage(extension);
     const url = popup || extensionPage(extension, true);
     if (!url) return;
     clearSuggestions();
-    void extensionPanels.open(id, url, !popup, position).catch((error) => notice(error.message));
+    void extensionPanels.open(id, url, !popup, position, toolbarButton).catch((error) => notice(error.message));
   }
 
   function extensionMenu(position) {
@@ -1233,13 +1240,13 @@ async function createBrowserWindow(services, options = {}) {
     const items = installed.map((extension) => ({
       label: extension.name,
       enabled: Boolean(extensionPage(extension) || extensionPage(extension, true)),
-      click: () => openExtension(extension.id, 'popup', position),
+      click: () => openExtension(extension.id, 'popup', position, 'extension-menu'),
       art: extensionArt(extension),
       pin: { checked: Boolean(settings.pinnedExtensions?.includes(extension.id)), click: () => toggleExtensionPin(extension.id) },
     }));
     if (items.length) items.push({ type: 'separator' });
     items.push({ label: 'Manage extensions', click: () => showPanel('extensions') });
-    showMenu(items, position);
+    showMenu(items, position, 'extension-menu');
   }
 
   function toggleExtensionPin(id) {
@@ -1279,9 +1286,9 @@ async function createBrowserWindow(services, options = {}) {
       { type: 'separator' },
       { label: 'Page', submenu: [
         { label: 'Find in page', accelerator: 'Ctrl+F', click: () => perform('find') },
-        { label: 'Zoom in', click: () => perform('zoom', 1) },
-        { label: 'Zoom out', click: () => perform('zoom', -1) },
-        { label: 'Reset zoom', click: () => perform('zoom', 0) },
+        { label: 'Zoom in', enabled: Boolean(zoomKey(tab)), click: () => perform('zoom', 1) },
+        { label: 'Zoom out', enabled: Boolean(zoomKey(tab)), click: () => perform('zoom', -1) },
+        { label: 'Reset zoom', enabled: Boolean(zoomKey(tab)), click: () => perform('zoom', 0) },
         { label: 'Open PDF…', accelerator: 'Ctrl+O', click: () => perform('open-pdf') },
         ...pageFileActions(tab),
         { label: 'Picture-in-picture', click: () => perform('pip') },
@@ -1485,10 +1492,12 @@ async function createBrowserWindow(services, options = {}) {
     }
   }
 
-  function openLibraryItem({ kind, id }) {
+  function openLibraryItem({ kind, id }, background = false) {
     if (kind === 'favorite') {
       const item = library.favorites.find((entry) => entry.id === id);
-      if (item) visit({ url: item.url });
+      if (!item || clearing) return;
+      if (background) addTab(item.url, false);
+      else visit({ url: item.url });
     } else if (kind === 'search') {
       const item = library.history.find((entry) => entry.id === id);
       if (item) visit({ url: searchTarget(item.query, settings.searchEngine, settings.customSearch), query: item.query });
@@ -1945,7 +1954,7 @@ async function createBrowserWindow(services, options = {}) {
         else detail = 'Chromium did not provide certificate details for this page.';
       }
       const overrides = Object.keys(settings.permissions?.[url.origin] || {}).length;
-      const { response } = await dialogs.show({ title: 'Site information', message: url.host, detail, rows,
+      const { response } = await dialogs.show({ title: 'Site information', toolbarButton: 'connection', message: url.host, detail, rows,
         siteInfo: { left: Number.isFinite(position) ? Math.round(position) : 8, connection, origin: url.origin,
           protection: settings.siteExceptions.has(siteKey(url.href)) ? 'Paused' : 'On', overrides },
         buttons: ['Close', 'Clear site data', 'Site settings'], cancelId: 0 });
@@ -1986,6 +1995,18 @@ async function createBrowserWindow(services, options = {}) {
 
   function perform(action, value) {
     if (!window || window.isDestroyed()) return;
+    if (action === 'dismiss-toolbar-popup') {
+      if (dialogs.current?.toolbarButton) dialogs.dismissMenu(true);
+      else if (extensionPanels.current?.toolbarButton) extensionPanels.close();
+      return;
+    }
+    if (action === 'tab-hover') {
+      if (value === 'leave') tabCard.leave();
+      else if (value === null) tabCard.hide();
+      else if (window.isFocused() && !dialogs.isOpen && !extensionPanels.current && !tabWindowDrag && !browserFullscreen && !activeTab()?.fullscreen &&
+          tabs.has(value?.id) && Number.isFinite(value.left)) tabCard.show(value.id, Math.round(value.left));
+      return;
+    }
     if (action === 'tab-strip-right') {
       if (Number.isFinite(value) && value > 0 && value <= window.getContentBounds().width + 1) tabStripRight = value;
       return;
@@ -2065,7 +2086,7 @@ async function createBrowserWindow(services, options = {}) {
       case 'extensions': if (!privateMode) showPanel('extensions'); break;
       case 'extension-menu': extensionMenu(value); break;
       case 'pinned-extension':
-        if (settings.pinnedExtensions?.includes(value?.id)) openExtension(value.id, 'popup', value.right);
+        if (settings.pinnedExtensions?.includes(value?.id)) openExtension(value.id, 'popup', value.right, value.id);
         break;
       case 'pin-extension': if (panel === 'extensions') toggleExtensionPin(value); break;
       case 'open-extension': case 'extension-options':
@@ -2136,7 +2157,9 @@ async function createBrowserWindow(services, options = {}) {
       case 'search-engine': if (panel === 'settings') changeSearchEngine(value); break;
       case 'clear-data': if (panel === 'privacy' || (privateMode && panel === 'settings')) clearBrowsingData(); break;
       case 'clear-history': if (panel === 'history') clearSearchHistory(); break;
-      case 'open-favorite': openLibraryItem({ kind: 'favorite', id: value }); break;
+      case 'open-favorite': case 'open-favorite-in-tab':
+        openLibraryItem({ kind: 'favorite', id: value }, action === 'open-favorite-in-tab');
+        break;
       case 'bookmark-menu': bookmarkMenu(value); break;
       case 'reorder-bookmark': {
         if (privateMode || !settings.toolbarBookmarks) break;
@@ -2185,6 +2208,7 @@ async function createBrowserWindow(services, options = {}) {
   function installShortcuts(page) {
     const handler = (event, input) => {
       if (input.type !== 'keyDown') return;
+      if (tabCard.current) tabCard.hide();
       if (dialogs.isOpen) {
         event.preventDefault();
         dialogs.focus();
@@ -2283,8 +2307,23 @@ async function createBrowserWindow(services, options = {}) {
       if (context) passwords.fillSuggestion(context, item.id);
     } else openLibraryItem(item);
   }, theme);
-  dialogs = new Dialogs(window, { ...tabSettings, session: chromeSession }, TAB_ROW_HEIGHT, () => clearSuggestions(), theme);
-  extensionPanels = new ExtensionPanels(window, tabSettings, chromeSession, browsing, services.extensionViews, CHROME_HEIGHT);
+  tabCard = new TabHoverCard(window, { ...tabSettings, session: chromeSession }, (id) => {
+    const tab = tabs.get(id);
+    if (!tab || closing || dialogs.isOpen || !window.isFocused()) return;
+    const settingsPage = settingsRoute(tab);
+    const shared = Boolean(settingsPage || !tab.url || tab.error);
+    const page = settingsPage ? settingsView?.webContents : shared ? window.webContents : contents(tab);
+    const title = !shared && !tab.source && !tab.documentURL && page && !page.isDestroyed() && page.getTitle();
+    return { title: title || tab.title, kib: tabMemory(page, guests, shared), shared, theme: theme(), top: TAB_ROW_HEIGHT };
+  });
+  const toolbarChanged = () => {
+    if (!closing) window.webContents.send('paper:toolbar-popup', dialogs?.current?.toolbarButton || extensionPanels?.current?.toolbarButton || null);
+  };
+  dialogs = new Dialogs(window, { ...tabSettings, session: chromeSession }, TAB_ROW_HEIGHT, CHROME_HEIGHT, () => {
+    tabCard.hide();
+    clearSuggestions();
+  }, theme, toolbarChanged);
+  extensionPanels = new ExtensionPanels(window, tabSettings, chromeSession, browsing, services.extensionViews, CHROME_HEIGHT, toolbarChanged);
   notices = new Notices(window, { ...tabSettings, session: chromeSession }, theme);
   const updateTheme = () => {
     if (!window || window.isDestroyed()) return;
@@ -2299,7 +2338,7 @@ async function createBrowserWindow(services, options = {}) {
   window.on('resize', layout);
   window.on('enter-full-screen', layout);
   window.on('leave-full-screen', () => { browserFullscreen = false; layout(); });
-  window.on('blur', () => { clearSuggestions(); dialogs.dismissMenu(); extensionPanels.close(false); });
+  window.on('blur', () => { tabCard.hide(); clearSuggestions(); dialogs.dismissMenu(); extensionPanels.close(false); });
   window.on('close', () => {
     closing = true;
     incomingTabFrame?.done();
@@ -2312,6 +2351,7 @@ async function createBrowserWindow(services, options = {}) {
         if (drag.floating !== api && !drag.floating.window.isDestroyed()) drag.floating.window.close();
       }
     }
+    tabCard.dispose();
     dialogs.dispose();
     extensionPanels.close(false);
     notices.dispose();
@@ -2350,9 +2390,7 @@ async function createBrowserWindow(services, options = {}) {
     },
     zoomFromOverlay(event, steps) {
       if (dialogs.isZoomSender(event)) {
-        const tab = activeTab();
-        setZoom(tab, steps, true);
-        if (zoomState(tab)?.percent === 100) (attached?.webContents || window.webContents).focus();
+        zoomFromSurface(steps);
         return true;
       }
       const fromSuggestions = suggestions.isVisibleSender(event);

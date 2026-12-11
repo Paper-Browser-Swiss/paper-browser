@@ -4,6 +4,8 @@ Paper's 34-pixel tab strip runs along the window's top edge and shares the row w
 
 The tab strip and navigation toolbar suppress text selection across tab titles, icons, and counters. The address and search fields support normal text selection. Tabs support dragging, and buttons support keyboard focus and activation.
 
+After a short hover, a card below the tab displays its full title and memory use. The card uses the current theme and leaves focus on the page. Moving between tabs updates the card. A middle-click closes a tab, and the neighboring tab keeps the hand cursor as it slides under a stationary pointer.
+
 The start-page wordmark and artwork resist selection or dragging. Site controls open below their address-bar button with the connection status, certificate details when available, and a link to the site's settings. About Paper opens inside the main window. The Paper and protection menus open leftward from their buttons inside the window. Rows fill the panel width and share a left inset. Submenus use the same panel, and long menus scroll. [Chromium site controls icon](https://blog.chromium.org/2023/05/an-update-on-lock-icon.html)
 
 The page zoom magnifier appears at the right end of the address field when zoom differs from 100%. It opens an anchored panel with the current percentage, minus and plus buttons, and Reset. Escape and an outside click dismiss the panel. Returning to 100% removes both the panel and the magnifier. [Firefox page zoom](https://support.mozilla.org/en-US/kb/font-size-and-zoom-increase-size-of-web-pages) · [Chrome page zoom](https://support.google.com/chrome/answer/96810)
@@ -13,6 +15,8 @@ Site settings list open sites and sites with saved preferences. Each site has it
 ## Popup dismissal
 
 Clicking or tapping outside an in-window popup or pressing Escape dismisses the popup. An outside click only dismisses it. For a form such as the bookmark editor, dismissal discards unsaved edits. Save applies the edits. [HTML dialog dismissal](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/dialog#closedby)
+
+Give the toolbar button that opened a popup its own expanded state. Keep its accent fill and inset edge visible while the pointer is inside the popup. Over the button, preserve the hand cursor and let a second click close it. Expose the same state to assistive technology with `aria-expanded`.
 
 `paper://settings/` opens a dedicated settings tab. The sidebar keeps preferences and browser tools in view. Grouped controls, quiet separators, and a stronger heading help readers scan each section. The workspace uses the current Paper theme and its own layout and typography. [Brave Settings addresses](https://brave.com/whats-new/customize-appearance/) · [Apple Materials](https://developer.apple.com/design/human-interface-guidelines/materials)
 

@@ -8,6 +8,13 @@ function toolbarMenuChecks(window, until, click) {
     await click('#menu');
     await until(() => view()?.webContents.executeJavaScript('Boolean(document.querySelector("dialog.menu[open]"))'),
       'in-window Paper menu');
+    await until(() => window.webContents.executeJavaScript(`(() => {
+      const trigger = document.querySelector('#menu');
+      const box = trigger.getBoundingClientRect();
+      return trigger.ariaExpanded === 'true' && getComputedStyle(trigger).cursor === 'pointer' &&
+        getComputedStyle(trigger).boxShadow !== 'none' &&
+        document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)?.closest('button') === trigger;
+    })()`), 'the expanded menu has a distinct highlight and owns its pointer hit area');
     assert.equal(await execute(`(() => {
       const box = document.querySelector('dialog').getBoundingClientRect();
       return box.left >= 8 && box.right <= innerWidth - 8 && box.top >= 0 && box.bottom <= innerHeight;

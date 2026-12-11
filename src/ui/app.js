@@ -10,7 +10,12 @@ let addressEdited = false;
 let suggestionState;
 let inlineEdit;
 let lastSuggestionEdit = 0;
+let expandedToolbarButton;
 const tabMotion = createTabMotion(tabs, act, () => syncTabs(currentState));
+
+tabs.addEventListener('mousedown', (event) => {
+  if (event.button === 1) event.preventDefault();
+});
 
 function makeTab(id) {
   const row = document.createElement('div');
@@ -81,7 +86,6 @@ function syncTabs(state) {
     view.select.setAttribute('aria-pressed', String(selected));
     if (view.name.textContent !== tab.title) {
       view.name.textContent = tab.title;
-      view.select.title = tab.title;
       view.close.setAttribute('aria-label', 'Close ' + tab.title);
     }
     const icon = tab.paperPage ? '' : '\uE774';
@@ -134,6 +138,10 @@ function render(state) {
       button.dataset.extensionId = id;
       button.title = name;
       button.setAttribute('aria-label', name);
+      if (hasPopup || hasOptions) {
+        button.setAttribute('aria-haspopup', 'dialog');
+        button.setAttribute('aria-expanded', String(expandedToolbarButton === id));
+      }
       button.disabled = !hasPopup && !hasOptions;
       button.append(createExtensionIcon(icon, name));
       button.addEventListener('click', () => act('pinned-extension', { id, right: innerWidth - button.getBoundingClientRect().right }));
@@ -389,5 +397,22 @@ bindSearch(byId('address-form'), address, address.closest('.address'));
 bindSearch(byId('search-form'), search);
 
 window.paper.onState(render);
+function setToolbarPopup(owner) {
+  expandedToolbarButton = owner;
+  byId('toolbar-popup-dismiss').hidden = !owner;
+  for (const button of document.querySelectorAll('.toolbar button[aria-haspopup]')) {
+    button.setAttribute('aria-expanded', String((button.dataset.extensionId || button.id) === owner));
+  }
+}
+setToolbarPopup(null);
+window.paper.onToolbarPopup(setToolbarPopup);
+for (const type of ['click', 'auxclick', 'contextmenu']) {
+  document.addEventListener(type, (event) => {
+    if (!expandedToolbarButton || !event.target.closest('#toolbar-popup-dismiss, .toolbar button[aria-expanded="true"]')) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    act('dismiss-toolbar-popup');
+  }, true);
+}
 window.paper.onSuggestions(renderSuggestions);
 window.paper.ready();

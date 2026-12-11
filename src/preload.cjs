@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld('paper', {
   ready: () => ipcRenderer.send('paper:ready'),
   action: (name, value) => ipcRenderer.send('paper:action', name, value),
   onState: (callback) => subscribe('paper:state', callback),
+  onToolbarPopup: (callback) => subscribe('paper:toolbar-popup', callback),
   onSuggestions: (callback) => subscribe('paper:suggestion-state', callback),
   onFocusAddress: (callback) => subscribe('paper:focus-address', callback),
   onFocusFind: (callback) => subscribe('paper:focus-find', callback),

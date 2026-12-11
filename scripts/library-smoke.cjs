@@ -33,6 +33,19 @@ async function runLibraryChecks({ window, activeTab, site, until, click, inspect
     await menu.select(label);
   }
 
+  async function checkMiddleOpen(execute, selector) {
+    const browser = services.allWindows().find((entry) => entry.window === window);
+    const before = browser.snapshot();
+    const tab = activeTab();
+    await execute('document.querySelector(' + JSON.stringify(selector) +
+      ').dispatchEvent(new MouseEvent("auxclick", { button: 1, bubbles: true, cancelable: true }))');
+    await until(() => browser.snapshot().tabs.length === before.tabs.length + 1, 'middle-click opens one bookmark tab');
+    assert.deepEqual(browser.snapshot().tabs, [...before.tabs, site + '/next']);
+    assert.equal(activeTab(), tab, 'the current tab stays selected');
+    await click('.tab:last-child .tab-close');
+    await until(() => browser.snapshot().tabs.length === before.tabs.length, 'close just the background tab');
+  }
+
   async function popupContaining(value) {
     await until(async () => {
       const popup = suggestionsView();
@@ -76,6 +89,7 @@ async function runLibraryChecks({ window, activeTab, site, until, click, inspect
     await menuItem('Show bookmarks bar');
     await bookmarkHeight(34);
     await until(() => inspect('document.querySelector("#bookmark-bar img")?.naturalWidth === 32'), 'bookmarks bar favicon');
+    await checkMiddleOpen(inspect, '#bookmark-bar img');
     assert.equal(await inspect(`matchMedia('(prefers-reduced-motion: reduce)').matches ||
       bookmarkSlideHeights.some((height) => height > 0 && height < 34)`), true, 'bookmark bar has intermediate animation frames');
     const buildMenu = Menu.buildFromTemplate;
@@ -179,6 +193,7 @@ async function runLibraryChecks({ window, activeTab, site, until, click, inspect
   } finally { window.hide(); }
   await menuItem('Bookmarks');
   await until(() => settings.inspect('document.querySelector("#bookmark-manager img")?.naturalWidth === 32'), 'bookmark manager favicon');
+  await checkMiddleOpen(settings.inspect, '#bookmark-manager strong');
   await settings.click('#close-settings');
   const first = (await readLibrary()).favorites[0];
   assert.equal(first.url, activeTab().url);
@@ -212,6 +227,7 @@ async function runLibraryChecks({ window, activeTab, site, until, click, inspect
   await until(() => inspect('document.querySelectorAll(".favorite-link").length === 1'), 'favorite on start page');
   await until(() => inspect('document.querySelector(".favorite-initial img")?.naturalWidth === 32'),
     'saved favorite favicon on the start page');
+  await checkMiddleOpen(inspect, '.favorite-link img');
   await click('#add-favorite');
   await inspect('document.querySelector("#favorite-url").value = ' + JSON.stringify(site + '/') + ';' +
     'document.querySelector("#favorite-name").value = "Paper start";' +

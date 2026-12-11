@@ -19,20 +19,22 @@ function extensionPage(extension, options = false) {
 }
 
 class ExtensionPanels {
-  constructor(window, webPreferences, chromeSession, browsing, extensionViews, top) {
+  constructor(window, webPreferences, chromeSession, browsing, extensionViews, top, toolbarChanged) {
     this.window = window;
     this.webPreferences = webPreferences;
     this.chromeSession = chromeSession;
     this.browsing = browsing;
     this.extensionViews = extensionViews;
     this.top = top;
+    this.toolbarChanged = toolbarChanged;
   }
 
   layout() {
     if (!this.current || this.window.isDestroyed()) return;
     const { cover, view, options, right, preferred } = this.current;
     const [width, height] = this.window.getContentSize();
-    cover.setBounds({ x: 0, y: 0, width, height });
+    const coverTop = this.current.toolbarButton ? this.top : 0;
+    cover.setBounds({ x: 0, y: coverTop, width, height: height - coverTop });
     const y = this.top + (options ? 12 : 5);
     const w = Math.min(width - 16, options ? 900 : Math.max(220, Math.min(preferred.width, 540)));
     const h = Math.min(height - y - 8, options ? 740 : Math.max(64, Math.min(preferred.height, 600)));
@@ -40,18 +42,19 @@ class ExtensionPanels {
     view.setBounds({ x, y, width: w, height: h });
   }
 
-  async open(extensionId, url, options, position) {
+  async open(extensionId, url, options, position, toolbarButton) {
     this.close();
     const cover = new WebContentsView({ webPreferences: { ...this.webPreferences, session: this.chromeSession, focusOnNavigation: false } });
     const view = new WebContentsView({ webPreferences: { ...this.webPreferences, session: this.browsing,
       enablePreferredSizeMode: !options } });
     const page = view.webContents;
     const current = {
-      extensionId, cover, view, options, pageId: page.id, previousFocus: webContents.getFocusedWebContents(),
+      extensionId, cover, view, options, toolbarButton, pageId: page.id, previousFocus: webContents.getFocusedWebContents(),
       right: Number.isFinite(position) ? Math.max(8, Math.round(position)) : 39,
       preferred: { width: 380, height: 400 },
     };
     this.current = current;
+    if (toolbarButton) this.toolbarChanged();
     this.extensionViews.set(page.id, extensionId);
     cover.setBackgroundColor('#00000000');
     view.setBackgroundColor('#ffffff');
@@ -104,8 +107,9 @@ class ExtensionPanels {
 
   close(restoreFocus = true) {
     if (!this.current) return;
-    const { cover, view, pageId, previousFocus } = this.current;
+    const { cover, view, pageId, previousFocus, toolbarButton } = this.current;
     this.current = undefined;
+    if (toolbarButton) this.toolbarChanged();
     this.extensionViews.delete(pageId);
     for (const child of [cover, view]) {
       if (!this.window.isDestroyed()) this.window.contentView.removeChildView(child);

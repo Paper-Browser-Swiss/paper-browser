@@ -72,8 +72,10 @@
       const list = document.createElement('ul');
       list.className = 'history-list';
       list.append(...entries.map((entry) => {
-        const item = row(entry.title, entry.url, button('Open', () => act('open-favorite', entry.id)),
-          button('Edit', () => window.paperLibrary.edit(entry)));
+        const open = button('Open', () => act('open-favorite', entry.id));
+        open.dataset.bookmarkId = entry.id;
+        const item = row(entry.title, entry.url, open, button('Edit', () => window.paperLibrary.edit(entry)));
+        item.dataset.bookmarkId = entry.id;
         item.prepend(window.paperLibrary.bookmarkIcon(entry));
         return item;
       }));

@@ -1,0 +1,38 @@
+* { box-sizing: border-box; }
+html { overflow: hidden; }
+body {
+  margin: 0;
+  padding: 3px 6px 10px;
+  color: var(--ink);
+  user-select: none;
+}
+.card {
+  padding: 12px 14px 10px;
+  border: 1px solid color-mix(in srgb, var(--ink) 16%, transparent);
+  border-radius: 10px;
+  background: var(--panel);
+  box-shadow: 0 4px 9px -3px var(--shadow);
+}
+#title {
+  max-height: calc(var(--available-height, 420px) - 70px);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+.memory {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: baseline;
+  margin-top: 9px;
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--ink) 12%, transparent);
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+#memory-value { color: var(--ink); font-variant-numeric: tabular-nums; font-weight: 600; }
+@media (forced-colors: active) { .card { border-color: CanvasText; } }

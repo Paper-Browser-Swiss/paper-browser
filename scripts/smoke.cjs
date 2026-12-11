@@ -88,9 +88,19 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
   async function connectionInfo() {
     await click('#connection');
     const info = await panels.waitForDialog('Site information');
+    assert.equal(await inspect('document.querySelector("#connection").ariaExpanded'), 'true');
+    assert.ok(panels.view().getBounds().y >= 76, 'the open popup leaves its toolbar button under the pointer');
     assert.equal(BrowserWindow.getAllWindows().length, 1);
     assert.ok(window.contentView.children.includes(activeTab().view));
-    await panels.respond('Close');
+    await inspect(`(() => {
+      const button = document.querySelector('#connection');
+      const rect = button.getBoundingClientRect();
+      const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+      if (hit.closest('button') !== button) throw new Error('The site controls button is covered by its own panel');
+      hit.click();
+    })()`);
+    await until(() => !panels.view(), 'clicking the site controls again dismisses their panel');
+    await until(() => inspect('document.querySelector("#connection").ariaExpanded === "false"'), 'site controls return to the closed state');
     return info;
   }
   const artifacts = path.resolve(__dirname, '..', '..', 'paper-verification');
@@ -394,14 +404,19 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
     assert.equal(await inspect('getComputedStyle(document.querySelector("#address")).userSelect'), 'text');
     assert.equal(await inspect('document.querySelector("#home img").draggable'), false);
     ui.focus();
+    const legacyZoom = services.settings.zoomLevels?.['paper://new-tab'];
+    (services.settings.zoomLevels ||= {})['paper://new-tab'] = 1.5;
+    services.publishAll();
     ctrlWheel(ui, 320, 280, 30);
-    await until(() => inspect('getComputedStyle(document.querySelector("#home .hero")).zoom === "1.1" && document.querySelector("#page-zoom").title === "Page zoom (110%)"'),
-      'Ctrl+wheel zooms the New Tab page and shows the zoom icon');
-    await click('#page-zoom');
-    await panels.waitForDialog('Page zoom');
-    await panels.view().webContents.executeJavaScript('document.querySelector("#zoom-reset").click()');
-    await until(() => inspect('getComputedStyle(document.querySelector("#home .hero")).zoom === "1" && document.querySelector("#page-zoom").hidden'),
-      'reset restores New Tab zoom');
+    for (const type of ['keyDown', 'keyUp']) ui.sendInputEvent({ type, keyCode: '-', modifiers: ['control'] });
+    await menu.open();
+    await menu.select('Page');
+    for (const label of ['Zoom in', 'Zoom out', 'Reset zoom']) assert.equal(await menu.enabled(label), false);
+    await panels.escape();
+    assert.equal(await inspect('getComputedStyle(document.querySelector("#home .hero")).zoom === "1" && document.querySelector("#page-zoom").hidden'), true);
+    assert.equal(services.settings.zoomLevels['paper://new-tab'], 1.5, 'New Tab ignores old levels and zoom gestures');
+    if (legacyZoom === undefined) delete services.settings.zoomLevels['paper://new-tab'];
+    else services.settings.zoomLevels['paper://new-tab'] = legacyZoom;
 
     await openSettings();
     assert.equal(await settings.inspect('document.querySelector("#search-engine").value'), 'google');
@@ -750,6 +765,8 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
     const { runLibraryChecks } = require('./library-smoke.cjs');
     const { expandedChecks } = require('./expanded-smoke.cjs');
     await expandedChecks({ services, window, activeTab, inspect, site, until, click, tabCount });
+    const { checkTabHover } = require('./tab-hover-smoke.cjs');
+    await checkTabHover({ services, site, until, artifacts });
     if (process.env.PAPER_SMOKE_TAB_MOTION === '1') {
       const { runTabMotionChecks } = require('./tab-motion-smoke.cjs');
       await runTabMotionChecks({ services, site, until });

@@ -40,7 +40,7 @@ dialog.site-panel::backdrop { background: transparent; }
 #certificate-heading { font-size: 13px; font-weight: 600; margin: 12px 0 0; }
 .site-panel #sheet-actions { flex-wrap: wrap; }
 dialog.zoom-panel {
-  inset: calc(var(--tab-row-height) + 40px) clamp(8px, var(--zoom-right), calc(100vw - 204px)) auto auto;
+  inset: max(0px, calc(var(--tab-row-height) + 40px)) clamp(8px, var(--zoom-right), calc(100vw - 204px)) auto auto;
   margin: 0;
   width: min(196px, calc(100vw - 16px));
   padding: 5px;

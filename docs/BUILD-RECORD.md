@@ -1,5 +1,21 @@
 # Paper Windows build record
 
+## 0.3.0-beta.26 Tab details and toolbar feedback
+
+Built for Windows x64 on 11 December 2026.
+
+| Artifact | Value |
+| --- | --- |
+| Installer | `Paper-Setup-0.3.0-beta.26-x64.exe` |
+| Bytes | 127,382,471 |
+| SHA-256 | `6439980df8dab8d161f07c6b9e77d6348be9101e60b3050b745dc681afc35af4` |
+
+Toolbar buttons retain an accent fill, inset edge, and hand cursor while their popup is expanded. A Windows mouse test compared screenshots before and after opening Site Controls and Options, moved into each popup, and clicked the original button to close it. Windows reported the hand cursor with the pointer held still. The same test middle-clicked a saved bookmark and closed a background tab while its neighbor moved underneath the pointer.
+
+The Chromium checks exercised middle-clicks in all three bookmark surfaces, a background tab title longer than 256 characters, live RAM measurements, and focus and dismissal for the hover card. New Tab stayed at 100% with a legacy zoom preference, Ctrl+wheel, keyboard zoom, and the Page menu. Websites and Settings retained their adjustable zoom.
+
+All 26 unit tests and the Chromium smoke suite passed. The extended run also covered password suggestions and native Windows tab detaching and rejoining. The update manifest’s Ed25519 signature and installer digest were verified. The installed app archive matched the build, and the regular window reopened with its tabs and selection restored.
+
 ## 0.3.0-beta.25 Visible page zoom
 
 Built for Windows x64 on 11 December 2026.

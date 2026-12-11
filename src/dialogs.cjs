@@ -6,10 +6,12 @@ const dialogPath = path.join(__dirname, 'ui', 'dialog.html');
 const dialogURL = pathToFileURL(dialogPath).href;
 
 class Dialogs {
-  constructor(window, webPreferences, top, beforeShow, theme) {
+  constructor(window, webPreferences, top, toolbarHeight, beforeShow, theme, toolbarChanged) {
     this.window = window;
     this.webPreferences = webPreferences;
     this.top = top;
+    this.toolbarHeight = toolbarHeight;
+    this.toolbarChanged = toolbarChanged;
     this.beforeShow = beforeShow;
     this.theme = theme;
     this.serial = 0;
@@ -31,6 +33,7 @@ class Dialogs {
     const previousFocus = webContents.getFocusedWebContents();
     return new Promise((resolve) => {
       this.current = { ...options, buttons, cancelId, token: ++this.serial, resolve, previousFocus };
+      if (options.toolbarButton) this.toolbarChanged();
       if (this.view) {
         this.present();
         return;
@@ -55,7 +58,8 @@ class Dialogs {
   layout() {
     if (!this.current || this.window.isDestroyed() || !this.view) return;
     const [width, height] = this.window.getContentSize();
-    this.view.setBounds({ x: 0, y: 0, width, height });
+    const y = this.current.toolbarButton ? this.toolbarHeight : 0;
+    this.view.setBounds({ x: 0, y, width, height: Math.max(0, height - y) });
   }
 
   raise() {
@@ -69,7 +73,7 @@ class Dialogs {
     this.raise();
     if (this.ready) {
       const { resolve, previousFocus, onMenuAction, ...content } = this.current;
-      this.view.webContents.send('paper:dialog-content', { ...content, top: this.top, theme: this.theme() });
+      this.view.webContents.send('paper:dialog-content', { ...content, top: this.top - this.view.getBounds().y, theme: this.theme() });
       this.view.webContents.focus();
     }
   }
@@ -129,16 +133,17 @@ class Dialogs {
     if (this.ready && this.current) this.view.webContents.focus();
   }
 
-  dismissMenu() {
+  dismissMenu(restoreFocus = false) {
     if (this.current?.menu || this.current?.protection || this.current?.siteInfo || this.current?.zoom) {
-      this.finish(this.current.cancelId, false);
+      this.finish(this.current.cancelId, restoreFocus);
     }
   }
 
   finish(response, restoreFocus = true, values) {
     if (!this.current) return;
-    const { resolve, previousFocus, credentials, token } = this.current;
+    const { resolve, previousFocus, credentials, token, toolbarButton } = this.current;
     this.current = undefined;
+    if (toolbarButton) this.toolbarChanged();
     if (credentials && this.ready && !this.view.webContents.isDestroyed()) this.view.webContents.send('paper:dialog-clear', token);
     if (!this.window.isDestroyed()) {
       this.window.contentView.removeChildView(this.view);

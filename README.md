@@ -8,16 +8,16 @@ Paper is a small Windows browser built on Chromium via Electron. It has visible 
 - Type a website or search into either address field. Google is the default. Change it in **Paper menu → Settings** to DuckDuckGo, Brave Search, or Bing.
 - Open `paper://settings/` from the address bar or press **Ctrl+,**. The sidebar brings together browser preferences, bookmarks, history, downloads, and extensions. You can open any section directly, such as `paper://settings/bookmarks`.
 - Use **Search settings** to find controls across sections, including settings for features that are turned off. Paper keeps those values for the next time you enable the feature.
-- Use the top strip to switch or close tabs. Drag a tab along the strip to reorder it, pull it out into a window, or drop it onto another window’s tab strip where the insertion marker appears. Dragging the only tab moves its window. Titles include a site icon when available. Select **+** to open a tab.
+- Hover over a tab to read its full title and estimated memory use. Middle-click a tab to close it. Drag a tab along the strip to reorder it or between windows to move it. Dragging the only tab moves its window. Select **+** to open a tab.
 - Open **Settings → Appearance → Theme** to choose Light or Dark mode and a color independently. **Default** uses the neutral palette. Under **Wallpaper**, choose a PNG, JPEG, or WebP for new tabs, or return to the theme background. Websites have their own appearance preference.
 - Paper checks GitHub Releases for a signed update at startup. When an update is available, the Paper update window shows download progress and stays visible through installation and reopening. If the feed is unavailable, Paper opens normally. Settings can turn automatic installation off.
 - Closing the last tab closes Paper.
-- Select the lock in the address field to view the HTTPS certificate issuer, subject, validity, and connection details. For HTTP sites, the connection panel identifies the page as unencrypted. Connection details and **⋯ → About Paper** display inside the browser window.
+- Select the site controls icon on the left of the address field to view the connection and certificate details. A toolbar button stays highlighted while its popup is open. Click the button again or press Escape to dismiss it.
 - Select the shield to see how many requests Paper blocked on the current page. Use the switch to pause or resume blocking for that site.
 - Right-click a webpage for Save, Print, View page source, and Inspect. DevTools opens on the right with its own dark default. On protected sites, **Hide an element…** lets you pick an element to hide. Use the shield to restore hidden elements.
 - The three-dot menu uses dividers between groups. Choose **Exit** at the bottom to close Paper.
 - The start page shows the total ad and tracker requests blocked on this device. Hide it under **Settings → Appearance → Start page → Show blocked requests**.
-- Select the star in the address bar to save or remove a bookmark. Use **Ctrl+Shift+B** to show the bar. Drag bookmarks to reorder them, or right-click one to edit, duplicate, or delete it. **⋯ → Bookmarks** opens the manager for organizing, importing, and exporting.
+- Select the star in the address bar to save or remove a bookmark. Use **Ctrl+Shift+B** to show the bar. Middle-click a bookmark in the bar, the manager, or the start page to open it in a background tab. Drag bar items to reorder them, or right-click one to edit, duplicate, or delete it. **⋯ → Bookmarks** opens the manager for organizing, importing, and exporting.
 - Click the empty address bar to see recent searches, visited sites, and favorites from this device. Use the arrow keys and Enter to open a suggestion, or click it.
 - Click the empty start-page search field to see your recent searches. Typing narrows the list. Favorites are available below the field.
 - As you type in the address bar, Paper can complete a visited website, favorite, or previous search. The start-page field completes past searches. Paper selects the suggested text in blue so you can type over it. Press Enter to accept, or use the arrow keys to choose another match.
@@ -33,7 +33,7 @@ Enter your login on a supported HTTPS sign-in page, then choose **⋯ → Passwo
 
 Paper fills visible top-level sign-in forms whose controls submit by POST to the same HTTPS origin. You can review the form before submitting it.
 
-Hold **Ctrl** and scroll over a webpage, New Tab, Settings, or the address bar to change the active page’s zoom. When zoom differs from 100%, the address bar shows a magnifier. Select it to see the current percentage, adjust zoom, or reset it to 100%. Paper remembers zoom separately for each website, New Tab, and Settings.
+Hold **Ctrl** and scroll over a webpage, Settings, or the address bar to change the active page’s zoom. At levels other than 100%, the address bar shows a magnifier with controls to adjust or reset zoom. Paper remembers zoom for each website and for Settings. New Tab always displays at 100%.
 
 | Shortcut | Action |
 | --- | --- |

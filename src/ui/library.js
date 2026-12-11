@@ -30,6 +30,18 @@
   let editedId;
   let saving = false;
 
+  function middleClickBookmark(event) {
+    if (event.button !== 1) return;
+    const target = event.target.closest('button, [data-bookmark-id]');
+    const id = target?.dataset.bookmarkId;
+    if (!id) return;
+    // Suppress Windows autoscroll on press. Open once, when the button is released.
+    event.preventDefault();
+    if (event.type === 'auxclick') window.paper.action('open-favorite-in-tab', id);
+  }
+  document.addEventListener('mousedown', middleClickBookmark);
+  document.addEventListener('auxclick', middleClickBookmark);
+
   function bookmarkIcon(entry) {
     const icon = document.createElement(entry.icon ? 'img' : 'span');
     icon.className = 'bookmark-site-icon';
@@ -111,6 +123,7 @@
         icon.append(initial);
       }
       label.textContent = entry.title;
+      open.dataset.bookmarkId = entry.id;
       open.title = entry.url;
       open.append(icon, label);
       edit.title = 'Edit favorite';

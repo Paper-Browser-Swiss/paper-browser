@@ -8,7 +8,7 @@ const switches = new Set(['restoreSession', 'httpsOnly', 'blockThirdPartyCookies
   'offerPasswords', 'autoSavePasswords', 'toolbarBookmarks', 'showBlockedRequests']);
 const DEFAULT_THEME = 'blue';
 const DEFAULT_THEME_MODE = 'light';
-const START_PAGE_ZOOM = 'paper://new-tab';
+const ERROR_PAGE_ZOOM = 'paper://new-tab'; // Error pages previously shared this saved level with New Tab.
 const SETTINGS_PAGE_ZOOM = 'paper://settings';
 const themes = new Set(['default', 'pink', 'blue', 'red', 'green']);
 const previousThemes = new Map([['paper', 'blue'], ['linen', 'red'], ['forest', 'green'], ['dusk', 'pink']]);
@@ -53,7 +53,7 @@ function readSettings(file) {
     else if (saved?.appearance === 'light') result.theme = 'default';
   }
   if (saved?.zoomLevels) result.zoomLevels = Object.fromEntries(Object.entries(saved.zoomLevels)
-    .filter(([origin, scale]) => (origin === START_PAGE_ZOOM || origin === SETTINGS_PAGE_ZOOM || webURL(origin)?.origin === origin) &&
+    .filter(([origin, scale]) => (origin === ERROR_PAGE_ZOOM || origin === SETTINGS_PAGE_ZOOM || webURL(origin)?.origin === origin) &&
       typeof scale === 'number' && scale >= 0.5 && scale <= 3).slice(-300));
   if (saved?.permissions) result.permissions = Object.fromEntries(Object.entries(saved.permissions)
     .filter(([origin, entry]) => webURL(origin)?.origin === origin && entry && typeof entry === 'object')
@@ -78,5 +78,5 @@ function saveSettings(file, { siteExceptions, ...value }) {
   writeJSON(file, { ...value, siteExceptions: [...siteExceptions].sort() });
 }
 
-module.exports = { DEFAULT_THEME, DEFAULT_THEME_MODE, START_PAGE_ZOOM, SETTINGS_PAGE_ZOOM,
+module.exports = { DEFAULT_THEME, DEFAULT_THEME_MODE, ERROR_PAGE_ZOOM, SETTINGS_PAGE_ZOOM,
   readSettings, saveSettings, validateSetting, appearanceTheme };

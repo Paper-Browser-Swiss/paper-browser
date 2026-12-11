@@ -334,8 +334,15 @@ async function runTabMotionChecks({ services, site, until }) {
     let cursorPoint = { x: bounds.x + end.x, y: bounds.y + 100 };
     screen.getCursorScreenPoint = () => cursorPoint;
     const recentWindows = new Set(services.allWindows());
-    mouse('mouseDown', end);
-    mouse('mouseMove', { x: end.x, y: end.y + 58 });
+    const dragId = activeTab().id;
+    if (process.platform === 'win32') {
+      // Injected mouse events cannot hold Windows capture across native windows.
+      // Exercise the renderer's handoff here. checkWindowsPointer drives the real gesture.
+      source.perform('tab-window-drag', { id: dragId, grabX: 28, grabY: end.y });
+    } else {
+      mouse('mouseDown', end);
+      mouse('mouseMove', { x: end.x, y: end.y + 58 });
+    }
     await until(() => {
       detached = services.allWindows().find((entry) => !recentWindows.has(entry) && entry.window.isVisible());
       return detached?.activeTab()?.view.webContents === original;
@@ -376,7 +383,8 @@ async function runTabMotionChecks({ services, site, until }) {
       'leaving the strip pulls the same live tab back out while held');
     cursorPoint = { x: bounds.x + 36, y: bounds.y + 16 };
     await until(() => !detached.window.isVisible() && activeTab().view.webContents === original, 'held tab joins again at the other end');
-    mouse('mouseUp', { x: 36, y: 16 });
+    if (process.platform === 'win32') source.perform('tab-window-drag-end', { id: dragId, focus: true });
+    else mouse('mouseUp', { x: 36, y: 16 });
     await until(() => detached.window.isDestroyed() && activeTab().view.webContents === original, 'live page returns to the source window');
     assert.equal(snapshot().tabs[0], site + '/');
     assert.equal(await original.executeJavaScript('window.paperDetachedFixture'), 126);
