@@ -1,5 +1,17 @@
 # Paper Windows build record
 
+## 0.3.0-beta.14 Developer Tools and browser menus
+
+Built for Windows x64 on 11 December 2026.
+
+| Artifact | Value |
+| --- | --- |
+| Installer | `Paper-Setup-0.3.0-beta.14-x64.exe` |
+| Bytes | 127,369,416 |
+| SHA-256 | `e72e61828564d90af4fbf25ca11c33bf59e6b04d2f58434c937244d1882b0574` |
+
+All 25 unit tests and the Chromium smoke suite passed. Browser checks covered docked Developer Tools, Inspect, webpage context actions, the main menu dividers, and Exit. The packaged files matched the tested source, and the signed update manifest matched the installer.
+
 ## 0.3.0-beta.13 Protection and start page
 
 Built for Windows x64 on 11 December 2026.

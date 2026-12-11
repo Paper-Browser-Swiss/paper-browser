@@ -7,6 +7,7 @@ const { testCertificate } = require('./password-smoke.cjs');
 async function runVideoFilterChecks({ activeTab, until, navigate, click, tabCount, toggleSite }) {
   const window = activeTab().owner();
   const wasVisible = window.isVisible();
+  const wasOnTop = window.isAlwaysOnTop();
   const browser = activeTab().view.webContents.session;
   const host = 'm.youtube.com';
   const fixture = await testCertificate([host]);
@@ -75,11 +76,14 @@ async function runVideoFilterChecks({ activeTab, until, navigate, click, tabCoun
     return page.executeJavaScript('[JSON.parse(window.initialPlayer), JSON.parse(window.decodedPlayer)]');
   }
   try {
-    window.showInactive();
+    window.show();
+    window.setAlwaysOnTop(true);
+    window.moveTop();
     await click('#new-tab');
     await until(() => tabCount(3), 'new video-filter fixture tab');
     await navigate(url);
     await until(loaded, 'video-filter fixture');
+    await until(() => inspect("document.visibilityState === 'visible'"), 'visible recommendations in the fixture window');
     assert.deepEqual(await playerData(), [{ videoDetails: 'test clip' }, { videoDetails: 'test clip' }]);
     assert.ok(received.includes('/player.js'));
     await until(() => inspect(`document.title === 'Original title ${firstId} - YouTube' &&
@@ -120,6 +124,7 @@ async function runVideoFilterChecks({ activeTab, until, navigate, click, tabCoun
     await click('.tab.active .tab-close');
     await until(() => tabCount(2), 'closed video-filter fixture');
   } finally {
+    window.setAlwaysOnTop(wasOnTop);
     if (!wasVisible) window.hide();
     browser.setCertificateVerifyProc(null);
     server.closeAllConnections();
