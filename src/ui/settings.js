@@ -10,6 +10,9 @@
   const passwordFilter = byId('password-filter');
   let savedLogins;
   const profile = byId('autofill-profile');
+  const refreshFilters = document.querySelector('[data-action="filter-update"]');
+  const importFilters = document.querySelector('[data-action="filter-import"]');
+  const checkUpdate = document.querySelector('[data-action="update-check"]');
   let savingProfile = false;
   let profileSource;
   let profileLoad = 0;
@@ -246,6 +249,12 @@
       else if (control.type === 'radio') control.checked = control.value === value;
       else if (document.activeElement !== control) control.value = value || '';
     }
+    const filtering = Boolean(state.pendingFilter);
+    refreshFilters.disabled = importFilters.disabled = filtering;
+    refreshFilters.setAttribute('aria-busy', String(state.pendingFilter === 'filter-update'));
+    importFilters.setAttribute('aria-busy', String(state.pendingFilter === 'filter-import'));
+    checkUpdate.disabled = state.checkingUpdate;
+    checkUpdate.setAttribute('aria-busy', String(state.checkingUpdate));
     if (state.panel === 'appearance') {
       const { themeMode } = state.options;
       for (const input of document.querySelectorAll('input[name="theme"]')) {
@@ -260,6 +269,8 @@
       if (!state.wallpaperURL) preview.removeAttribute('src');
       reset.hidden = !state.wallpaperURL;
       choose.disabled = reset.disabled = state.wallpaperBusy;
+      choose.setAttribute('aria-busy', String(state.wallpaperBusy));
+      reset.setAttribute('aria-busy', String(state.wallpaperBusy));
       const status = state.wallpaperBusy ? 'Updating wallpaper…' : state.wallpaperURL ? 'Custom image' : 'Theme background';
       if (byId('wallpaper-status').textContent !== status) byId('wallpaper-status').textContent = status;
     }

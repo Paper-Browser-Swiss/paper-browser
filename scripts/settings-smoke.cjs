@@ -39,6 +39,20 @@ function settingsChecks(window, until) {
       await until(() => hasFocus('#settings-query'), 'pointer focus on the Settings search input');
       assert.equal(await outline('.settings-search'), 'none');
       assert.equal(await outline('#settings-query'), 'none');
+      const rowLabel = '.setting-line[for="search-engine"] > span';
+      const rowStyle = () => inspect(`(() => {
+        const label = document.querySelector(${JSON.stringify(rowLabel)});
+        return { cursor: getComputedStyle(label).cursor, color: getComputedStyle(label.parentElement).backgroundColor };
+      })()`);
+      const normalRow = await rowStyle();
+      assert.equal(normalRow.cursor, 'pointer');
+      assert.equal(await inspect('getComputedStyle(document.querySelector("#settings-query")).cursor'), 'text');
+      const hoverPoint = await inspect(`(() => {
+        const { x, y, width, height } = document.querySelector(${JSON.stringify(rowLabel)}).getBoundingClientRect();
+        return { x: Math.round(x + width / 2), y: Math.round(y + height / 2) };
+      })()`);
+      contents.sendInputEvent({ type: 'mouseMove', ...hoverPoint });
+      await until(async () => (await rowStyle()).color !== normalRow.color, 'clickable Settings row highlights on hover');
       tab();
       await until(() => hasFocus('#search-engine'), 'Tab moves from search to the search engine select');
       assert.equal(await outline('#search-engine'), 'solid');
@@ -54,7 +68,7 @@ function settingsChecks(window, until) {
     } finally {
       window.hide();
     }
-    console.log('Settings focus verified mouse clicks, Tab, and Shift+Tab in Chromium.');
+    console.log('Settings hover and focus verified pointer feedback, mouse clicks, Tab, and Shift+Tab in Chromium.');
   }
 
   async function checkSearch(preference) {

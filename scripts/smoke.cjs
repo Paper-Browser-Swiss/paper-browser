@@ -302,17 +302,95 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
     assert.equal(await page().executeJavaScript('Notification.permission'), 'denied');
     await until(() => inspect('document.querySelector("#blocked-count").textContent === "2"'), 'block count');
 
-    toggleSite(activeTab());
+    const blockedBeforePause = services.blockedRequests.total;
+    assert.ok(blockedBeforePause >= 2);
+    await click('#protection');
+    await panels.waitForDialog('Paper protection');
+    const shield = panels.view().webContents;
+    const switchState = () => shield.executeJavaScript('document.querySelector("[role=switch]").getAttribute("aria-checked")');
+    const toggleShield = () => shield.executeJavaScript('document.querySelector("[role=switch]").click()');
+    assert.equal(await switchState(), 'true');
+    assert.match(await shield.executeJavaScript('document.querySelector("#protection-summary").textContent'), /2 requests blocked/);
+    await toggleShield();
+    await until(async () => await switchState() === 'false', 'shield switch shows protection paused');
     await until(() => !activeTab().loading && received.filter(({ url }) => url.endsWith('.js')).length === 2,
       'site exception allowing both requests');
     assert.ok(siteExceptions.has('paper.test'));
     assert.equal(activeTab().blocked, 0);
+    assert.equal(services.blockedRequests.total, blockedBeforePause, 'allowed requests do not increase the total');
     assert.notEqual(await page().executeJavaScript('getComputedStyle(document.querySelector("#ad-slot")).display'), 'none');
     assert.deepEqual(JSON.parse(await fs.readFile(preference, 'utf8')), {
       searchEngine: 'duckduckgo', customSearch, siteExceptions: ['paper.test'], zoomLevels: {},
     });
-    toggleSite(activeTab());
+    await toggleShield();
+    await until(async () => await switchState() === 'true', 'shield switch shows protection resumed');
     await until(() => !activeTab().loading && activeTab().blocked >= 2, 'site exception being removed');
+    await until(() => shield.executeJavaScript('document.querySelector("#protection-summary").textContent.includes("2 requests")'),
+      'the open shield updates its blocked request count');
+    await panels.escape();
+    assert.ok(services.blockedRequests.total >= blockedBeforePause + 2);
+
+    await click('#new-tab');
+    await until(() => tabCount(2) && inspect('!document.querySelector("#start-blocked").hidden'), 'start-page blocked total is visible');
+    assert.equal(await inspect('document.querySelector("#start-blocked-total").textContent'),
+      new Intl.NumberFormat().format(services.blockedRequests.total));
+    await openSettings('appearance');
+    const statsToggle = '[data-setting="showBlockedRequests"]';
+    assert.equal(await settings.inspect('document.querySelector(' + JSON.stringify(statsToggle) + ').checked'), true);
+    await settings.click(statsToggle);
+    await until(async () => JSON.parse(await fs.readFile(preference, 'utf8')).showBlockedRequests === false,
+      'start-page counter preference saved');
+    await settings.click('#close-settings');
+    await until(() => inspect('!document.querySelector("#home").hidden && document.querySelector("#start-blocked").hidden'),
+      'start-page counter is hidden');
+
+    const totalBeforePrivate = services.blockedRequests.total;
+    const privateFixture = await services.open({ hidden: true, privateMode: true, tabs: [site] });
+    try {
+      await until(() => !privateFixture.activeTab().loading && privateFixture.activeTab().blocked >= 2, 'private shield counts its current page');
+      assert.equal(services.blockedRequests.total, totalBeforePrivate, 'private blocks do not affect the regular total');
+      privateFixture.perform('new');
+      await until(() => privateFixture.window.webContents.executeJavaScript(
+        '!document.querySelector("#home").hidden && document.querySelector("#start-blocked").hidden'),
+      'private start page excludes regular statistics');
+    } finally { privateFixture.window.close(); }
+
+    const background = await services.open({ hidden: true, tabs: [site] });
+    try {
+      await until(() => !background.activeTab().loading && services.blockedRequests.total >= totalBeforePrivate + 2,
+        'blocking still counts while the start-page widget is hidden');
+    } finally { background.window.close(); }
+    const statisticsFile = path.join(app.getPath('userData'), 'blocked-requests.json');
+    await wait(1100);
+    await until(async () => JSON.parse(await fs.readFile(statisticsFile, 'utf8').catch(() => 'null')) === services.blockedRequests.total,
+      'only the integer blocked-request total is saved to disk');
+    await openSettings('appearance');
+    await settings.click(statsToggle);
+    await settings.click('#close-settings');
+    await until(() => inspect('!document.querySelector("#start-blocked").hidden'), 're-enabled start-page total');
+
+    await openSettings('privacy');
+    const beforeRefresh = services.protection.refresh;
+    let finishRefresh;
+    services.protection.refresh = () => new Promise((resolve) => { finishRefresh = resolve; });
+    const refreshButton = '[data-action="filter-update"]';
+    try {
+      await settings.click(refreshButton);
+      await until(() => settings.inspect('document.querySelector(\'[data-action="filter-update"]\').getAttribute("aria-busy") === "true"'),
+        'filter refresh marks the pending action busy');
+      assert.deepEqual(await settings.inspect(`['filter-update', 'filter-import'].map(action =>
+        getComputedStyle(document.querySelector('[data-action="' + action + '"]')).cursor)`), ['progress', 'not-allowed']);
+      finishRefresh();
+      await until(() => settings.inspect('!document.querySelector(\'[data-action="filter-update"]\').disabled'),
+        'filter buttons return to an actionable state');
+    } finally {
+      finishRefresh?.();
+      services.protection.refresh = beforeRefresh;
+    }
+    await settings.click('#close-settings');
+    await click('.tab.active .tab-close');
+    await until(() => tabCount(1) && activeTab().url === site + '/', 'restored original browsing tab');
+    console.log('Protection switch, local counter, display preference, private exclusion, and busy cursors verified.');
 
     await page().executeJavaScript('document.querySelector("#next").click()', true);
     await until(() => activeTab().url.endsWith('/next') && activeTab().title === 'Paper second page',

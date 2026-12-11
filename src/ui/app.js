@@ -3,6 +3,7 @@ const address = byId('address');
 const search = byId('search');
 const tabs = byId('tabs');
 const tabElements = new Map();
+const formatCount = new Intl.NumberFormat();
 const act = (name, value) => window.paper.action(name, value);
 let currentState;
 let addressEdited = false;
@@ -180,6 +181,12 @@ function render(state) {
   badge.hidden = !active.blocked || !active.protected;
   badge.textContent = active.blocked > 999 ? '999+' : active.blocked;
   home.hidden = Boolean(state.panel || active.url);
+  const blockedCount = state.blockedRequests;
+  byId('start-blocked').hidden = blockedCount === null;
+  if (blockedCount !== null && blockedCount !== previous?.blockedRequests) {
+    byId('start-blocked-total').textContent = formatCount.format(blockedCount);
+    byId('start-blocked-label').textContent = blockedCount === 1 ? 'ad or tracker blocked' : 'ads and trackers blocked';
+  }
   byId('error').hidden = Boolean(state.panel) || !active.error;
   byId('error-message').textContent = active.error;
   window.paperLibrary.render(state, previous);

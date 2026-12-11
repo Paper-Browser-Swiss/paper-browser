@@ -13,6 +13,17 @@
 <body>
   <dialog id="sheet" aria-labelledby="sheet-title" closedby="any">
     <h1 id="sheet-title" tabindex="-1"></h1>
+    <div id="sheet-protection" hidden>
+      <p id="protection-site" class="protection-site"></p>
+      <button id="protection-switch" type="button" role="switch" aria-checked="false">
+        <span>Block ads and trackers</span><span class="protection-track" aria-hidden="true"></span>
+      </button>
+      <p id="protection-summary" class="protection-summary" role="status"></p>
+      <div id="protection-actions" class="protection-actions" hidden>
+        <button id="protection-hide" type="button">Hide an element…</button>
+        <button id="protection-restore" type="button">Restore hidden elements</button>
+      </div>
+    </div>
     <p id="sheet-message"></p>
     <dl id="sheet-rows" hidden></dl>
     <p id="sheet-detail" hidden></p>

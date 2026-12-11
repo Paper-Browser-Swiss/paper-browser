@@ -15,6 +15,7 @@ const { Documents } = require('./documents.cjs');
 const { Downloads } = require('./downloads.cjs');
 const { Permissions } = require('./permissions.cjs');
 const { Protection } = require('./protection.cjs');
+const { BlockedRequests } = require('./blocked-requests.cjs');
 const { Updates } = require('./updates.cjs');
 const { createUpdateWindow, cleanUpdateWindows } = require('./update-window.cjs');
 const { Autofill } = require('./autofill.cjs');
@@ -124,6 +125,9 @@ async function start() {
   const regularWindows = () => [...windows.values()].filter((entry) => !entry.privateMode);
   const snapshots = () => regularWindows().map((entry) => entry.snapshot());
   const publishAll = () => { for (const entry of windows.values()) entry.publish(); };
+  const blockedRequests = new BlockedRequests(path.join(directory, 'blocked-requests.json'), () => {
+    for (const entry of regularWindows()) entry.publishStartPageStats();
+  });
 
   function configure(browsing, privateMode) {
     browsing.registerPreloadScript({ type: 'frame', filePath: path.join(__dirname, 'video-filter-preload.cjs') });
@@ -133,6 +137,7 @@ async function start() {
     if (!privateMode) browsing.registerPreloadScript({ type: 'frame', filePath: path.join(__dirname, 'store-preload.cjs') });
     configureSession(browsing, () => protection.engine, guests, settings, {
       permissions, threat: (url) => protection.dangerous(url),
+      onBlockedRequest: privateMode ? undefined : () => blockedRequests.record(),
       allowsExtensionPage: (id, url) => !privateMode && isExtensionPage(extensionViews.get(id), url),
     });
   }
@@ -149,7 +154,8 @@ async function start() {
   }
 
   services = {
-    settings, settingsPath, settingsSession, guests, extensionViews, library, vault, documents, downloads, protection, updates, autofill,
+    settings, settingsPath, settingsSession, guests, extensionViews, library, vault, documents, downloads, protection,
+    blockedRequests, updates, autofill,
     engine: () => protection.engine,
     chromeSession: lockLocalSession('paper-chrome', { wallpaper }),
     iconSession,
@@ -238,6 +244,7 @@ async function start() {
     settingsCaller(event)?.writeAutofillProfile(action, value) ?? false);
   app.on('before-quit', (event) => {
     quitting = true;
+    blockedRequests.flush();
     if (regularWindows().length) state.write(snapshots());
     if (settings.clearOnExit && !exitCleaned) {
       event.preventDefault();

@@ -3,6 +3,11 @@ const sheet = byId('sheet');
 let current;
 const actions = byId('sheet-actions');
 const fields = byId('sheet-fields');
+const protectionPanel = byId('sheet-protection');
+const protectionSwitch = byId('protection-switch');
+const protectionHide = byId('protection-hide');
+const protectionRestore = byId('protection-restore');
+const numberFormat = new Intl.NumberFormat();
 let menuLevels = [];
 
 function menuGlyph(code) {
@@ -33,6 +38,9 @@ function clearCredentials(token) {
 
 window.paperDialog.onClear(clearCredentials);
 fields.addEventListener('submit', (event) => { event.preventDefault(); choose(current.buttons.length - 1); });
+protectionSwitch.addEventListener('click', () => window.paperDialog.finish(current.token, 0));
+protectionHide.addEventListener('click', () => choose(1));
+protectionRestore.addEventListener('click', () => choose(2));
 
 sheet.addEventListener('cancel', (event) => {
   event.preventDefault();
@@ -143,16 +151,43 @@ function showMenuLevel(focusLabel, focusAction) {
   (target || buttons[0])?.focus({ preventScroll: Boolean(focusAction) });
 }
 
+function renderProtection(protection, isNew) {
+  byId('protection-site').textContent = protection.site;
+  byId('protection-site').hidden = !protection.site;
+  protectionSwitch.disabled = !protection.site;
+  protectionSwitch.setAttribute('aria-checked', String(protection.enabled));
+  const summary = !protection.site ? 'Open a website to manage its protection.' : protection.enabled
+    ? numberFormat.format(protection.blocked) + (protection.blocked === 1 ? ' request blocked on this page' : ' requests blocked on this page')
+    : 'Blocking is paused for this site.';
+  const summaryField = byId('protection-summary');
+  if (summaryField.textContent !== summary) summaryField.textContent = summary;
+  protectionHide.hidden = !protection.canHide;
+  protectionRestore.hidden = !protection.canRestore;
+  byId('protection-actions').hidden = protectionHide.hidden && protectionRestore.hidden;
+  if (!sheet.open) sheet.showModal();
+  if (isNew) byId('sheet-title').focus();
+}
+
 window.paperDialog.onContent((content) => {
-  const focusAction = content.token === current?.token && document.activeElement?.dataset.menuAction;
+  const isNew = content.token !== current?.token;
+  const focusAction = !isNew && document.activeElement?.dataset.menuAction;
   current = content;
   document.documentElement.dataset.theme = content.theme;
   sheet.style.setProperty('--tab-row-height', `${content.top}px`);
-  sheet.classList.toggle('menu', Boolean(content.menu));
+  sheet.classList.toggle('menu', Boolean(content.menu || content.protection));
+  sheet.classList.toggle('protection-panel', Boolean(content.protection));
   sheet.classList.toggle('credential-prompt', Boolean(content.credentials && !content.credentialEditor));
   sheet.classList.toggle('credential-editor', Boolean(content.credentialEditor));
-  sheet.removeAttribute('data-pointer-focus');
+  if (isNew) sheet.removeAttribute('data-pointer-focus');
   fields.hidden = !content.fields?.length;
+  protectionPanel.hidden = !content.protection;
+  actions.hidden = Boolean(content.protection);
+  if (content.protection) {
+    sheet.style.setProperty('--menu-right', `${content.right}px`);
+    byId('sheet-title').textContent = content.title;
+    renderProtection(content.protection, isNew);
+    return;
+  }
   if (content.menu) {
     sheet.style.setProperty('--menu-right', `${content.right}px`);
     actions.setAttribute('role', 'menu');

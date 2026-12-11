@@ -82,6 +82,8 @@ async function createBrowserWindow(services, options = {}) {
   let find;
   let bookmarkBarHeight = 0;
   let savingPage = false;
+  let pendingFilter = '';
+  let checkingUpdate = false;
   let tabWindowDrag;
   let passwordSuggestion;
   const extensionIcons = new Map();
@@ -153,6 +155,9 @@ async function createBrowserWindow(services, options = {}) {
       theme: appearanceTheme(settings),
       wallpaperURL: services.wallpaper.url || '',
       wallpaperBusy: Boolean(services.wallpaper.busy),
+      pendingFilter,
+      checkingUpdate,
+      blockedRequests: !privateMode && settings.showBlockedRequests !== false ? services.blockedRequests.total : null,
       libraryRevision: library.revision,
       libraryError: library.readError,
       favorites: library.favorites,
@@ -182,6 +187,7 @@ async function createBrowserWindow(services, options = {}) {
         offerPasswords: settings.offerPasswords !== false,
         autoSavePasswords: settings.autoSavePasswords === true,
         toolbarBookmarks: Boolean(settings.toolbarBookmarks),
+        showBlockedRequests: settings.showBlockedRequests !== false,
       } : undefined,
       hasExtensions: installedExtensions.length > 0,
       extensions: panel === 'extensions' ? installedExtensions.map(describeExtension) : [],
@@ -206,6 +212,7 @@ async function createBrowserWindow(services, options = {}) {
     };
     window.webContents.send('paper:state', state);
     if (panel) sendSettings('paper:state', state);
+    if (dialogs?.isProtectionOpen) dialogs.updateProtection(protectionMenuState(tab));
     if (!privateMode) services.changed();
   }
 
@@ -886,25 +893,44 @@ async function createBrowserWindow(services, options = {}) {
     load(tab, tab.url, false);
   }
 
+  function protectionMenuState(tab) {
+    const hostname = !panel && !tab?.source && webURL(tab?.url)?.hostname || '';
+    const site = hostname ? siteKey(tab.url) : '';
+    const enabled = !settings.siteExceptions.has(site);
+    return {
+      tabId: tab?.id, hostname, site, enabled, blocked: tab?.blocked || 0,
+      canHide: Boolean(site && isWebPage(tab) && enabled),
+      canRestore: Boolean(hostname && settings.hiddenElements?.[hostname]?.length),
+    };
+  }
+
   function blockerMenu(position) {
     const tab = activeTab();
-    const site = siteKey(tab?.url);
-    const enabled = !settings.siteExceptions.has(site);
-    const items = [
-      { label: 'Paper protection', enabled: false },
-      { label: site ? `${tab.blocked} requests blocked on this page` : 'Ad and tracker blocking is on', enabled: false },
-      { type: 'separator' },
-      { label: 'Block ads and trackers on this site', type: 'checkbox', checked: enabled, enabled: Boolean(site),
-        click: () => toggleSite(tab) },
-      { label: 'Hide an element…', enabled: Boolean(site && tab?.committed && enabled), click: () => perform('hide-element') },
-      { label: 'Restore hidden elements', enabled: Boolean(settings.hiddenElements?.[webURL(tab?.url)?.hostname]?.length),
-        click: () => {
-          delete settings.hiddenElements[webURL(tab.url).hostname];
-          saveSettings(settingsPath, settings);
+    const protection = protectionMenuState(tab);
+    const right = Number.isFinite(position) ? Math.max(8, Math.round(position)) : 8;
+    const currentSite = () => !closing && tab === activeTab() &&
+      protectionMenuState(tab).hostname === protection.hostname;
+    void dialogs.show({
+      title: 'Paper protection', protection, right, buttons: ['', '', '', ''], cancelId: 3,
+      onMenuAction: (response) => {
+        if (response !== 0) return false;
+        if (currentSite() && protection.site) toggleSite(tab);
+        return true;
+      },
+    }).then(({ response }) => {
+      if (!currentSite()) return;
+      const current = protectionMenuState(tab);
+      if (response === 1 && current.canHide) perform('hide-element');
+      if (response === 2 && current.canRestore) {
+        const hiddenElements = { ...settings.hiddenElements };
+        delete hiddenElements[current.hostname];
+        try {
+          saveSettings(settingsPath, { ...settings, hiddenElements });
+          settings.hiddenElements = hiddenElements;
           load(tab, tab.url, false);
-        } },
-    ];
-    showMenu(items, position);
+        } catch { notice('Paper couldn’t restore hidden elements.'); }
+      }
+    });
   }
 
   function showMenu(items, position) {
@@ -1389,20 +1415,29 @@ async function createBrowserWindow(services, options = {}) {
   }
 
   async function protectionAction(action) {
-    if (privateMode || panel !== 'privacy') return;
-    if (action === 'filter-import') {
-      const data = await chooseText(window, ['txt']);
-      if (!data) return;
-      await services.protection.import(data.text);
-      notice('Imported ad filters. Reload existing tabs to apply cosmetic rules.');
-    } else {
-      await services.protection.refresh();
-      notice('Ad, tracker, and phishing lists are up to date.');
+    if (privateMode || panel !== 'privacy' || pendingFilter) return;
+    pendingFilter = action;
+    publish();
+    try {
+      if (action === 'filter-import') {
+        const data = await chooseText(window, ['txt']);
+        if (!data) return;
+        await services.protection.import(data.text);
+        notice('Imported ad filters. Reload existing tabs to apply cosmetic rules.');
+      } else {
+        await services.protection.refresh();
+        notice('Ad, tracker, and phishing lists are up to date.');
+      }
+    } finally {
+      pendingFilter = '';
+      publish();
     }
   }
 
   async function checkUpdate() {
-    if (privateMode || !app.isPackaged) return;
+    if (privateMode || !app.isPackaged || checkingUpdate) return;
+    checkingUpdate = true;
+    publish();
     try {
       const available = await services.updates.check();
       if (!available) { notice('Paper is up to date.'); return; }
@@ -1411,6 +1446,9 @@ async function createBrowserWindow(services, options = {}) {
       if (response === 1) await services.updates.install(available.version, { beforeLaunch: services.prepareUpdateRestart });
     } catch (error) {
       notice(error.status === 404 ? 'There is no published public Paper update feed yet.' : error.message);
+    } finally {
+      checkingUpdate = false;
+      publish();
     }
   }
 
@@ -1959,6 +1997,9 @@ async function createBrowserWindow(services, options = {}) {
 
   const api = {
     window, privateMode, browsing, activeTab, toggleSite, settings, publish, updateTheme,
+    publishStartPageStats() {
+      if (!panel && !activeTab()?.url && settings.showBlockedRequests !== false) publish();
+    },
     extensionUnloaded(id) { extensionIcons.delete(id); extensionPanels.unload(id); },
     snapshot: () => ({ tabs: [...tabs.values()].map((tab) =>
       settingsPage(tab.sections?.[tab.sectionIndex])?.url || (!tab.source && webURL(tab.url)?.href) || ''),

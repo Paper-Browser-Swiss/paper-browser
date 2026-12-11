@@ -19,6 +19,10 @@ class Dialogs {
     return Boolean(this.current);
   }
 
+  get isProtectionOpen() {
+    return Boolean(this.current?.protection);
+  }
+
   show(options) {
     const buttons = options.buttons || ['Done'];
     const cancelId = options.cancelId ?? 0;
@@ -74,6 +78,18 @@ class Dialogs {
     if (this.current?.menu === menu) this.present();
   }
 
+  updateProtection(protection) {
+    const current = this.current?.protection;
+    if (!current) return;
+    if (current.tabId !== protection.tabId || current.hostname !== protection.hostname) {
+      this.dismissMenu();
+      return;
+    }
+    if (Object.keys(protection).every((key) => current[key] === protection[key])) return;
+    this.current.protection = protection;
+    this.present();
+  }
+
   receive(event, token, response, values) {
     const page = this.view?.webContents;
     if (!page || page.isDestroyed() || event.sender !== page || event.senderFrame !== page.mainFrame ||
@@ -94,7 +110,7 @@ class Dialogs {
   }
 
   dismissMenu() {
-    if (this.current?.menu) this.finish(this.current.cancelId, false);
+    if (this.current?.menu || this.current?.protection) this.finish(this.current.cancelId, false);
   }
 
   finish(response, restoreFocus = true, values) {

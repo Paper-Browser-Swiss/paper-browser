@@ -77,7 +77,7 @@ function getPageFilters(engine, url, scriptlets = false) {
   });
 }
 
-function configureSession(browsing, engine, tabs, settings, { threat, permissions, allowsExtensionPage } = {}) {
+function configureSession(browsing, engine, tabs, settings, { threat, permissions, allowsExtensionPage, onBlockedRequest } = {}) {
   const permissionAllowed = (contents, permission) =>
     permission === 'fullscreen' && Boolean(tabs.get(contents?.id)?.isForeground());
   browsing.setPermissionCheckHandler((contents, permission, origin, details) => permissionAllowed(contents, permission) ||
@@ -129,9 +129,12 @@ function configureSession(browsing, engine, tabs, settings, { threat, permission
     const decision = preferences.siteExceptions.has(siteKey(sourceUrl)) ? undefined :
       blockingDecision(engine(), { url, resourceType, sourceUrl });
     const redirectURL = decision?.redirect?.dataUrl;
-    if (redirectURL?.startsWith('data:')) respond({ redirectURL });
-    else respond({ cancel: Boolean(decision?.match) });
-    if (tab && (decision?.match || redirectURL)) tab.blockedRequest();
+    const action = redirectURL?.startsWith('data:') ? { redirectURL } : { cancel: Boolean(decision?.match) };
+    respond(action);
+    if (tab && (action.cancel || action.redirectURL)) {
+      tab.blockedRequest();
+      onBlockedRequest?.();
+    }
   });
 
   function crossSite(details) {

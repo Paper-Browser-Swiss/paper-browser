@@ -3,6 +3,7 @@ body.settings-document {
   --settings-line: color-mix(in srgb, var(--ink) 13%, transparent);
   --settings-focus-color: var(--accent);
   --settings-focus-ring: 2px solid var(--settings-focus-color);
+  --settings-row-hover: light-dark(color-mix(in srgb, var(--panel) 75%, white), color-mix(in srgb, var(--panel) 94%, white));
   display: grid;
   grid-template-columns: clamp(174px, 20vw, 234px) minmax(0, 1fr);
   background: var(--settings-background);
@@ -37,6 +38,7 @@ body.settings-document {
   border-radius: 8px;
   color: var(--muted);
   text-decoration: none;
+  cursor: pointer;
   font-size: 13px;
   font-weight: 530;
 }
@@ -94,6 +96,14 @@ body.settings-document {
   line-height: 1.35;
 }
 .setting-line + .setting-line { border-top: 1px solid var(--settings-line); }
+label.setting-line:has(:is(input, select):enabled) { cursor: pointer; }
+label.setting-line:has(:is(input, select):enabled):hover, .theme-picker label:has(input:enabled):hover {
+  background-color: var(--settings-row-hover);
+}
+.settings-group > label.setting-line:first-child { border-radius: 11px 11px 0 0; }
+.settings-group > label.setting-line:last-child { border-end-start-radius: 11px; border-end-end-radius: 11px; }
+label.setting-line:has(:is(input, select):disabled):not(:has(:is(input, select):enabled)) { cursor: not-allowed; }
+.settings-document :is(input:not([type="checkbox"], [type="radio"]), textarea):enabled { cursor: text; }
 .setting-line > span { min-width: 0; }
 .setting-line small { display: block; margin-top: 4px; color: var(--muted); font-size: 12px; }
 .setting-line > :is(input:not([type="checkbox"]), select), .expiration > input {
@@ -109,6 +119,7 @@ body.settings-document {
   font-size: 13px;
 }
 .setting-line > select { flex-basis: auto; }
+.setting-line > select:enabled { cursor: pointer; }
 .setting-line input[type="checkbox"] {
   appearance: none;
   flex: 0 0 34px;
@@ -119,8 +130,8 @@ body.settings-document {
   border: 1px solid var(--settings-line);
   border-radius: 100px;
   background: color-mix(in srgb, var(--ink) 21%, var(--panel));
-  cursor: pointer;
 }
+.setting-line input[type="checkbox"]:enabled { cursor: pointer; }
 .setting-line input[type="checkbox"]::after {
   display: block;
   width: 12px;
@@ -176,6 +187,7 @@ body.settings-document {
 .settings-document .settings-button { min-width: 0; min-height: 32px; border: 1px solid var(--settings-line); border-radius: 7px; background: var(--panel); }
 .settings-document .settings-button:hover:enabled { background: var(--hover); }
 .settings-document .settings-button:disabled { opacity: .55; }
+#autofill-profile[aria-busy="true"] .pane-actions button { cursor: progress; }
 .settings-content .history-list { overflow: hidden; border-radius: 10px; background: var(--panel); }
 .settings-content .history-list:empty { display: none; }
 #extension-list { border: 1px solid var(--settings-line); }
@@ -237,6 +249,10 @@ body.settings-document {
 @media (forced-colors: active) {
   body.settings-document { --settings-focus-color: Highlight; }
   .settings-rail a[aria-current="page"] { outline: 1px solid Highlight; }
+  label.setting-line:has(:is(input, select):enabled):hover, .theme-picker label:has(input:enabled):hover {
+    background-color: ButtonFace;
+    text-decoration: underline;
+  }
   .setting-line input[type="checkbox"] { appearance: auto; }
   .setting-line input[type="checkbox"]::after { display: none; }
 }

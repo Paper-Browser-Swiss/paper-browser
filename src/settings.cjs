@@ -4,7 +4,7 @@ const { writeJSON } = require('./session-state.cjs');
 
 const switches = new Set(['restoreSession', 'httpsOnly', 'blockThirdPartyCookies', 'fingerprintProtection',
   'clearOnExit', 'clearExitHistory', 'clearExitCookies', 'clearExitCache', 'autoFilterUpdates', 'autoUpdates',
-  'offerPasswords', 'autoSavePasswords', 'toolbarBookmarks']);
+  'offerPasswords', 'autoSavePasswords', 'toolbarBookmarks', 'showBlockedRequests']);
 const DEFAULT_THEME = 'blue';
 const DEFAULT_THEME_MODE = 'light';
 const themes = new Set(['default', 'pink', 'blue', 'red', 'green']);

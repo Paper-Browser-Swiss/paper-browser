@@ -40,6 +40,8 @@ if (window === window.top && location.origin === store) {
     const label = installed ? 'Added to Paper' : busy ? 'Checking extension…' : 'Add to Paper';
     if (button.textContent !== label) button.textContent = label;
     button.disabled = Boolean(installed || busy);
+    button.setAttribute('aria-busy', String(busy));
+    button.style.cursor = busy ? 'progress' : installed ? 'not-allowed' : 'pointer';
     button.style.opacity = button.disabled ? '.65' : '1';
     if (!original?.isConnected) {
       original = [...document.querySelectorAll('button, [role="button"]')].find((element) => element !== button &&

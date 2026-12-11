@@ -30,6 +30,10 @@ Show a dependent control in its section only while the feature that uses it is e
 
 Show a visible focus ring when someone navigates Paper controls with the keyboard, including the start-page search, address bar, and Settings. Keep the ring hidden when a mouse click or tap focuses a control, including text fields and selects. Preserve the caret, normal text selection, and each control's selected state. Use the system highlight color for the keyboard ring in Windows high contrast mode.
 
+## Hover and cursors
+
+Choose the cursor for each control in its normal, disabled, and pending states. Use a pointer on enabled buttons, links, switches, selects, and the labels that activate them. Give clickable Settings rows a subtle theme-aware hover tint. Use the text cursor over editable or selectable text, the default cursor over static labels, and the not-allowed cursor over unavailable actions. Use the progress cursor on the control whose operation is pending and leave other usable controls available. Reserve the wait cursor for a surface that genuinely cannot accept input during the operation. Use the grabbing cursor while dragging a tab or bookmark. Keep hover feedback free of focus rings and preserve the visible keyboard focus cue.
+
 ## Notifications
 
 Place temporary browser notifications in the bottom-left corner of the window. Pair a concise message with the theme’s paper plane and a quiet dismiss control. Use a near-neutral surface with a fine edge and enough shadow to separate it from the page. The card enters and exits along the same short path and uses a cross-fade when reduced motion is enabled. Keep the address bar clear and preserve the current keyboard focus when a notice appears. [Apple notification guidance](https://developer.apple.com/design/human-interface-guidelines/notifications/) · [Windows notification anatomy](https://learn.microsoft.com/en-us/windows/apps/develop/notifications/app-notifications/app-notifications-content)
