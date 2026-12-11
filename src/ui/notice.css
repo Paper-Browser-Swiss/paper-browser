@@ -1,30 +1,44 @@
 * { box-sizing: border-box; }
 html { overflow: hidden; }
 /* Match the native view's shadow gutter in notices.cjs. */
-body { margin: 0; padding: 5px 8px 12px; }
+body { margin: 0; padding: 9px 14px 18px; }
 #notice-card {
-  --sheen: #ffffff64;
+  --surface: color-mix(in srgb, var(--panel) 38%, white);
+  --edge: color-mix(in srgb, var(--ink) 12%, transparent);
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 28px;
-  align-items: start;
-  gap: 12px;
-  padding: 7px 7px 7px 14px;
-  border: 1px solid color-mix(in srgb, var(--ink) 15%, transparent);
-  border-radius: 12px;
-  background: linear-gradient(155deg, var(--sheen), transparent 66%),
-    color-mix(in srgb, var(--glass) 45%, var(--panel));
+  grid-template-columns: 22px minmax(0, 1fr) 28px;
+  align-items: center;
+  gap: 10px;
+  min-height: 50px;
+  padding: 10px 8px 10px 12px;
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+  background: var(--surface);
   color: var(--ink);
-  box-shadow: inset 0 1px 0 var(--sheen), 0 3px 10px -3px var(--shadow), 0 1px 3px var(--shadow);
+  box-shadow: inset 0 1px 0 #ffffff70, 0 7px 18px -7px #11142750, 0 2px 4px #11142716;
+  opacity: 0;
+  translate: 0 5px;
+  scale: .985;
+  transform-origin: 26px bottom;
+  transition: opacity 140ms ease, translate 170ms cubic-bezier(.18,.72,.26,1), scale 170ms cubic-bezier(.18,.72,.26,1);
 }
-:root[data-theme="dark"] #notice-card { --sheen: #ffffff0d; }
+#notice-card[data-visible] { opacity: 1; translate: 0; scale: 1; }
+:root[data-theme="dark"] #notice-card {
+  --surface: color-mix(in srgb, var(--panel) 94%, var(--ink));
+  box-shadow: inset 0 1px 0 #ffffff0b, 0 7px 18px -7px #0009, 0 2px 5px #0004;
+}
+.notice-mark {
+  width: 22px;
+  height: 22px;
+  background: var(--paper-logo) center / contain no-repeat;
+}
 #notice-message {
   margin: 0;
-  max-height: 148px;
-  padding-block: 5px;
+  max-height: 144px;
   overflow: auto;
   font-size: 13px;
-  font-weight: 500;
-  line-height: 18px;
+  font-weight: 550;
+  line-height: 1.45;
   overflow-wrap: anywhere;
   scrollbar-width: thin;
   scrollbar-color: var(--muted) transparent;
@@ -36,15 +50,21 @@ button {
   height: 28px;
   padding: 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: 8px;
   background: transparent;
   color: var(--muted);
   font: inherit;
-  font-size: 10px;
+  font-size: 9px;
   cursor: pointer;
 }
 button:hover { background: var(--hover); color: var(--ink); }
+button:active { scale: .95; }
 button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.glyph { translate: 0 -.04em; }
+@media (prefers-reduced-motion: reduce) {
+  #notice-card, #notice-card[data-visible] { translate: none; scale: none; transition: opacity 100ms linear; }
+  button:active { scale: none; }
+}
 @media (forced-colors: active) {
   #notice-card { border-color: CanvasText; background: Canvas; color: CanvasText; }
   button:focus-visible { outline-color: Highlight; }

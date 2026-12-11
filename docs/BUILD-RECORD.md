@@ -1,5 +1,17 @@
 # Paper Windows build record
 
+## 0.3.0-beta.8 password management, tab shortcuts, and notifications
+
+Built and installed on 11 December 2026 as a per-user Windows x64 update.
+
+| Artifact | Value |
+| --- | --- |
+| Installer | `Paper-Setup-0.3.0-beta.8-x64.exe` |
+| Bytes | 127,085,484 |
+| SHA-256 | `b810a3c46917cb3430d9ad367767cb91b55d70e07feb52673b6e47129e9f94b5` |
+
+All 25 unit tests and the Chromium smoke suite passed. A synthetic HTTPS sign-in verified that the suggestion moves with a focused email field as its container scrolls, hides when clipped, and fills after the field returns. Passwords Settings tests verified filtering, masking, revealing, cancellation, editing the same record, duplicate-account handling, and removal. The suite checked numeric and directional tab shortcuts, including switching from a web page, as well as notice placement, sizing, and dismissal. The password list, editor, and dark and pink notices were inspected in the Windows app. The installed executable, archive, and native module matched the build. Paper reopened the existing tab and the password and Autofill vault checksums matched their pre-install values.
+
 ## 0.3.0-beta.7 login saving, Autofill editing, and browser controls
 
 Built and installed on 11 December 2026 as a per-user Windows x64 update.

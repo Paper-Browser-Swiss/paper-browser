@@ -89,6 +89,24 @@ class PasswordVault {
     });
   }
 
+  edit(original, login) {
+    return this.#serialize(async () => {
+      if (!validLogin(login)) throw new Error('Invalid login');
+      const logins = await this.#read();
+      const entry = logins.find(({ id, origin }) => id === original.id && origin === original.origin);
+      if (!entry || entry.username !== original.username || entry.password !== original.password) return 'changed';
+      if (logins.some((other) => other !== entry && other.origin === entry.origin && other.username === login.username)) {
+        return 'duplicate';
+      }
+      if (entry.username !== login.username || entry.password !== login.password) {
+        entry.username = login.username;
+        entry.password = login.password;
+        await this.#write(logins);
+      }
+      return 'saved';
+    });
+  }
+
   remove(id) {
     return this.#serialize(async () => {
       const logins = await this.#read();

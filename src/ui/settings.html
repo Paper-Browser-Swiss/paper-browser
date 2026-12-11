@@ -104,9 +104,17 @@
             <span>Save passwords automatically<small>Save recognized sign-ins to this device without asking each time.</small></span>
             <input type="checkbox" data-setting="autoSavePasswords">
           </label>
-          <div class="setting-line"><span>Saved logins</span><button id="manage-passwords" class="settings-button" type="button" aria-controls="saved-passwords" aria-expanded="false">Manage passwords</button></div>
         </div>
-        <section id="saved-passwords" class="saved-passwords" aria-label="Saved logins" hidden><p id="passwords-status" role="status"></p><ul id="password-list"></ul></section>
+        <section aria-labelledby="saved-logins-heading">
+          <div class="saved-logins-heading">
+            <h2 class="group-heading" id="saved-logins-heading">Saved logins</h2>
+            <input id="password-filter" class="tool-input" type="search" autocomplete="off"
+              aria-label="Filter saved logins" placeholder="Filter sites or usernames"
+              data-search-terms="manage passwords saved logins view edit remove username" data-settings-search>
+          </div>
+          <p class="empty-state" id="passwords-status" role="status"></p>
+          <ul id="password-list" class="settings-group" aria-labelledby="saved-logins-heading" hidden></ul>
+        </section>
         <div class="pane-actions">
           <button class="settings-button" type="button" data-action="import-passwords">Import passwords</button>
           <button class="settings-button" type="button" data-action="export-passwords">Export passwords</button>

@@ -28,7 +28,7 @@ const SW_RESTORE = 9;
 const settingsActions = new Set(['settings-section', 'close-panel', 'setting', 'search-engine', 'clear-data',
   'clear-history', 'repeat-search', 'remove-search', 'history-page', 'open-favorite', 'toggle-bookmarks-bar',
   'import-bookmarks', 'export-bookmarks', 'import-passwords', 'export-passwords', 'passkeys', 'autofill-settings',
-  'show-passwords', 'remove-password', 'open-web-store', 'add-extension',
+  'show-passwords', 'edit-password', 'remove-password', 'open-web-store', 'add-extension',
   'remove-extension', 'open-extension', 'extension-options', 'pin-extension', 'download-action',
   'default-browser', 'update-check', 'filter-import', 'filter-update', 'suggest-close']);
 const storeInstalls = new Set();
@@ -204,6 +204,7 @@ async function createBrowserWindow(services, options = {}) {
     const [width, height] = window.getContentSize();
     const y = activeTab()?.fullscreen || browserFullscreen ? 0 : CHROME_HEIGHT + (find ? 42 : 0) + bookmarkBarHeight;
     attached.setBounds({ x: 0, y, width, height: Math.max(0, height - y) });
+    if (passwordSuggestion) layoutPasswordSuggestion();
   }
 
   function showActivePage() {
@@ -258,7 +259,7 @@ async function createBrowserWindow(services, options = {}) {
     }
     activeId = id;
     panel = activeTab().sections?.[activeTab().sectionIndex] || '';
-    suggestions.clear();
+    clearSuggestions();
     showActivePage();
     publish();
     if (!focus) return;
@@ -336,7 +337,7 @@ async function createBrowserWindow(services, options = {}) {
     tab.error = '';
     tab.committed = !reset;
     if (reset) {
-      if (tab.id === activeId) suggestions.clear();
+      if (tab.id === activeId) clearSuggestions();
       tab.navigation++;
       tab.blocked = 0;
       tab.title = tab.documentURL === url ? tab.documentTitle : target.hostname;
@@ -463,7 +464,7 @@ async function createBrowserWindow(services, options = {}) {
       if (find?.request === result.requestId && tab.id === activeId) window.webContents.send('paper:find-result', result);
     });
     on('enter-html-full-screen', () => {
-      suggestions.clear();
+      clearSuggestions();
       tab.fullscreen = true;
       layout();
     });
@@ -850,7 +851,7 @@ async function createBrowserWindow(services, options = {}) {
     const popup = mode === 'options' ? undefined : extensionPage(extension);
     const url = popup || extensionPage(extension, true);
     if (!url) return;
-    suggestions.clear();
+    clearSuggestions();
     void extensionPanels.open(id, url, !popup, position).catch((error) => notice(error.message));
   }
 
@@ -1050,7 +1051,7 @@ async function createBrowserWindow(services, options = {}) {
 
   function visit(destination) {
     if (clearing) return;
-    suggestions.clear();
+    clearSuggestions();
     panel = '';
     if (destination.query && !privateMode) {
       try {
@@ -1079,7 +1080,7 @@ async function createBrowserWindow(services, options = {}) {
     }
     if (destination) visit(destination);
     else {
-      suggestions.clear();
+      clearSuggestions();
       notice('Enter an HTTP or HTTPS web address, or a search query.');
     }
   }
@@ -1330,6 +1331,42 @@ async function createBrowserWindow(services, options = {}) {
     }, 400);
   }
 
+  function clearSuggestions(field) {
+    if (!field || field === 'password') passwordSuggestion = undefined;
+    suggestions.clear(field);
+  }
+
+  function currentPasswordSuggestion(context) {
+    const stored = passwordSuggestion?.context;
+    return stored && context && stored.frame === context.frame && stored.url === context.url &&
+      stored.navigation === context.navigation;
+  }
+
+  function layoutPasswordSuggestion() {
+    const session = passwordSuggestion;
+    if (!session || !currentPasswordSuggestion(passwordPage()) || !window.isFocused() || dialogs.isOpen) {
+      clearSuggestions('password');
+      return;
+    }
+    const { items, rect } = session;
+    if (session.dismissing || !items?.length) return;
+    if (rect) {
+      const bounds = activeTab().view.getBounds();
+      const zoom = contents(activeTab()).getZoomFactor();
+      const x = rect.x * zoom;
+      const top = rect.top * zoom;
+      const bottom = rect.bottom * zoom;
+      const width = rect.width * zoom;
+      if (top >= 0 && bottom <= bounds.height && x + width > 0 && x < bounds.width) {
+        const anchor = { x: bounds.x + Math.max(0, x), top: bounds.y + top, bottom: bounds.y + bottom,
+          width: Math.max(200, width + Math.min(0, x)) };
+        if (!suggestions.reposition('password', anchor)) suggestions.update({ field: 'password', term: '', anchor }, items);
+        return;
+      }
+    }
+    suggestions.clear('password');
+  }
+
   async function passwordIntent(event, intent, url, value) {
     const context = passwordPage();
     const tab = activeTab();
@@ -1356,19 +1393,27 @@ async function createBrowserWindow(services, options = {}) {
       return offerLogin(tab, context.origin, value);
     }
     if (intent === 'dismiss') {
-      const previous = passwordSuggestion;
-      setTimeout(() => { if (previous === passwordSuggestion) suggestions.clear('password'); }, 180);
+      const session = passwordSuggestion;
+      if (!currentPasswordSuggestion(context) || session.dismissing) return;
+      session.dismissing = true;
+      setTimeout(() => {
+        if (session === passwordSuggestion && session.dismissing) clearSuggestions('password');
+      }, 180);
       return;
     }
-    if (intent !== 'suggest' || dialogs.isOpen || !window.isFocused() || !value ||
-        !['x', 'top', 'bottom', 'width'].every((key) => Number.isFinite(value[key]))) return;
-    const items = await passwords.suggestions(context);
-    if (!items.length || dialogs.isOpen || passwordPage()?.frame !== context.frame) return;
-    const bounds = tab.view.getBounds();
-    if (value.top < 0 || value.bottom > bounds.height || value.x < 0 || value.x >= bounds.width) return;
-    passwordSuggestion = context;
-    suggestions.update({ field: 'password', term: '', anchor: { x: value.x, top: value.top + bounds.y,
-      bottom: value.bottom + bounds.y, width: Math.max(200, value.width) } }, items);
+    if (!['suggest', 'suggest-anchor'].includes(intent) || dialogs.isOpen || !window.isFocused() ||
+        (value !== null && (!value || !['x', 'top', 'bottom', 'width'].every((key) => Number.isFinite(value[key])) ||
+          value.bottom <= value.top || value.width <= 0))) return;
+    if (currentPasswordSuggestion(context) && !passwordSuggestion.dismissing) {
+      passwordSuggestion.rect = value;
+      layoutPasswordSuggestion();
+      return;
+    }
+    if (intent !== 'suggest') return;
+    const session = { context, rect: value };
+    passwordSuggestion = session;
+    session.items = await passwords.suggestions(context);
+    if (session === passwordSuggestion) layoutPasswordSuggestion();
   }
 
   async function fillProfile() {
@@ -1605,6 +1650,7 @@ async function createBrowserWindow(services, options = {}) {
             (value.field === 'address' || (!panel && !tab?.url))) {
           const items = value.field === 'address' && value.term === ''
             ? library.recentSuggestions() : library.suggest(value.term);
+          clearSuggestions('password');
           suggestions.update(value, items);
         }
         break;
@@ -1612,8 +1658,9 @@ async function createBrowserWindow(services, options = {}) {
       case 'suggest-accept':
         if (value && !suggestions.accept(value) && value.fallback) submitAddress(value.fallback);
         break;
-      case 'suggest-close': suggestions.clear(value); break;
+      case 'suggest-close': clearSuggestions(value); break;
       case 'show-passwords': if (!privateMode) passwords.showSaved(); break;
+      case 'edit-password': if (!privateMode) passwords.edit(value); break;
       case 'remove-password': if (!privateMode) passwords.remove(value); break;
       case 'connection': if (!panel) showConnectionInfo(tab); break;
       case 'protection': blockerMenu(value); break;
@@ -1630,26 +1677,32 @@ async function createBrowserWindow(services, options = {}) {
         return;
       }
       const key = input.key.toLowerCase();
-      let action;
-      if (input.control && !input.alt && !input.shift) {
-      action = { n: 'new-window', l: 'focus', t: 'new', w: 'close', r: 'reload', d: 'favorite-page', h: 'history',
-        ',': 'settings', f: 'find', j: 'downloads', p: 'print', o: 'open-pdf', '+': 'zoom-in', '=': 'zoom-in', '-': 'zoom-out', '0': 'zoom-reset' }[key];
+      const unmodifiedControl = input.control && !input.alt && !input.shift;
+      const numberedTab = unmodifiedControl && /^[1-9]$/.test(key);
+      if (numberedTab || (unmodifiedControl && ['arrowleft', 'arrowright'].includes(key)) ||
+          (input.control && !input.alt && key === 'tab')) {
+        event.preventDefault();
+        const ids = [...tabs.keys()];
+        const offset = input.shift || key === 'arrowleft' ? -1 : 1;
+        const neighbor = (ids.indexOf(activeId) + offset + ids.length) % ids.length;
+        const target = numberedTab ? (key === '9' ? ids.at(-1) : ids[Number(key) - 1]) : ids[neighbor];
+        if (target && target !== activeId) selectTab(target);
+        return;
       }
-    else if (input.control && input.shift && !input.alt) action = { n: 'private-window', t: 'reopen', i: 'devtools',
-      b: 'toggle-bookmarks-bar', o: 'books', '+': 'zoom-in' }[key];
+      let action;
+      if (unmodifiedControl) action = { n: 'new-window', l: 'focus', t: 'new', w: 'close', r: 'reload', d: 'favorite-page',
+        h: 'history', ',': 'settings', f: 'find', j: 'downloads', p: 'print', o: 'open-pdf',
+        '+': 'zoom-in', '=': 'zoom-in', '-': 'zoom-out', '0': 'zoom-reset' }[key];
+      else if (input.control && input.shift && !input.alt) action = { n: 'private-window', t: 'reopen', i: 'devtools',
+        b: 'toggle-bookmarks-bar', o: 'books', '+': 'zoom-in' }[key];
       else if (input.alt && !input.control) action = { arrowleft: 'back', arrowright: 'forward' }[key];
       else if (key === 'f5') action = 'reload';
-    else if (key === 'f11') action = 'fullscreen';
-    else if (key === 'escape' && find) action = 'find-close';
+      else if (key === 'f11') action = 'fullscreen';
+      else if (key === 'escape' && find) action = 'find-close';
 
       if (action) {
         event.preventDefault();
         perform(action);
-      } else if (input.control && !input.alt && key === 'tab') {
-        event.preventDefault();
-        const ids = [...tabs.keys()];
-        const index = ids.indexOf(activeId) + (input.shift ? -1 : 1);
-        selectTab(ids[(index + ids.length) % ids.length]);
       }
     };
     page.on('before-input-event', handler);
@@ -1670,7 +1723,14 @@ async function createBrowserWindow(services, options = {}) {
   passwords = new Passwords(services.vault, {
     getWindow: () => window, currentPage: passwordPage,
     settingsVisible: () => !privateMode && panel === 'passwords' && Boolean(window && !window.isDestroyed()),
-    sendSaved: (value) => sendSettings('paper:saved-passwords', value),
+    sendSaved: ({ logins, error }) => {
+      const icons = library.historyIcons();
+      const favorites = new Map(library.favorites.filter(({ icon }) => icon)
+        .map(({ url, icon }) => [new URL(url).origin, icon]));
+      sendSettings('paper:saved-passwords', {
+        logins: logins.map((login) => ({ ...login, icon: icons[login.origin] || favorites.get(login.origin) })), error,
+      });
+    },
     showDialog: (options) => dialogs.show(options),
     notify: notice,
   });
@@ -1702,10 +1762,13 @@ async function createBrowserWindow(services, options = {}) {
   window.setMenu(null);
   const theme = () => services.settings.theme || DEFAULT_THEME;
   suggestions = new Suggestions(window, { ...tabSettings, session: chromeSession }, (item) => {
-    if (item.kind === 'password' && passwordSuggestion) passwords.fillSuggestion(passwordSuggestion, item.id);
-    else openLibraryItem(item);
+    if (item.kind === 'password') {
+      const context = passwordSuggestion?.context;
+      clearSuggestions('password');
+      if (context) passwords.fillSuggestion(context, item.id);
+    } else openLibraryItem(item);
   }, theme);
-  dialogs = new Dialogs(window, { ...tabSettings, session: chromeSession }, TAB_ROW_HEIGHT, () => suggestions.clear(), theme);
+  dialogs = new Dialogs(window, { ...tabSettings, session: chromeSession }, TAB_ROW_HEIGHT, () => clearSuggestions(), theme);
   extensionPanels = new ExtensionPanels(window, tabSettings, chromeSession, browsing, services.extensionViews, CHROME_HEIGHT);
   notices = new Notices(window, { ...tabSettings, session: chromeSession }, theme);
   const updateTheme = () => {
@@ -1718,7 +1781,7 @@ async function createBrowserWindow(services, options = {}) {
   window.on('resize', layout);
   window.on('enter-full-screen', layout);
   window.on('leave-full-screen', () => { browserFullscreen = false; layout(); });
-  window.on('blur', () => { suggestions.clear(); dialogs.dismissMenu(); extensionPanels.close(false); });
+  window.on('blur', () => { clearSuggestions(); dialogs.dismissMenu(); extensionPanels.close(false); });
   window.on('close', () => {
     closing = true;
     clearInterval(tabWindowDrag?.timer);

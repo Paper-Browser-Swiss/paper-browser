@@ -39,7 +39,9 @@ sheet.addEventListener('cancel', (event) => {
   choose(current.cancelId);
 });
 
+sheet.addEventListener('pointerdown', () => sheet.setAttribute('data-pointer-focus', ''));
 sheet.addEventListener('keydown', (event) => {
+  if (event.key === 'Tab') sheet.removeAttribute('data-pointer-focus');
   if (!current?.menu) return;
   const buttons = [...actions.querySelectorAll('button:enabled')];
   const active = buttons.indexOf(document.activeElement);
@@ -112,7 +114,9 @@ window.paperDialog.onContent((content) => {
   document.documentElement.dataset.theme = content.theme;
   sheet.style.setProperty('--tab-row-height', `${content.top}px`);
   sheet.classList.toggle('menu', Boolean(content.menu));
-  sheet.classList.toggle('credential-prompt', Boolean(content.credentials));
+  sheet.classList.toggle('credential-prompt', Boolean(content.credentials && !content.credentialEditor));
+  sheet.classList.toggle('credential-editor', Boolean(content.credentialEditor));
+  sheet.removeAttribute('data-pointer-focus');
   fields.hidden = !content.fields?.length;
   if (content.menu) {
     sheet.style.setProperty('--menu-right', `${content.right}px`);
@@ -186,5 +190,6 @@ window.paperDialog.onContent((content) => {
   });
   actions.replaceChildren(...buttons);
   if (!sheet.open) sheet.showModal();
-  (fields.querySelector('input') || buttons[content.defaultId ?? 0])?.focus();
+  const initialFocus = content.credentialEditor ? byId('sheet-title') : fields.querySelector('input') || buttons[content.defaultId ?? 0];
+  initialFocus?.focus();
 });

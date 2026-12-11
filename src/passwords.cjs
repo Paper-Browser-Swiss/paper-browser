@@ -4,6 +4,10 @@ const { validLogin, MAX_USERNAME, MAX_PASSWORD } = require('./password-vault.cjs
 
 const displayName = (name) => name.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, ' ')
   .trim().slice(0, 100) || 'Password only';
+const credentialFields = (login) => [
+  { label: 'Email or username', value: login.username, maxLength: MAX_USERNAME },
+  { label: 'Password', value: login.password, maxLength: MAX_PASSWORD, required: true, password: true },
+];
 
 class Passwords {
   #requests = new Map();
@@ -149,10 +153,7 @@ class Passwords {
     if (!permitted()) return;
     const { response, values } = await this.showDialog({
       title: known ? 'Update saved login' : 'Save login', message: origin, credentials: true,
-      fields: [
-        { label: 'Email or username', value: login.username, maxLength: MAX_USERNAME },
-        { label: 'Password', value: login.password, maxLength: MAX_PASSWORD, required: true, password: true },
-      ],
+      fields: credentialFields(login),
       buttons: ['Cancel', known ? 'Update' : 'Save'], cancelId: 0,
     });
     if (response !== 1 || !permitted()) return;
@@ -196,6 +197,33 @@ class Passwords {
       error = 'Paper couldn’t open the password vault.';
     }
     if (this.settingsVisible()) this.sendSaved({ logins, error });
+  }
+
+  edit(id) {
+    if (!this.settingsVisible() || typeof id !== 'string' || id.length > 64) return;
+    return this.#run(async () => {
+      const entry = (await this.vault.list()).find((login) => login.id === id);
+      const original = entry && await this.vault.get(entry.origin, id);
+      if (!original) return this.showSaved();
+      let draft = original;
+      let detail = '';
+      while (this.settingsVisible()) {
+        const { response, values } = await this.showDialog({
+          title: 'Saved login', message: original.origin, detail, credentials: true, credentialEditor: true,
+          fields: credentialFields(draft), buttons: ['Cancel', 'Save changes'], cancelId: 0,
+        });
+        if (response !== 1 || !this.settingsVisible()) return;
+        draft = { username: values?.[0], password: values?.[1] };
+        if (!validLogin(draft)) return;
+        const result = await this.vault.edit(original, draft);
+        if (result !== 'duplicate') {
+          await this.showSaved();
+          this.notify(result === 'saved' ? 'Login updated.' : 'This login changed. Open it again to edit the latest version.');
+          return;
+        }
+        detail = 'A login for this website already uses that username. Choose a different username.';
+      }
+    });
   }
 
   remove(id) {

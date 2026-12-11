@@ -30,7 +30,7 @@ Show a visible focus ring when someone navigates Settings with the keyboard. Kee
 
 ## Notifications
 
-Place temporary browser notifications in the bottom-left corner of the window. Use a softly tinted surface, a faint edge and shadow, and a quiet dismiss control. Keep the address bar clear and keep keyboard focus in the current page or control.
+Place temporary browser notifications in the bottom-left corner of the window. Pair a concise message with the theme’s Stencil P and a quiet dismiss control. Use a near-neutral surface with a fine edge and enough shadow to separate it from the page. The card enters and exits along the same short path and uses a cross-fade when reduced motion is enabled. Keep the address bar clear and preserve the current keyboard focus when a notice appears. [Apple notification guidance](https://developer.apple.com/design/human-interface-guidelines/notifications/) · [Windows notification anatomy](https://learn.microsoft.com/en-us/windows/apps/develop/notifications/app-notifications/app-notifications-content)
 
 ## Icon alignment
 

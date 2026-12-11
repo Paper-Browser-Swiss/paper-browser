@@ -5,10 +5,10 @@
   const navigation = [...document.querySelectorAll('[data-section]')];
   const fields = [...document.querySelectorAll('[data-setting]')];
   const searchEngine = byId('search-engine');
-  const passwordPanel = byId('saved-passwords');
   const passwordList = byId('password-list');
   const passwordStatus = byId('passwords-status');
-  const managePasswords = byId('manage-passwords');
+  const passwordFilter = byId('password-filter');
+  let savedLogins;
   const profile = byId('autofill-profile');
   let savingProfile = false;
   let profileSource;
@@ -103,35 +103,50 @@
   }
 
   function showPasswords(open) {
-    managePasswords.setAttribute('aria-expanded', String(open));
-    passwordPanel.hidden = !open;
+    savedLogins = undefined;
+    passwordFilter.value = '';
     passwordList.replaceChildren();
-    passwordStatus.hidden = false;
+    passwordList.hidden = true;
+    passwordStatus.hidden = !open;
     passwordStatus.textContent = open ? 'Loading saved logins…' : '';
     if (open) act('show-passwords');
   }
 
-  function renderPasswords({ logins, error }) {
-    if (passwordPanel.hidden || state?.panel !== 'passwords') return;
-    passwordStatus.textContent = error || (logins.length ? '' : 'No saved logins. Use the Passwords menu on a sign-in page to save one.');
+  function renderPasswords() {
+    if (state?.panel !== 'passwords' || !savedLogins) return;
+    const { logins, error } = savedLogins;
+    const query = passwordFilter.value.trim().toLowerCase();
+    const matches = logins.filter(({ origin, username }) => origin.toLowerCase().includes(query) ||
+      username.toLowerCase().includes(query));
+    passwordStatus.textContent = error || (!logins.length ? 'Saved logins will appear here.' :
+      matches.length ? '' : 'No saved logins match your filter.');
     passwordStatus.hidden = !passwordStatus.textContent;
-    passwordList.replaceChildren();
-    for (const { id, origin, username } of logins) {
-      const row = document.createElement('li');
-      const identity = document.createElement('div');
-      const site = document.createElement('strong');
+    passwordList.hidden = !matches.length;
+    const focused = passwordList.contains(document.activeElement) && document.activeElement.dataset.loginAction;
+    passwordList.replaceChildren(...matches.map(({ id, origin, username, icon }) => {
+      const host = new URL(origin).host;
       const account = document.createElement('bdi');
-      const remove = document.createElement('button');
-      site.textContent = origin;
       account.textContent = username || 'Password only';
-      identity.append(site, account);
-      remove.type = 'button';
-      remove.className = 'settings-button';
-      remove.textContent = 'Remove';
-      remove.setAttribute('aria-label', 'Remove saved login for ' + origin);
-      remove.addEventListener('click', () => act('remove-password', id));
-      row.append(identity, remove);
-      passwordList.append(row);
+      const controls = document.createElement('div');
+      controls.className = 'login-controls';
+      for (const [label, action] of [['View & edit', 'edit-password'], ['Remove', 'remove-password']]) {
+        const control = button(label, () => act(action, id));
+        control.setAttribute('aria-label', label + ' saved login for ' + host + ' · ' + account.textContent);
+        control.dataset.loginAction = id + '-' + action;
+        controls.append(control);
+      }
+      const item = row(host, '', controls);
+      item.querySelector('strong').title = origin;
+      item.querySelector('small').append(account);
+      const art = document.createElement('span');
+      art.className = 'login-site';
+      art.append(window.paperLibrary.bookmarkIcon({ icon }));
+      item.prepend(art);
+      return item;
+    }));
+    if (focused) {
+      const control = [...passwordList.querySelectorAll('button')].find(({ dataset }) => dataset.loginAction === focused);
+      (control || passwordFilter).focus({ preventScroll: true });
     }
   }
 
@@ -151,7 +166,7 @@
   byId('history-filter').addEventListener('input', showHistory);
   byId('bookmark-add').addEventListener('click', () => window.paperLibrary.edit());
   searchEngine.addEventListener('change', () => act('search-engine', searchEngine.value));
-  managePasswords.addEventListener('click', () => showPasswords(passwordPanel.hidden));
+  passwordFilter.addEventListener('input', renderPasswords);
   async function writeProfile(action) {
     if (savingProfile || (action === 'save' && !profileSource)) return;
     savingProfile = true;
@@ -199,8 +214,9 @@
   }
 
   window.paper.onHidden(() => {
-    if (state?.panel !== 'autofill') return;
-    clearProfileFields();
+    if (state?.panel === 'autofill') clearProfileFields();
+    if (state?.panel === 'passwords') showPasswords(false);
+    if (!state) return;
     state = { ...state, panel: '' };
   });
 
@@ -226,7 +242,7 @@
         byId('settings-content').scrollTop = 0;
         heading.focus({ preventScroll: true });
       }
-      if (state.panel !== 'passwords' && !passwordPanel.hidden) showPasswords(false);
+      if (state.panel === 'passwords' || previous?.panel === 'passwords') showPasswords(state.panel === 'passwords');
       if (state.panel === 'autofill') void readProfile();
       else clearProfileFields();
     }
@@ -280,6 +296,11 @@
     window.paperLibrary.render(state, previous);
     settingsSearch.update(state);
   });
-  window.paper.onSavedPasswords(renderPasswords);
+  window.paper.onSavedPasswords((result) => {
+    if (state?.panel !== 'passwords') return;
+    savedLogins = { ...result, logins: result.logins.toSorted((left, right) =>
+      left.origin.localeCompare(right.origin) || left.username.localeCompare(right.username)) };
+    renderPasswords();
+  });
   window.paper.ready();
 })();

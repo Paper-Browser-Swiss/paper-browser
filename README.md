@@ -24,7 +24,7 @@ Paper is a small Windows browser built on Chromium via Electron. It has visible 
 
 ### Saved passwords
 
-Enter your login on a supported HTTPS sign-in page, then choose **⋯ → Passwords → Save login from this page** and confirm. To fill it later, open the same site and choose the account under **⋯ → Passwords**. Use **Settings → Manage passwords** to remove a saved login.
+Enter your login on a supported HTTPS sign-in page, then choose **⋯ → Passwords → Save login from this page** and confirm. To fill it later, select the suggested account beneath the email or password field or choose it under **⋯ → Passwords**. Open **Settings → Passwords** to find, view, edit, or remove a saved login. Use the eye button to reveal the password in the editor. Future fills use the latest saved edits.
 
 Paper fills visible top-level sign-in forms whose controls submit by POST to the same HTTPS origin. You can review the form before submitting it.
 
@@ -33,6 +33,9 @@ Paper fills visible top-level sign-in forms whose controls submit by POST to the
 | Ctrl+L | Focus the address bar and show recent suggestions if it is empty |
 | Ctrl+T | Open a tab |
 | Ctrl+W | Close the active tab |
+| Ctrl+1 through Ctrl+8 | Select that tab from the left |
+| Ctrl+9 | Select the rightmost tab |
+| Ctrl+Left / Ctrl+Right | Switch to the previous or next tab, wrapping at the ends |
 | Ctrl+D | Bookmark the current page |
 | Ctrl+Shift+B | Toggle the bookmarks bar |
 | Ctrl+Shift+O | Open Bookmarks |

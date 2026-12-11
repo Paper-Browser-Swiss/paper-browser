@@ -69,10 +69,12 @@ async function runPasswordChecks({ window, activeTab, until, click, navigate, in
       const override = page.pathname === '/override' ? ' formaction="' + external + '"' : '';
       const hidden = page.pathname === '/hidden' ? ' style="opacity:0"' : '';
       const autocomplete = page.pathname === '/signup' ? 'new-password' : 'current-password';
+      const scrollFixture = page.pathname === '/scroll';
       response.end('<!doctype html><title>Paper login fixture</title>' +
+        (scrollFixture ? '<div id="login-scroll" style="height:300px;overflow:auto"><div style="padding:160px 12px 600px">' : '') +
         (page.pathname === '/frame' ? '<iframe src="/login"></iframe>' :
           '<form method="' + method + '" action="' + action + '">' +
-          '<input id="user" name="user" autocomplete="username">' +
+          '<input id="user"' + (scrollFixture ? ' type="email"' : '') + ' name="user" autocomplete="username">' +
           (page.pathname === '/profile' ?
             '<textarea id="fixture-address" name="address" autocomplete="street-address"></textarea>' +
             '<input id="fixture-organization" autocomplete="organization">' +
@@ -83,6 +85,7 @@ async function runPasswordChecks({ window, activeTab, until, click, navigate, in
             '<input id="fixture-hidden-birthday" type="date" autocomplete="bday" hidden>' : '') +
           '<input id="pass" type="password" name="pass" autocomplete="' + autocomplete + '"' + hidden + '>' +
           '<button' + override + '>Sign in</button></form>') +
+        (scrollFixture ? '</div></div>' : '') +
         (page.pathname === '/spa' ? '<script>document.querySelector("form").onsubmit=event => {' +
           'event.preventDefault(); event.target.remove(); history.replaceState(null,"","#success");};</script>' : ''));
     });
@@ -162,6 +165,37 @@ async function runPasswordChecks({ window, activeTab, until, click, navigate, in
     assert.ok(!encrypted.includes(Buffer.from(username)));
     assert.ok(!encrypted.includes(Buffer.from(password)));
 
+    await navigateTo(origin + '/scroll');
+    const wasVisible = window.isVisible();
+    window.show();
+    window.focus();
+    await until(() => window.isFocused(), 'password suggestion window focused');
+    const suggestion = () => window.contentView.children.find((view) => view.webContents?.getURL().endsWith('/suggestions.html'));
+    const mouseClick = (page, x, y) => {
+      for (const type of ['mouseDown', 'mouseUp']) page.sendInputEvent({ type, x, y, button: 'left', clickCount: 1 });
+    };
+    const guest = activeTab().view.webContents;
+    guest.focus();
+    const point = await pageJS(`(() => {
+      const input = document.querySelector('#user').getBoundingClientRect();
+      return [Math.round(input.x + 12), Math.round(input.y + input.height / 2)];
+    })()`);
+    mouseClick(guest, ...point);
+    await until(() => suggestion()?.webContents.executeJavaScript('document.body.textContent.includes("fixture.account")'),
+      'saved login is suggested beneath the email input');
+    const originalY = suggestion().getBounds().y;
+    await pageJS('document.querySelector("#login-scroll").scrollTop = 48');
+    await until(() => suggestion()?.getBounds().y === originalY - 48, 'password suggestion follows a nested scroll');
+    await pageJS('document.querySelector("#login-scroll").scrollTop = 220');
+    await until(() => !suggestion(), 'password suggestion hides when its field is clipped');
+    assert.equal(await pageJS('document.activeElement.id'), 'user');
+    await pageJS('document.querySelector("#login-scroll").scrollTop = 0');
+    await until(() => suggestion()?.getBounds().y === originalY, 'password suggestion returns with the focused email field');
+    mouseClick(suggestion().webContents, 20, 18);
+    await until(async () => (await fields())[1] === password, 'saved login can be picked after scrolling');
+    assert.deepEqual(await fields(), [username, password]);
+    if (!wasVisible) window.hide();
+
     await navigateTo(origin + '/login?opened=again');
     assert.deepEqual(await fields(), ['', '']);
     const [saved] = accountItems(await passwordOptions());
@@ -192,10 +226,52 @@ async function runPasswordChecks({ window, activeTab, until, click, navigate, in
 
     await openSettings('passwords');
     assert.equal(await settings.inspect('document.querySelector("[data-setting=autoSavePasswords]").checked'), false);
-    await settings.click('#manage-passwords');
     await until(() => settings.inspect('document.querySelectorAll("#password-list li").length === 1'), 'saved login listed');
     assert.ok(!(await settings.inspect('document.querySelector("#password-list").textContent')).includes(password));
-    await settings.click('#password-list button');
+    const filterLogins = (query) => settings.inspect(`(() => {
+      const filter = document.querySelector('#password-filter');
+      filter.value = ${JSON.stringify(query)};
+      filter.dispatchEvent(new Event('input', { bubbles: true }));
+      return document.querySelectorAll('#password-list li').length;
+    })()`);
+    assert.equal(await filterLogins('unlisted'), 0);
+    assert.equal(await filterLogins('FIXTURE.ACCOUNT'), 1);
+    const [record] = await services.vault.list(origin);
+    await settings.click('[data-login-action$=edit-password]');
+    assert.equal((await panels.waitForDialog('Saved login')).message, origin);
+    assert.deepEqual(await promptFields(), [[username, 'text'], [password, 'password']]);
+    assert.equal(await panels.view().webContents.executeJavaScript('document.activeElement.id'), 'sheet-title');
+    await panels.view().webContents.executeJavaScript('document.querySelector(".password-visibility button").click()');
+    assert.deepEqual((await promptFields())[1], [password, 'text']);
+    const draft = (name, pass) => panels.view().webContents.executeJavaScript(`(() => {
+      document.querySelector('#sheet-field-0').value = ${JSON.stringify(name)};
+      document.querySelector('#sheet-field-1').value = ${JSON.stringify(pass)};
+    })()`);
+    await draft('cancelled@example.test', 'unsaved synthetic edit');
+    await panels.escape();
+    assert.equal((await services.vault.get(origin, record.id)).password, password);
+    await settings.click('[data-login-action$=edit-password]');
+    await panels.waitForDialog('Saved login');
+    assert.deepEqual((await promptFields())[1], [password, 'password']);
+    const otherUsername = 'other@example.test';
+    await services.vault.save(origin, { username: otherUsername, password: 'other synthetic password' });
+    await draft(otherUsername, 'edited after scrolling');
+    const dialog = panels.view().webContents;
+    await dialog.executeJavaScript('document.querySelector("#sheet-actions .primary").click()');
+    await until(() => dialog.executeJavaScript('document.querySelector("#sheet-detail").textContent.includes("already uses that username")'),
+      'duplicate username leaves the attempted edit open');
+    assert.deepEqual(await promptFields(), [[otherUsername, 'text'], ['edited after scrolling', 'password']]);
+    const renamed = 'renamed@example.test';
+    await draft(renamed, 'edited after scrolling');
+    await panels.respond('Save changes');
+    await until(async () => (await services.vault.get(origin, record.id))?.username === renamed, 'saved login edited in place');
+    assert.equal((await services.vault.get(origin, record.id)).password, 'edited after scrolling');
+    const [other] = (await services.vault.list(origin)).filter(({ username }) => username === otherUsername);
+    assert.equal((await services.vault.get(origin, other.id)).password, 'other synthetic password');
+    await services.vault.remove(other.id);
+    await until(() => settings.inspect('document.querySelector("#passwords-status").textContent.includes("match")'), 'filter reflects the rename');
+    assert.equal(await filterLogins('renamed'), 1);
+    await settings.click('[data-login-action$=remove-password]');
     await panels.waitForDialog('Remove saved login');
     await panels.respond('Remove');
     await until(() => settings.inspect('document.querySelectorAll("#password-list li").length === 0'), 'saved login removed');
@@ -301,7 +377,7 @@ async function runPasswordChecks({ window, activeTab, until, click, navigate, in
     assert.deepEqual(await services.autofill.read(), {});
     await settings.click('#close-settings');
 
-    console.log('Verified editable login prompts, POST and JavaScript sign-ins, automatic save notifications, login encryption, and editable Autofill.');
+    console.log('Verified suggestions during scrolling, encrypted login editing, POST and JavaScript sign-ins, automatic save notices, and editable Autofill.');
   } finally {
     browsing.setCertificateVerifyProc(null);
     for (const server of servers) {

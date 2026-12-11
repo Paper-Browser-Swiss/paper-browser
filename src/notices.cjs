@@ -4,25 +4,27 @@ const { WebContentsView } = require('electron');
 
 const noticePath = path.join(__dirname, 'ui', 'notice.html');
 const noticeURL = pathToFileURL(noticePath).href;
-const margin = 14;
-const shadowGutter = { inline: 8, bottom: 12 };
+const margin = 20;
+const shadowGutter = { inline: 14, bottom: 18 };
+const minimumHeight = 77;
 
 class Notices {
   constructor(window, preferences, theme) {
     this.window = window;
     this.preferences = preferences;
     this.theme = theme;
-    this.height = 61;
+    this.height = minimumHeight;
   }
 
   show(message) {
     if (typeof message !== 'string' || !message.trim() || this.window.isDestroyed()) return;
     this.message = message.trim().slice(0, 500);
     clearTimeout(this.timer);
+    clearTimeout(this.exitTimer);
     this.timer = setTimeout(() => this.dismiss(), 5000);
     if (this.view) return this.present();
 
-    const view = new WebContentsView({ webPreferences: { ...this.preferences,
+    const view = new WebContentsView({ webPreferences: { ...this.preferences, focusOnNavigation: false,
       preload: path.join(__dirname, 'notice-preload.cjs') } });
     this.view = view;
     view.setBackgroundColor('#00000000');
@@ -52,7 +54,7 @@ class Notices {
   layout() {
     if (!this.attached || this.window.isDestroyed()) return;
     const [width, height] = this.window.getContentSize();
-    const widthWithShadow = Math.min(310, width - margin * 2) + shadowGutter.inline * 2;
+    const widthWithShadow = Math.min(326, width - margin * 2) + shadowGutter.inline * 2;
     this.view.setBounds({ x: margin - shadowGutter.inline, y: height - this.height - margin + shadowGutter.bottom,
       width: widthWithShadow, height: this.height });
   }
@@ -61,7 +63,7 @@ class Notices {
     const page = this.view?.webContents;
     if (!this.attached || !page || page.isDestroyed() || event.sender !== page ||
         !event.senderFrame || event.senderFrame !== page.mainFrame || event.senderFrame.url !== noticeURL) return;
-    if (action === 'height' && Number.isInteger(value) && value >= 61 && value <= 184 && value !== this.height) {
+    if (action === 'height' && Number.isInteger(value) && value >= minimumHeight && value <= 196 && value !== this.height) {
       this.height = value;
       this.layout();
     }
@@ -70,13 +72,23 @@ class Notices {
 
   dismiss() {
     clearTimeout(this.timer);
+    if (!this.message) return;
     this.message = undefined;
+    if (!this.attached || this.window.isDestroyed()) return;
+    this.view.webContents.send('paper:notice-content', null);
+    this.exitTimer = setTimeout(() => this.detach(), 175);
+  }
+
+  detach() {
     if (this.attached && !this.window.isDestroyed()) this.window.contentView.removeChildView(this.view);
     this.attached = false;
   }
 
   dispose() {
-    this.dismiss();
+    clearTimeout(this.timer);
+    clearTimeout(this.exitTimer);
+    this.message = undefined;
+    this.detach();
     const view = this.view;
     this.view = undefined;
     this.ready = false;

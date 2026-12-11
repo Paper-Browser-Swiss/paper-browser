@@ -215,19 +215,52 @@ if (process.isMainFrame) {
         observeSignIn(fields, login);
       }
     }, true);
+    let suggestionInput;
+    let clipped = false;
+    let animationFrame;
+    const sendAnchor = (intent) => {
+      const input = suggestionInput;
+      if (!input || document.activeElement !== input) return;
+      const { x, top, bottom, width } = input.getBoundingClientRect();
+      const anchor = !clipped && visibleInput(input) ? { x, top, bottom, width } : null;
+      ipcRenderer.send('paper:password-intent', intent, location.href, anchor);
+    };
+    const moveSuggestion = () => {
+      if (!suggestionInput || animationFrame) return;
+      animationFrame = requestAnimationFrame(() => {
+        animationFrame = undefined;
+        sendAnchor('suggest-anchor');
+      });
+    };
+    const intersection = new IntersectionObserver(([entry]) => {
+      if (!entry || entry.target !== suggestionInput) return;
+      clipped = entry.intersectionRatio === 0;
+      moveSuggestion();
+    });
+    const dismiss = () => {
+      if (!suggestionInput) return;
+      intersection.disconnect();
+      suggestionInput = undefined;
+      ipcRenderer.send('paper:password-intent', 'dismiss', location.href);
+    };
     const suggest = (event) => {
       if (!event.isTrusted || !navigator.userActivation.isActive) return;
       const fields = loginFields(location.origin);
       if (event.target !== fields?.username && event.target !== fields?.password) return;
-      const { x, top, bottom, width } = event.target.getBoundingClientRect();
-      ipcRenderer.send('paper:password-intent', 'suggest', location.href, { x, top, bottom, width });
+      if (suggestionInput !== event.target) {
+        intersection.disconnect();
+        suggestionInput = event.target;
+        clipped = false;
+        intersection.observe(suggestionInput);
+      }
+      sendAnchor('suggest');
     };
     window.addEventListener('focusin', suggest, true);
     window.addEventListener('click', suggest, true);
     window.addEventListener('focusout', (event) => {
-      if (event.isTrusted && event.target instanceof HTMLInputElement) {
-        ipcRenderer.send('paper:password-intent', 'dismiss', location.href);
-      }
+      if (event.isTrusted && event.target === suggestionInput) dismiss();
     }, true);
+    window.addEventListener('scroll', moveSuggestion, { capture: true, passive: true });
+    window.addEventListener('resize', moveSuggestion, { passive: true });
   }
 }

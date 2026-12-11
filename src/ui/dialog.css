@@ -34,6 +34,13 @@ dialog.credential-prompt {
 dialog.credential-prompt::backdrop { background: transparent; }
 .credential-prompt h1 { font-size: 18px; margin-bottom: 5px; }
 .credential-prompt #sheet-message { font-size: 12px; font-weight: 450; color: var(--muted); }
+.credential-editor { width: min(420px, calc(100vw - 32px)); padding: 23px; border-radius: 14px; }
+.credential-editor h1 { margin-bottom: 5px; }
+.credential-editor h1:focus, .credential-editor input:focus { outline: none; }
+.credential-editor #sheet-message { margin-bottom: 19px; color: var(--muted); font-size: 13px; font-weight: 500; }
+.credential-editor #sheet-fields { gap: 13px; }
+.credential-editor #sheet-fields input { min-height: 36px; }
+.credential-editor:not([data-pointer-focus]) input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .menu #sheet-title, .menu #sheet-message, .menu #sheet-rows, .menu #sheet-detail { display: none; }
 .menu #sheet-actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; margin: 0; }
 .menu #sheet-actions button {

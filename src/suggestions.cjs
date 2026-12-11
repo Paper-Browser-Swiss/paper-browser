@@ -42,10 +42,16 @@ class Suggestions {
     }).catch(() => this.dispose());
   }
 
-  render() {
-    if (!this.state || this.window.isDestroyed()) return;
-    const { token, field, term, anchor, edit, items, selected, inline } = this.state;
-    if (this.view) {
+  reposition(field, anchor) {
+    if (this.state?.field !== field) return false;
+    this.state.anchor = anchor;
+    this.layout();
+    return true;
+  }
+
+  layout() {
+    if (this.view && this.state && !this.window.isDestroyed()) {
+      const { anchor, items } = this.state;
       const [width, height] = this.window.getContentSize();
       const fullHeight = items.length * ROW_HEIGHT + 2;
       const popupWidth = Math.max(1, Math.min(Math.round(anchor.width), width - 16, 640));
@@ -60,8 +66,14 @@ class Suggestions {
         this.attached = true;
       }
       this.view.setBounds({ x, y, width: popupWidth, height: popupHeight });
-      if (this.ready) this.view.webContents.send('paper:suggestion-items', { token, items, selected, theme: this.theme() });
     }
+  }
+
+  render() {
+    if (!this.state || this.window.isDestroyed()) return;
+    const { token, field, term, edit, items, selected, inline } = this.state;
+    this.layout();
+    if (this.ready) this.view.webContents.send('paper:suggestion-items', { token, items, selected, theme: this.theme() });
     if (field === 'password') return;
     this.window.webContents.send('paper:suggestion-state', {
       field, term, edit, count: items.length, selected, label: items[selected]?.label || '',

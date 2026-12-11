@@ -109,6 +109,16 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
     assert.ok(await inspect('document.querySelector("#new-tab").getBoundingClientRect().right < innerWidth - 140'));
     assert.ok(await inspect('document.querySelector(".tab.active").getBoundingClientRect().right <= ' +
       'document.querySelector("#tabs").getBoundingClientRect().right + 1'));
+    const tabShortcut = async (keyCode, position, target = ui) => {
+      for (const type of ['keyDown', 'keyUp']) target.sendInputEvent({ type, keyCode, modifiers: ['control'] });
+      await until(() => inspect(`document.querySelector(".tab:nth-child(${position})").classList.contains("active")`),
+        'Ctrl+' + keyCode + ' selects the expected tab');
+    };
+    await tabShortcut('1', 1);
+    await tabShortcut('Left', 6);
+    await tabShortcut('Right', 1);
+    await tabShortcut('3', 3);
+    await tabShortcut('9', 6);
     for (let count = 5; count >= 3; count--) {
       await click('.tab.active .tab-close');
       await until(() => tabCount(count), 'closing the selected tab');
@@ -176,6 +186,12 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
     await navigate(site);
     await until(() => activeTab().title === 'Paper smoke page' && !activeTab().loading && activeTab().blocked >= 2,
       'real navigation and third-party blocking');
+    await click('#new-tab');
+    await until(() => tabCount(2), 'open a second tab to test shortcuts from website content');
+    await tabShortcut('1', 1);
+    await tabShortcut('Right', 2, page());
+    await click('.tab.active .tab-close');
+    await until(() => tabCount(1), 'remove shortcut test tab');
     assert.deepEqual(await inspect(`(() => {
       const [field, connection, reload, input] = ['.address', '#connection', '#reload', '#address']
         .map((selector) => document.querySelector(selector).getBoundingClientRect());

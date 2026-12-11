@@ -167,10 +167,43 @@ body.settings-document {
 #extension-list .settings-button { padding-inline: 9px; }
 .settings-content .tool-input { width: min(100%, 330px); margin-bottom: 9px; background: var(--panel); }
 .empty-state { padding: 19px 14px; border: 1px dashed var(--settings-line); border-radius: 10px; color: var(--muted); }
+.saved-logins-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 9px 16px;
+  margin: 25px 0 10px;
+}
+.saved-logins-heading .group-heading, #passwords-status { margin: 0; }
+.settings-content #password-filter { width: min(100%, 244px); min-height: 34px; margin: 0; }
+#password-list { margin: 0; padding: 0; list-style: none; }
+#password-list .tool-row {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  gap: 9px 12px;
+  min-height: 59px;
+  padding: 10px 12px;
+}
+#password-list .tool-row + .tool-row { border-top: 1px solid var(--settings-line); }
+#password-list .tool-row small { margin-top: 3px; }
+.login-site {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--settings-line);
+  border-radius: 9px;
+  background: var(--settings-background);
+}
+.login-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+#password-list .login-controls .settings-button:last-child { border-color: transparent; background: transparent; color: var(--muted); }
+#password-list .login-controls .settings-button:last-child:hover { background: var(--hover); color: var(--ink); }
 
 @media (max-width: 800px) {
-  #extension-list .tool-row { grid-template-columns: 34px minmax(0, 1fr); }
+  #extension-list .tool-row, #password-list .tool-row { grid-template-columns: 34px minmax(0, 1fr); }
   #extension-list .extension-controls { grid-column: 2; justify-content: start; }
+  #password-list .login-controls { grid-column: 2; }
 }
 @media (max-width: 690px) {
   .settings-rail { padding-inline: 9px; }

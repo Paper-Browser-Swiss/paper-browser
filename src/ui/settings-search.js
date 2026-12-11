@@ -18,7 +18,7 @@ function createSettingsSearch(sections, navigation, navigate) {
     const group = link.textContent.trim();
     const access = (element) => [link, element].some((node) => node.closest('[data-regular]')) ? 'regular' :
       element.closest('[data-private-only]') ? 'private' : 'all';
-    const items = [...pane.querySelectorAll('.setting-line, .pane-actions button, .theme-picker')].map((element) => {
+    const items = [...pane.querySelectorAll('.setting-line, .pane-actions button, .theme-picker, [data-settings-search]')].map((element) => {
       const title = element.getAttribute('aria-label') || element.querySelector('span, legend')?.childNodes[0]?.textContent.trim() || element.textContent.trim();
       const help = element.querySelector('small')?.textContent || '';
       return { element, section, group, title, access: access(element), dependency: element.dataset.requires,

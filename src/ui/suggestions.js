@@ -15,7 +15,7 @@ window.suggestions.onItems(({ token, items, selected, theme }) => {
       button.type = 'button';
       icon.className = 'glyph';
       icon.setAttribute('aria-hidden', 'true');
-      icon.textContent = String.fromCodePoint({ favorite: 0xe734, search: 0xe823, site: 0xe774 }[kind] || 0xe721);
+      icon.textContent = String.fromCodePoint({ favorite: 0xe734, search: 0xe823, site: 0xe774, password: 0xe8d7 }[kind] || 0xe721);
       icon.dataset.icon = { favorite: 'star', search: 'history', site: '' }[kind] ?? 'search';
       name.textContent = label;
       name.className = 'label';

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="color-scheme" content="light dark">
   <title>Paper notice</title>
   <link rel="stylesheet" href="themes.css">
@@ -11,6 +11,7 @@
 </head>
 <body>
   <div id="notice-card">
+    <span class="notice-mark" aria-hidden="true"></span>
     <p id="notice-message" role="status"></p>
     <button type="button" aria-label="Dismiss notice"><span class="glyph" aria-hidden="true">&#xE8BB;</span></button>
   </div>
