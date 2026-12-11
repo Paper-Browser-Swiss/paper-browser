@@ -32,7 +32,7 @@ Show a visible focus ring when someone navigates Paper controls with the keyboar
 
 ## Hover and cursors
 
-Choose the cursor for each control in its normal, disabled, and pending states. Use a pointer on enabled buttons, links, switches, selects, and the labels that activate them. Give clickable Settings rows a subtle theme-aware hover tint. Use the text cursor over editable or selectable text, the default cursor over static labels, and the not-allowed cursor over unavailable actions. Use the progress cursor on the control whose operation is pending and leave other usable controls available. Reserve the wait cursor for a surface that genuinely cannot accept input during the operation. Use the grabbing cursor while dragging a tab or bookmark. Keep hover feedback free of focus rings and preserve the visible keyboard focus cue.
+Choose the cursor for each control in its normal, disabled, and pending states. Use a pointer on enabled buttons, links, switches, selects, and the labels that activate them. In Settings, give toggle rows and theme choices a subtle theme-aware hover tint. Keep text-input rows visually steady on hover and limit select hover feedback to the select itself. Use the text cursor over editable or selectable text, the default cursor over static labels, and the not-allowed cursor over unavailable actions. Use the progress cursor on the control whose operation is pending and leave other usable controls available. Reserve the wait cursor for a surface that genuinely cannot accept input during the operation. Use the grabbing cursor while dragging a tab or bookmark. Keep hover feedback free of focus rings and preserve the visible keyboard focus cue.
 
 ## Notifications
 

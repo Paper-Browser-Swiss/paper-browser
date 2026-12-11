@@ -151,6 +151,11 @@
   for (const button of document.querySelectorAll('[data-action]')) {
     button.addEventListener('click', () => act(button.dataset.action));
   }
+  // Hovering a label can also match :hover on its associated select in Chromium.
+  for (const select of document.querySelectorAll('.setting-line > select')) {
+    select.addEventListener('pointerenter', (event) => select.toggleAttribute('data-pointer-hover', event.pointerType !== 'touch'));
+    select.addEventListener('pointerleave', () => select.removeAttribute('data-pointer-hover'));
+  }
   for (const control of fields) control.addEventListener('change', () => {
     if (control.type === 'radio' && !control.checked) return;
     act('setting', { name: control.dataset.setting, value: control.type === 'checkbox' ? control.checked : control.value.trim() });

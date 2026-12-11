@@ -147,11 +147,15 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
     const readyTools = () => {
       const tools = guest.devToolsWebContents;
       return guest.isDevToolsOpened() && tools?.getURL().startsWith('devtools://devtools/bundled/') &&
-        tools.executeJavaScript('document.title === "DevTools"');
+        tools.executeJavaScript(`(() => {
+          const root = document.documentElement;
+          return document.title === 'DevTools' && root.classList.contains('theme-with-dark-background') &&
+            Number.parseFloat(root.style.getPropertyValue('--devtools-window-left')) > 0;
+        })()`);
     };
     try {
       for (const type of ['keyDown', 'keyUp']) guest.sendInputEvent({ type, keyCode: 'I', modifiers: ['control', 'shift'] });
-      await until(readyTools, 'Ctrl+Shift+I opens the bundled developer tools');
+      await until(readyTools, 'Ctrl+Shift+I opens dark developer tools docked on the right');
     } finally { if (guest.isDevToolsOpened()) guest.closeDevTools(); }
     await until(() => !guest.isDevToolsOpened(), 'closed developer tools');
 
@@ -165,7 +169,7 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
           .every((label) => websiteActions.some((item) => item.label === label)));
       }
       websiteActions.find(({ label }) => label === 'Inspect').click();
-      await until(readyTools, 'Inspect opens the bundled developer tools');
+      await until(readyTools, 'Inspect opens dark developer tools docked on the right');
     } finally {
       Menu.buildFromTemplate = buildMenu;
       if (guest.isDevToolsOpened()) guest.closeDevTools();

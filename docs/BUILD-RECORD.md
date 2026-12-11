@@ -1,5 +1,17 @@
 # Paper Windows build record
 
+## 0.3.0-beta.15 Settings and Developer Tools
+
+Built for Windows x64 on 11 December 2026.
+
+| Artifact | Value |
+| --- | --- |
+| Installer | `Paper-Setup-0.3.0-beta.15-x64.exe` |
+| Bytes | 127,370,706 |
+| SHA-256 | `2526e3a2ed7dc85818296b4dd5f68d1b693f27a6461aff7f712cd25e74576f55` |
+
+All 25 unit tests and the Chromium smoke suite passed. Browser checks covered direct dropdown hover, text-input rows, keyboard focus, and dark Developer Tools docked on the right through both the shortcut and Inspect. The packaged files match the tested source, and the Ed25519 update manifest matches the installer.
+
 ## 0.3.0-beta.14 Developer Tools and browser menus
 
 Built for Windows x64 on 11 December 2026.

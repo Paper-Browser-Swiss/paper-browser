@@ -97,7 +97,7 @@ body.settings-document {
 }
 .setting-line + .setting-line { border-top: 1px solid var(--settings-line); }
 label.setting-line:has(:is(input, select):enabled) { cursor: pointer; }
-label.setting-line:has(:is(input, select):enabled):hover, .theme-picker label:has(input:enabled):hover {
+label.setting-line:has(input[type="checkbox"]:enabled):hover, .theme-picker label:has(input:enabled):hover {
   background-color: var(--settings-row-hover);
 }
 .settings-group > label.setting-line:first-child { border-radius: 11px 11px 0 0; }
@@ -120,6 +120,7 @@ label.setting-line:has(:is(input, select):disabled):not(:has(:is(input, select):
 }
 .setting-line > select { flex-basis: auto; }
 .setting-line > select:enabled { cursor: pointer; }
+.setting-line > select:enabled[data-pointer-hover]:hover { background-color: var(--settings-row-hover); }
 .setting-line input[type="checkbox"] {
   appearance: none;
   flex: 0 0 34px;
@@ -249,10 +250,11 @@ label.setting-line:has(:is(input, select):disabled):not(:has(:is(input, select):
 @media (forced-colors: active) {
   body.settings-document { --settings-focus-color: Highlight; }
   .settings-rail a[aria-current="page"] { outline: 1px solid Highlight; }
-  label.setting-line:has(:is(input, select):enabled):hover, .theme-picker label:has(input:enabled):hover {
+  label.setting-line:has(input[type="checkbox"]:enabled):hover, .theme-picker label:has(input:enabled):hover {
     background-color: ButtonFace;
     text-decoration: underline;
   }
+  .setting-line > select:enabled[data-pointer-hover]:hover { border-color: Highlight; }
   .setting-line input[type="checkbox"] { appearance: auto; }
   .setting-line input[type="checkbox"]::after { display: none; }
 }

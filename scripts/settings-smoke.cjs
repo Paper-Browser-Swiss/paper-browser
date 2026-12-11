@@ -19,13 +19,19 @@ function settingsChecks(window, until) {
     const contents = page();
     const hasFocus = (selector) => inspect('document.activeElement.matches(' + JSON.stringify(selector) + ')');
     const outline = (selector) => inspect('getComputedStyle(document.querySelector(' + JSON.stringify(selector) + ')).outlineStyle');
-    const clickControl = async (selector) => {
-      const point = await inspect(`(() => {
+    const getPoint = (selector) => inspect(`(() => {
         const { x, y, width, height } = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
         return { x: Math.round(x + width / 2), y: Math.round(y + height / 2) };
       })()`);
+    const clickControl = async (selector) => {
+      const point = await getPoint(selector);
       for (const type of ['mouseDown', 'mouseUp']) contents.sendInputEvent({ type, ...point, button: 'left', clickCount: 1 });
     };
+    const hover = async (selector) => {
+      contents.sendInputEvent({ type: 'mouseMove', ...await getPoint(selector) });
+      await until(() => inspect('document.querySelector(' + JSON.stringify(selector) + ').matches(":hover")'), 'pointer over ' + selector);
+    };
+    const background = (selector) => inspect('getComputedStyle(document.querySelector(' + JSON.stringify(selector) + ')).backgroundColor');
     const tab = (modifiers = []) => {
       for (const type of ['keyDown', 'keyUp']) contents.sendInputEvent({ type, keyCode: 'Tab', modifiers });
     };
@@ -39,20 +45,28 @@ function settingsChecks(window, until) {
       await until(() => hasFocus('#settings-query'), 'pointer focus on the Settings search input');
       assert.equal(await outline('.settings-search'), 'none');
       assert.equal(await outline('#settings-query'), 'none');
-      const rowLabel = '.setting-line[for="search-engine"] > span';
-      const rowStyle = () => inspect(`(() => {
-        const label = document.querySelector(${JSON.stringify(rowLabel)});
-        return { cursor: getComputedStyle(label).cursor, color: getComputedStyle(label.parentElement).backgroundColor };
-      })()`);
-      const normalRow = await rowStyle();
-      assert.equal(normalRow.cursor, 'pointer');
-      assert.equal(await inspect('getComputedStyle(document.querySelector("#settings-query")).cursor'), 'text');
-      const hoverPoint = await inspect(`(() => {
-        const { x, y, width, height } = document.querySelector(${JSON.stringify(rowLabel)}).getBoundingClientRect();
-        return { x: Math.round(x + width / 2), y: Math.round(y + height / 2) };
-      })()`);
-      contents.sendInputEvent({ type: 'mouseMove', ...hoverPoint });
-      await until(async () => (await rowStyle()).color !== normalRow.color, 'clickable Settings row highlights on hover');
+      const selectRow = 'label[for="search-engine"]';
+      const textRow = '.setting-line:has([data-setting="startupPage"])';
+      const toggleRow = '.setting-line:has([data-setting="restoreSession"])';
+      const selectRowColor = await background(selectRow);
+      const selectColor = await background('#search-engine');
+      const textRowColor = await background(textRow);
+      const toggleRowColor = await background(toggleRow);
+      await hover(selectRow + ' > span');
+      assert.equal(await background(selectRow), selectRowColor);
+      assert.equal(await background('#search-engine'), selectColor);
+      await hover('#search-engine');
+      await until(async () => (await background('#search-engine')) !== selectColor, 'the select highlights under the pointer');
+      assert.equal(await background(selectRow), selectRowColor);
+      await hover(selectRow + ' > span');
+      await until(async () => (await background('#search-engine')) === selectColor, 'the select clears its tint over the label');
+      await hover(textRow + ' > span');
+      assert.equal(await background(textRow), textRowColor);
+      await hover(textRow + ' > input');
+      assert.equal(await background(textRow), textRowColor);
+      assert.equal(await inspect('getComputedStyle(document.querySelector(\'[data-setting="startupPage"]\')).cursor'), 'text');
+      await hover(toggleRow + ' > span');
+      assert.notEqual(await background(toggleRow), toggleRowColor);
       tab();
       await until(() => hasFocus('#search-engine'), 'Tab moves from search to the search engine select');
       assert.equal(await outline('#search-engine'), 'solid');

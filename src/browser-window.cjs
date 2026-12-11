@@ -497,6 +497,7 @@ async function createBrowserWindow(services, options = {}) {
       tab.fullscreen = false;
       layout();
     });
+    if (!privateMode) on('devtools-opened', () => applyDevToolsDefaults(page));
     on('context-menu', (_event, params) => pageMenu(tab, params));
     const removeShortcuts = installShortcuts(page);
     tab.detach = () => {
@@ -538,6 +539,24 @@ async function createBrowserWindow(services, options = {}) {
       { label: 'Save as PDF…', enabled: available, click: sameTab('save-pdf') },
       { label: 'View page source', accelerator: 'Ctrl+U', enabled: isWebPage(tab), click: sameTab('view-source') },
     ];
+  }
+
+  function applyDevToolsDefaults(page) {
+    // Electron undocks right-side DevTools at startup when the window has a title bar overlay.
+    // Start docked, then move the frontend beside the webpage, below Paper's toolbar.
+    const frontend = page.devToolsWebContents;
+    if (!frontend || !frontend.getURL().startsWith('devtools://devtools/bundled/devtools_app.html?')) return;
+    void frontend.executeJavaScript(`(async () => {
+      const [common, ui] = await Promise.all([
+        import('devtools://devtools/bundled/core/common/common.js'),
+        import('devtools://devtools/bundled/ui/legacy/legacy.js'),
+      ]);
+      ui.DockController.DockController.instance().setDockSide('right');
+      const preferences = await new Promise(resolve => globalThis.InspectorFrontendHost.getPreferences(resolve));
+      const theme = common.Settings.Settings.instance().moduleSetting('ui-theme');
+      // Reapply the saved theme because the frontend can reopen with the host's colors.
+      theme.set(Object.hasOwn(preferences, 'ui-theme') ? theme.get() : 'dark');
+    })()`).catch(() => {});
   }
 
   function pageMenu(tab, { x, y, linkURL, selectionText, isEditable, formControlType }) {
