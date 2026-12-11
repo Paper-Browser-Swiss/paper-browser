@@ -55,7 +55,8 @@ class Library {
         typeof entry.title === 'string' && entry.title.length <= 256 && Number.isFinite(entry.used)).slice(0, PAGE_LIMIT);
       if (Array.isArray(contents.visited)) {
         this.visited = contents.visited.filter((item) => typeof item?.origin === 'string' &&
-          webURL(item.origin)?.origin === item.origin && Number.isFinite(item.used)).slice(0, LIBRARY_LIMIT);
+          webURL(item.origin)?.origin === item.origin && Number.isFinite(item.used)).slice(0, LIBRARY_LIMIT)
+          .map(({ icon, ...entry }) => isFavicon(icon) ? { ...entry, icon } : entry);
       }
     } catch (error) {
       if (error.code !== 'ENOENT') this.readError = true;
@@ -98,8 +99,9 @@ class Library {
     const { origin } = url;
     const used = Date.now();
     const latest = this.visited[0];
+    const known = this.visited.find((entry) => entry.origin === origin);
     const visited = latest?.origin === origin && used - latest.used < 60_000 ? this.visited :
-      [{ origin, used }, ...this.visited.filter((entry) => entry.origin !== origin)].slice(0, LIBRARY_LIMIT);
+      [{ ...known, origin, used }, ...this.visited.filter((entry) => entry !== known)].slice(0, LIBRARY_LIMIT);
     const previous = this.pages[0];
     const repeat = previous?.url === url.href && used - previous.used < 60_000;
     const name = title.trim().slice(0, 256) || url.hostname;
@@ -189,11 +191,18 @@ class Library {
     this.#write(favorites, this.history);
   }
 
-  setFavoriteIcon(origin, icon) {
+  rememberIcon(origin, icon) {
     if (!isFavicon(icon)) return;
     const updated = this.favorites.map((entry) => new URL(entry.url).origin === origin && entry.icon !== icon
       ? { ...entry, icon } : entry);
-    if (updated.some((entry, index) => entry !== this.favorites[index])) this.#write(updated, this.history);
+    const visited = this.visited.map((entry) => entry.origin === origin && entry.icon !== icon
+      ? { ...entry, icon } : entry);
+    if (updated.some((entry, index) => entry !== this.favorites[index]) ||
+        visited.some((entry, index) => entry !== this.visited[index])) this.#write(updated, this.history, visited);
+  }
+
+  historyIcons() {
+    return Object.fromEntries(this.visited.filter(({ icon }) => icon).map(({ origin, icon }) => [origin, icon]));
   }
 
   recentSuggestions() {

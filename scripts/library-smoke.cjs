@@ -258,6 +258,24 @@ async function runLibraryChecks({ window, activeTab, site, until, click, inspect
       'focused address bar on startup');
     fresh.window.focus();
     await until(() => fresh.window.isFocused(), 'focused startup test window');
+    const box = await chrome.executeJavaScript(`(() => {
+      const {x, y, width, height} = document.querySelector('#address').getBoundingClientRect();
+      return {x: Math.round(x + width / 2), y: Math.round(y + height / 2)};
+    })()`);
+    const press = (point) => {
+      for (const type of ['mouseDown', 'mouseUp']) chrome.sendInputEvent({ type, ...point, button: 'left', clickCount: 1 });
+    };
+    const popup = () => fresh.window.contentView.children.find((view) => view.webContents?.getURL().endsWith('/suggestions.html'));
+    for (let pass = 0; pass < 2; pass++) {
+      press({ x: 42, y: 155 });
+      await until(() => chrome.executeJavaScript('document.activeElement.id !== "address"'), 'address relinquishes focus');
+      const outside = popup();
+      if (outside) await until(() => !popup(), 'previous suggestions are dismissed');
+      press(box);
+      await until(() => popup()?.webContents.executeJavaScript('document.querySelectorAll("li").length > 0'), 'recent suggestions on refocus');
+      assert.equal(await chrome.executeJavaScript('document.hasFocus() && document.activeElement.id === "address"'), true,
+        'recent suggestions leave keyboard focus at the address bar');
+    }
     await chrome.executeJavaScript(`(() => {
       const input = document.querySelector('#address');
       input.value = 'y';

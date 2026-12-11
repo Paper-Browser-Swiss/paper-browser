@@ -18,10 +18,20 @@ function choose(response) {
   const accepted = !fields.hidden && response !== current.cancelId;
   if (accepted && !fields.reportValidity()) return;
   const values = accepted ? [...fields.querySelectorAll('input')].map(({ value }) => value) : undefined;
+  const { token, credentials } = current;
   sheet.close();
-  window.paperDialog.finish(current.token, response, values);
+  if (credentials) clearCredentials(token);
+  window.paperDialog.finish(token, response, values);
 }
 
+function clearCredentials(token) {
+  if (current?.token !== token || !current.credentials) return;
+  if (sheet.open) sheet.close();
+  fields.replaceChildren();
+  current = undefined;
+}
+
+window.paperDialog.onClear(clearCredentials);
 fields.addEventListener('submit', (event) => { event.preventDefault(); choose(current.buttons.length - 1); });
 
 sheet.addEventListener('cancel', (event) => {
@@ -102,6 +112,7 @@ window.paperDialog.onContent((content) => {
   document.documentElement.dataset.theme = content.theme;
   sheet.style.setProperty('--tab-row-height', `${content.top}px`);
   sheet.classList.toggle('menu', Boolean(content.menu));
+  sheet.classList.toggle('credential-prompt', Boolean(content.credentials));
   fields.hidden = !content.fields?.length;
   if (content.menu) {
     sheet.style.setProperty('--menu-right', `${content.right}px`);
@@ -111,16 +122,37 @@ window.paperDialog.onContent((content) => {
     return;
   }
   actions.removeAttribute('role');
-  fields.replaceChildren(...(content.fields || []).map(({ label, value, maxLength, required }) => {
-    const wrapper = document.createElement('label');
+  fields.replaceChildren(...(content.fields || []).map(({ label, value, maxLength, required, password }, index) => {
+    const wrapper = document.createElement('div');
+    const where = document.createElement('label');
     const input = document.createElement('input');
-    input.type = 'text';
+    input.id = 'sheet-field-' + index;
+    where.htmlFor = input.id;
+    where.textContent = label;
+    input.type = password ? 'password' : 'text';
     input.autocomplete = 'off';
     input.spellcheck = false;
     input.value = value || '';
     input.maxLength = maxLength;
     input.required = Boolean(required);
-    wrapper.append(label, input);
+    wrapper.append(where, input);
+    if (password) {
+      const control = document.createElement('div');
+      control.className = 'password-visibility';
+      const reveal = document.createElement('button');
+      reveal.type = 'button';
+      reveal.append(menuGlyph('\uE890'));
+      reveal.setAttribute('aria-label', 'Show password');
+      reveal.setAttribute('aria-controls', input.id);
+      reveal.addEventListener('click', () => {
+        const showing = input.type === 'password';
+        input.type = showing ? 'text' : 'password';
+        reveal.setAttribute('aria-label', showing ? 'Hide password' : 'Show password');
+        reveal.toggleAttribute('data-visible', showing);
+      });
+      input.replaceWith(control);
+      control.append(input, reveal);
+    }
     return wrapper;
   }));
   if (!fields.hidden) {

@@ -157,9 +157,21 @@ body.settings-document {
 .settings-document .settings-button:disabled { opacity: .55; }
 .settings-content .history-list { overflow: hidden; border-radius: 10px; background: var(--panel); }
 .settings-content .history-list:empty { display: none; }
+#extension-list { border: 1px solid var(--settings-line); }
+#extension-list .tool-row { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 9px 12px; padding: 11px 13px; }
+#extension-list .tool-row + .tool-row { border-top: 1px solid var(--settings-line); }
+#extension-list .tool-row strong { white-space: normal; overflow-wrap: anywhere; }
+.extension-art { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 8px; background: var(--field); }
+.extension-art .extension-icon { width: 21px; height: 21px; font-size: 17px; }
+#extension-list .extension-controls { display: flex; justify-content: end; flex-wrap: wrap; gap: 5px; }
+#extension-list .settings-button { padding-inline: 9px; }
 .settings-content .tool-input { width: min(100%, 330px); margin-bottom: 9px; background: var(--panel); }
 .empty-state { padding: 19px 14px; border: 1px dashed var(--settings-line); border-radius: 10px; color: var(--muted); }
 
+@media (max-width: 800px) {
+  #extension-list .tool-row { grid-template-columns: 34px minmax(0, 1fr); }
+  #extension-list .extension-controls { grid-column: 2; justify-content: start; }
+}
 @media (max-width: 690px) {
   .settings-rail { padding-inline: 9px; }
   .settings-content { padding-inline: 18px; }

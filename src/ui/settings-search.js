@@ -7,6 +7,7 @@ function createSettingsSearch(sections, navigation, navigate) {
   const dependencies = {
     'custom-search': 'Enable the custom search engine to use this setting.',
     'clear-on-exit': 'Turn on “Clear selected data when Paper quits” to use this setting.',
+    'password-saving': 'Enable “Offer to save passwords” to use this setting.',
   };
   let state;
   let reveal;

@@ -72,11 +72,28 @@ class Autofill {
     });
   }
 
-  clear() {
+  update(value) {
     return this.#serialize(async () => {
-      const [entry] = await this.vault.list(origin);
-      if (entry) await this.vault.remove(entry.id);
+      const profile = await this.#read();
+      for (const key of fields) {
+        if (typeof value?.[key] !== 'string' || !Object.hasOwn(value, key)) continue;
+        if (value[key].trim()) profile[key] = value[key];
+        else delete profile[key];
+      }
+      const saved = normalizeProfile(profile);
+      if (Object.keys(saved).length) await this.vault.save(origin, { username: user, password: JSON.stringify(saved) });
+      else await this.#clear();
+      return saved;
     });
+  }
+
+  async #clear() {
+    const [entry] = await this.vault.list(origin);
+    if (entry) await this.vault.remove(entry.id);
+  }
+
+  clear() {
+    return this.#serialize(() => this.#clear());
   }
 }
 

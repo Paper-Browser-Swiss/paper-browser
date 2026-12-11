@@ -11,6 +11,8 @@
   const managePasswords = byId('manage-passwords');
   const profile = byId('autofill-profile');
   let savingProfile = false;
+  let profileSource;
+  let profileLoad = 0;
   const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
   let state;
   const settingsSearch = createSettingsSearch(sections, navigation, (section) => act('settings-section', section));
@@ -50,8 +52,13 @@
   function showHistory() {
     const query = byId('history-filter').value.trim().toLowerCase();
     const pages = (state?.visitHistory || []).filter(({ title, url }) => (title + ' ' + url).toLowerCase().includes(query));
-    byId('visited-pages').replaceChildren(...pages.slice(0, 200).map(({ id, title, url, used }) =>
-      row(title, dateFormat.format(used) + ' · ' + url, button('Open', () => act('history-page', id)))));
+    const bookmarkIcons = new Map(state.favorites.filter(({ icon }) => icon).map(({ url, icon }) => [new URL(url).origin, icon]));
+    byId('visited-pages').replaceChildren(...pages.slice(0, 200).map(({ id, title, url, used }) => {
+      const item = row(title, dateFormat.format(used) + ' · ' + url, button('Open', () => act('history-page', id)));
+      const origin = new URL(url).origin;
+      item.prepend(window.paperLibrary.bookmarkIcon({ icon: state.historyIcons[origin] || bookmarkIcons.get(origin) }));
+      return item;
+    }));
   }
 
   function showBookmarks() {
@@ -146,14 +153,19 @@
   searchEngine.addEventListener('change', () => act('search-engine', searchEngine.value));
   managePasswords.addEventListener('click', () => showPasswords(passwordPanel.hidden));
   async function writeProfile(action) {
-    if (savingProfile) return;
+    if (savingProfile || (action === 'save' && !profileSource)) return;
     savingProfile = true;
     profile.setAttribute('aria-busy', 'true');
+    const generation = profileLoad;
     const values = Object.fromEntries(new FormData(profile));
+    const edits = action === 'save' ? Object.fromEntries(Object.entries(values)
+      .filter(([name, value]) => value !== (profileSource[name] || ''))) : undefined;
     try {
-      if (await window.paper.writeAutofillProfile(action, action === 'save' ? values : undefined)) {
+      const result = await window.paper.writeAutofillProfile(action, edits);
+      if (result && generation === profileLoad) {
+        profileSource = result.profile;
         for (const input of profile.querySelectorAll('input[name]')) {
-          if (input.value === values[input.name]) input.value = '';
+          if (input.value === values[input.name]) input.value = profileSource[input.name] || '';
         }
       }
     } finally {
@@ -167,6 +179,30 @@
     void writeProfile('save');
   });
   byId('clear-profile').addEventListener('click', () => { void writeProfile('clear'); });
+
+  async function readProfile() {
+    const generation = ++profileLoad;
+    profileSource = undefined;
+    profile.reset();
+    const result = await window.paper.writeAutofillProfile('read');
+    if (!result || generation !== profileLoad) return;
+    profileSource = result.profile;
+    for (const input of profile.querySelectorAll('input[name]')) {
+      if (input.value === '') input.value = profileSource[input.name] || '';
+    }
+  }
+
+  function clearProfileFields() {
+    profileLoad++;
+    profileSource = undefined;
+    profile.reset();
+  }
+
+  window.paper.onHidden(() => {
+    if (state?.panel !== 'autofill') return;
+    clearProfileFields();
+    state = { ...state, panel: '' };
+  });
 
   window.paper.onState((next) => {
     const previous = state;
@@ -191,7 +227,8 @@
         heading.focus({ preventScroll: true });
       }
       if (state.panel !== 'passwords' && !passwordPanel.hidden) showPasswords(false);
-      if (state.panel !== 'autofill') profile.reset();
+      if (state.panel === 'autofill') void readProfile();
+      else clearProfileFields();
     }
     searchEngine.value = state.searchEngine;
     byId('search-engine-help').textContent = state.searchEngine === 'custom' && !state.options?.customSearch
@@ -212,13 +249,31 @@
     if (state.panel === 'extensions' && (previous?.panel !== 'extensions' ||
         JSON.stringify(previous.extensions) !== JSON.stringify(state.extensions))) {
       byId('extensions-empty').hidden = Boolean(state.extensions.length);
-      byId('extension-list').replaceChildren(...state.extensions.map(({ id, name, version, hasPopup, hasOptions }) => {
-        const actions = [];
-        if (hasPopup) actions.push(button('Open', () => act('open-extension', id)));
-        if (hasOptions) actions.push(button('Options', () => act('extension-options', id)));
-        actions.push(button('Remove', () => act('remove-extension', id)));
-        return row(name, version, ...actions);
+      const list = byId('extension-list');
+      const focusedAction = list.contains(document.activeElement) && document.activeElement.dataset.extensionAction;
+      list.replaceChildren(...state.extensions.map(({ id, name, version, icon, pinned, hasPopup, hasOptions }) => {
+        const controls = document.createElement('div');
+        controls.className = 'extension-controls';
+        const add = (label, action) => {
+          const control = button(label, () => act(action, id));
+          control.setAttribute('aria-label', label + ' ' + name);
+          control.dataset.extensionAction = id + '-' + action;
+          controls.append(control);
+          return control;
+        };
+        if (hasPopup) add('Open', 'open-extension');
+        if (hasOptions) add('Options', 'extension-options');
+        add(pinned ? 'Unpin' : 'Pin', 'pin-extension');
+        add('Remove', 'remove-extension');
+        const art = document.createElement('span');
+        art.className = 'extension-art';
+        art.append(window.paperLibrary.extensionIcon(icon));
+        const item = row(name, 'Version ' + version, controls);
+        item.prepend(art);
+        return item;
       }));
+      if (focusedAction) [...list.querySelectorAll('button')].find((control) =>
+        control.dataset.extensionAction === focusedAction)?.focus();
     }
     byId('paper-version').textContent = 'Version ' + state.version;
     byId('paper-beta-note').hidden = !state.version.includes('-beta.');

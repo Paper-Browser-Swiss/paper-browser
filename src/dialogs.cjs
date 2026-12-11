@@ -91,8 +91,9 @@ class Dialogs {
 
   finish(response, restoreFocus = true, values) {
     if (!this.current) return;
-    const { resolve, previousFocus } = this.current;
+    const { resolve, previousFocus, credentials, token } = this.current;
     this.current = undefined;
+    if (credentials && this.ready && !this.view.webContents.isDestroyed()) this.view.webContents.send('paper:dialog-clear', token);
     if (!this.window.isDestroyed()) {
       this.window.contentView.removeChildView(this.view);
       if (restoreFocus) {

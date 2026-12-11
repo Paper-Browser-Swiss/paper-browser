@@ -9,11 +9,14 @@ const setSelectValue = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototy
 const setTextAreaValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
 const birthdayParts = ['bday-year', 'bday-month', 'bday-day'];
 
+function shownInput(input) {
+  return input.isConnected && !input.closest('[inert]') &&
+    input.checkVisibility({ opacityProperty: true, visibilityProperty: true, contentVisibilityAuto: true }) &&
+    input.getBoundingClientRect().height > 0;
+}
+
 function visibleInput(input) {
-  if (!input.isConnected || input.matches(':disabled') || input.closest('[inert]') || input.readOnly ||
-      !input.checkVisibility({ opacityProperty: true, visibilityProperty: true, contentVisibilityAuto: true })) {
-    return false;
-  }
+  if (!shownInput(input) || input.matches(':disabled') || input.readOnly) return false;
   const bounds = input.getBoundingClientRect();
   return bounds.width > 0 && bounds.height > 0 && bounds.right > 0 && bounds.bottom > 0 &&
     bounds.left < innerWidth && bounds.top < innerHeight;
@@ -40,24 +43,63 @@ function supportedForm(form, origin) {
       getAttribute(control, 'formmethod') ?? method, getAttribute(control, 'formtarget') ?? target, origin));
 }
 
-function loginFields(origin) {
-  const candidates = [...document.querySelectorAll('input[type="password"]')].filter((input) =>
-    visibleInput(input) && !autocomplete(input, 'new-password') && supportedForm(input.form, origin));
+function supportedSubmission(form, submitter, origin) {
+  const action = (submitter && getAttribute(submitter, 'formaction')) ?? formProperty(form, 'action');
+  const method = (submitter && getAttribute(submitter, 'formmethod')) ?? formProperty(form, 'method');
+  const target = (submitter && getAttribute(submitter, 'formtarget')) ??
+    (formProperty(form, 'target') || document.querySelector('base[target]')?.target || '');
+  return safeDestination(action, method, target, origin);
+}
+
+function loginFields(origin, scope = document, strict = true) {
+  const elements = scope instanceof HTMLFormElement ? [...formProperty(scope, 'elements')] : [...scope.querySelectorAll('input')];
+  const candidates = elements.filter((input) => input instanceof HTMLInputElement && input.type === 'password' &&
+    visibleInput(input) && !autocomplete(input, 'new-password') &&
+    (strict ? supportedForm(input.form, origin) : input.form || autocomplete(input, 'current-password')));
   const annotated = candidates.filter((input) => autocomplete(input, 'current-password'));
   const pool = annotated.length ? annotated : candidates;
   const password = pool.length === 1 ? pool[0] : null;
   if (!password) return null;
 
-  const fields = [...formProperty(password.form, 'elements')];
+  const fields = password.form ? [...formProperty(password.form, 'elements')] : elements;
   const isUsernameInput = (field) => field instanceof HTMLInputElement &&
     ['text', 'email', 'tel'].includes(field.type) && visibleInput(field);
-  const known = fields.filter((field) => isUsernameInput(field) && autocomplete(field, 'username'));
+  const known = fields.filter((field) => field instanceof HTMLInputElement && autocomplete(field, 'username') &&
+    (isUsernameInput(field) || (!strict && password.form && (field.type === 'hidden' ||
+      (['text', 'email', 'tel'].includes(field.type) && shownInput(field))))));
   if (known.length > 1) return null;
   const fallback = fields.slice(0, fields.indexOf(password)).filter((field) => isUsernameInput(field) &&
-    !autocomplete(field, 'one-time-code') &&
+    password.form && !autocomplete(field, 'one-time-code') &&
     ['off', 'on', '', 'email'].includes(field.autocomplete.toLowerCase()));
   if (!known.length && fallback.length > 1) return null;
   return { password, username: known[0] || fallback[0] };
+}
+
+let clearObservation = () => {};
+
+function observeSignIn(fields, login) {
+  clearObservation();
+  const resolved = () => {
+    if ([...document.querySelectorAll('input[type="password"]')].some(shownInput) || shownInput(fields.password)) return;
+    clearObservation();
+    ipcRenderer.send('paper:password-intent', 'confirmed', location.href, login);
+  };
+  const observer = new MutationObserver(resolved);
+  observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true,
+    attributeFilter: ['hidden', 'style', 'class', 'inert'] });
+  const timer = setTimeout(() => clearObservation(), 25_000);
+  clearObservation = () => {
+    observer.disconnect();
+    clearTimeout(timer);
+    clearObservation = () => {};
+  };
+  resolved();
+}
+
+function readLogin(fields) {
+  const username = fields?.username?.value || '';
+  const password = fields?.password?.value;
+  if (username.length <= 1024 && password && password.length <= 4096) return { username, password };
 }
 
 function fillProfile(form, login) {
@@ -93,6 +135,7 @@ function fillProfile(form, login) {
 function processRequest({ action, origin, url, login, limits }) {
   if (window !== window.top || !window.isSecureContext || location.protocol !== 'https:' || location.origin !== origin ||
       location.href !== url) return null;
+  if (action === 'has-login') return [...document.querySelectorAll('input[type="password"]')].some(shownInput);
   if (action === 'generate') {
     const input = document.activeElement;
     if (!(input instanceof HTMLInputElement) || input.type !== 'password' || !autocomplete(input, 'new-password') ||
@@ -142,23 +185,45 @@ if (process.isMainFrame) {
     }
     ipcRenderer.send('paper:password-result', request.id, result);
   });
-  if (location.protocol === 'https:') {
+  if (location.protocol === 'https:' && window.isSecureContext) {
     window.addEventListener('submit', (event) => {
-      if (!event.isTrusted || !navigator.userActivation.isActive) return;
-      const fields = loginFields(location.origin);
-      if (!fields || fields.password.form !== event.target) return;
-      const login = { username: fields.username?.value || '', password: fields.password.value };
-      if (login.username.length <= 1024 && login.password && login.password.length <= 4096) {
-        ipcRenderer.send('paper:password-intent', 'save', location.href, login);
+      if (!event.isTrusted || !navigator.userActivation.isActive || !(event.target instanceof HTMLFormElement)) return;
+      const form = event.target;
+      const fields = loginFields(location.origin, form, false);
+      const login = readLogin(fields);
+      if (!login || fields.password.form !== form) return;
+      const postsNormally = supportedSubmission(form, event.submitter, location.origin);
+      if (postsNormally) {
+        ipcRenderer.send('paper:password-intent', 'submitted', location.href, login);
+      }
+      setTimeout(() => {
+        if (!event.defaultPrevented) return;
+        if (postsNormally) ipcRenderer.send('paper:password-intent', 'submission-prevented', location.href);
+        observeSignIn(fields, login);
+      }, 0);
+    }, true);
+    window.addEventListener('click', (event) => {
+      if (!event.isTrusted || !(event.target instanceof Element)) return;
+      const button = event.target.closest('button, [role="button"], input[type="button"]');
+      if (!button || (button.form && button.type === 'submit')) return;
+      const label = button.getAttribute('aria-label') || button.value || button.textContent;
+      if (!/^(?:sign\s*in|log\s*in|anmelden|se connecter|accedi|iniciar sesión)$/i.test(label?.trim())) return;
+      const form = button.form || button.closest('form');
+      const fields = loginFields(location.origin, form || document, false);
+      const login = readLogin(fields);
+      if (login && ((form && fields.password.form === form) || (!fields.password.form && fields.username))) {
+        observeSignIn(fields, login);
       }
     }, true);
-    window.addEventListener('focusin', (event) => {
+    const suggest = (event) => {
       if (!event.isTrusted || !navigator.userActivation.isActive) return;
       const fields = loginFields(location.origin);
       if (event.target !== fields?.username && event.target !== fields?.password) return;
       const { x, top, bottom, width } = event.target.getBoundingClientRect();
       ipcRenderer.send('paper:password-intent', 'suggest', location.href, { x, top, bottom, width });
-    }, true);
+    };
+    window.addEventListener('focusin', suggest, true);
+    window.addEventListener('click', suggest, true);
     window.addEventListener('focusout', (event) => {
       if (event.isTrusted && event.target instanceof HTMLInputElement) {
         ipcRenderer.send('paper:password-intent', 'dismiss', location.href);

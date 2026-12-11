@@ -1,5 +1,17 @@
 # Paper Windows build record
 
+## 0.3.0-beta.7 login saving, Autofill editing, and browser controls
+
+Built and installed on 11 December 2026 as a per-user Windows x64 update.
+
+| Artifact | Value |
+| --- | --- |
+| Installer | `Paper-Setup-0.3.0-beta.7-x64.exe` |
+| Bytes | 127,081,890 |
+| SHA-256 | `3557447d15e7b3a6116bb728b63ba336f261e35490a4c25f1621568007c890fb` |
+
+All 25 unit tests and the Chromium smoke suite with the password and Chrome Web Store checks passed. The smoke tests covered repeat address-bar focus, local favicons in history, extension icons and persisted pins, a failed sign-in, a successful POST with a redirect, and a JavaScript sign-in. They verified editing and masking in the normal save prompt and the credential-free notification in automatic mode. Autofill tests reopened and edited the encrypted profile, cleared one field independently, and verified that the detached Settings view cleared its inputs. The installed files matched the build, Paper reopened both tabs, and the existing Autofill vault matched its pre-install checksum.
+
 ## 0.3.0-beta.6 extension controls and the Stencil P
 
 Built and installed on 11 December 2026 as a per-user Windows x64 update.

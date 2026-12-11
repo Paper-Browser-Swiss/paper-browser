@@ -104,6 +104,9 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 }
 .bookmark-site-icon.glyph { display: grid; place-items: center; font-size: 12px; color: var(--muted); }
 .tool-row img.bookmark-site-icon { width: 16px; height: 16px; }
+#pinned-extensions { display: flex; flex: 0 1 auto; max-width: min(187px, 28vw); overflow-x: auto; scrollbar-width: none; }
+#pinned-extensions .icon-button:focus-visible { outline-offset: -2px; }
+#pinned-extensions .extension-icon { width: 16px; height: 16px; font-size: 14px; color: inherit; }
 .find-bar { height: 42px; justify-content: end; }
 .find-bar input { flex: 0 1 260px; }
 .find-bar .icon-button { width: 28px; height: 28px; font-size: 11px; }

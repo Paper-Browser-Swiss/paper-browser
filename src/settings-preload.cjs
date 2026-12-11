@@ -8,5 +8,6 @@ contextBridge.exposeInMainWorld('paper', {
   editFavorite: (change) => ipcRenderer.invoke('paper:edit-favorite', change),
   writeAutofillProfile: (action, value) => ipcRenderer.invoke('paper:write-autofill-profile', action, value),
   onState: (callback) => on('paper:state', callback),
+  onHidden: (callback) => on('paper:settings-hidden', callback),
   onSavedPasswords: (callback) => on('paper:saved-passwords', callback),
 });

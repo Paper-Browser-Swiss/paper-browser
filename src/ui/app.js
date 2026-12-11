@@ -114,6 +114,25 @@ function render(state) {
   currentState = state;
   const { active } = state;
   byId('extension-menu').hidden = !state.hasExtensions;
+  const pinned = byId('pinned-extensions');
+  const pinnedItems = state.pinnedExtensions || [];
+  if (JSON.stringify(pinnedItems) !== JSON.stringify(previous?.pinnedExtensions)) {
+    const focused = pinned.contains(document.activeElement) && document.activeElement.dataset.extensionId;
+    pinned.replaceChildren(...pinnedItems.map(({ id, name, icon, hasPopup, hasOptions }) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'icon-button';
+      button.dataset.extensionId = id;
+      button.title = name;
+      button.setAttribute('aria-label', name);
+      button.disabled = !hasPopup && !hasOptions;
+      button.append(window.paperLibrary.extensionIcon(icon));
+      button.addEventListener('click', () => act('pinned-extension', { id, right: innerWidth - button.getBoundingClientRect().right }));
+      return button;
+    }));
+    pinned.hidden = !pinnedItems.length;
+    if (focused) pinned.querySelector(`[data-extension-id="${focused}"]`)?.focus();
+  }
   const shownURL = state.settingsURL || active.document || active.url;
   if (!addressEdited && address.value !== shownURL) address.value = shownURL;
   const secure = shownURL.startsWith('https:') && active.committed && !active.error;
@@ -203,6 +222,10 @@ function bindSearch(form, input, anchor = form) {
   const suggestRecent = () => {
     if (input.value === '' && (suggestionState?.field !== field || suggestionState.term !== '')) suggest();
   };
+  input.addEventListener('focus', () => {
+    lastSuggestionEdit++;
+    if (input.value || (input === address && suggestionState?.field === field)) suggest();
+  });
   if (input === address) {
     input.addEventListener('click', suggestRecent);
     window.paper.onFocusAddress((showRecent) => {

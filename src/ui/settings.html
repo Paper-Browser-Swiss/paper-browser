@@ -100,6 +100,10 @@
         <header class="pane-heading"><h1 id="passwords-title" tabindex="-1">Passwords</h1><p>Windows encrypts saved logins on this device.</p></header>
         <div class="settings-group">
           <label class="setting-line"><span>Offer to save passwords</span><input type="checkbox" data-setting="offerPasswords"></label>
+          <label class="setting-line" data-requires="password-saving" data-search-terms="automatically autosave login">
+            <span>Save passwords automatically<small>Save recognized sign-ins to this device without asking each time.</small></span>
+            <input type="checkbox" data-setting="autoSavePasswords">
+          </label>
           <div class="setting-line"><span>Saved logins</span><button id="manage-passwords" class="settings-button" type="button" aria-controls="saved-passwords" aria-expanded="false">Manage passwords</button></div>
         </div>
         <section id="saved-passwords" class="saved-passwords" aria-label="Saved logins" hidden><p id="passwords-status" role="status"></p><ul id="password-list"></ul></section>
@@ -113,7 +117,7 @@
         <header class="pane-heading"><h1 id="autofill-title" tabindex="-1">Autofill</h1><p>Fill saved details from the right-click menu on supported forms.</p></header>
         <p class="autofill-privacy" id="autofill-privacy"><strong>Stored on this device</strong> Paper encrypts your saved autofill data and keeps it off remote servers. Websites can read the details you choose to fill in their forms.</p>
         <form id="autofill-profile" autocomplete="off" aria-describedby="autofill-privacy autofill-help">
-          <p id="autofill-help">Enter the details you want to add or replace. Blank fields keep their saved values.</p>
+          <p id="autofill-help">Review or edit your saved details. Clear a field and save to remove it.</p>
           <section class="autofill-section" aria-labelledby="personal-heading">
             <h2 class="group-heading" id="personal-heading">Personal information</h2>
             <div class="settings-group">

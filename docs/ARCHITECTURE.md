@@ -2,7 +2,7 @@
 
 ## Browser shell
 
-Paper 0.3.0-beta.6 uses Electron 45.7.0 and Chromium 156.0.8078.129. Electron supplies the renderer, compositor, JavaScript engine, network stack, storage, and operating-system integration. The browser interface uses local HTML, CSS, JavaScript, and a bundled font.
+Paper 0.3.0-beta.7 uses Electron 45.7.0 and Chromium 156.0.8078.129. Electron supplies the renderer, compositor, JavaScript engine, network stack, storage, and operating-system integration. The browser interface uses local HTML, CSS, JavaScript, and a bundled font.
 
 A single-tab drag moves the same `BrowserWindow` using the screen cursor and the original grab offset. When a maximized Windows window needs to restore its previous size during the drag, the main process calls Win32 `ShowWindow` with `SW_RESTORE` through Koffi. The page and tab stay attached to the window throughout the gesture. [Microsoft ShowWindow reference](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-showwindow)
 
@@ -55,6 +55,8 @@ Clicking the empty address bar, pressing Ctrl+L into an empty bar, or pressing D
 
 Paper focuses the address field when a window opens to a blank tab. The text the user typed stays in the field when a suggestion closes or focus moves away. While the address is being edited, page-driven URL updates leave the draft in place. Tab or panel changes and explicit browser navigation reset the address draft. When Enter arrives before the renderer displays a completion, the main process can accept the corresponding suggestion using the field, query, and edit number. Otherwise it can submit the text the user entered.
 
+The suggestions view loads without taking focus from the address or start-page search field. Visited history reuses the favicon collected during browsing, stored by origin with the recent history entries. History also uses bookmark icons already stored for an origin and shows a globe when there is no local icon.
+
 The address bar star saves or removes from the same local bookmark library used by the start page, bookmarks bar, and `paper://settings/bookmarks`. The toolbar menus use a trusted in-window view. They pass display data and action indexes to that view. Main-process callbacks stay bound to the current menu and session.
 
 ## Chrome Web Store
@@ -65,13 +67,17 @@ Paper shows the signed manifest’s requested access before it loads the extensi
 
 The toolbar shows Extensions when the regular profile has a loaded extension. Selecting an extension opens its manifest-declared popup or options page. The Extensions settings list also exposes the applicable Open and Options controls. A dedicated sandboxed view in the extension’s own browsing session displays the page inside the existing window. Paper binds its privileged navigation allowance to that specific view and extension ID. Press Escape or click the backdrop to dismiss it. Extension APIs and background features are subject to Electron’s support. [Extension actions](https://developer.chrome.com/docs/extensions/reference/api/action)
 
+Pin or unpin an extension in the toolbar's Pins submenu or in Extensions settings. Paper saves the installed IDs in the regular profile and removes the matching pin when the extension is uninstalled. The toolbar and settings use the extension's manifest artwork, read from its installed directory and decoded in the isolated favicon view.
+
 ## Password storage and autofill
 
 Paper stores usernames, exact HTTPS origins, and passwords in `passwords.bin` in its Windows user profile. Electron's asynchronous `safeStorage` encrypts the vault with keys protected by Windows DPAPI. A serialized read-and-write queue and atomic replacement protect concurrent saves. If encryption is unavailable or the vault is unreadable, password operations fail. DPAPI protects the vault from other Windows users. A process running as the same Windows user can potentially decrypt a copied vault. [Electron safeStorage](https://www.electronjs.org/docs/latest/api/safe-storage) · [Windows DPAPI](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata).
 
-The menu binds each action to the active top-level frame, full address, and navigation. Account lookup matches scheme, host, and port. The isolated preload checks the address again and limits capture and fill to visible fields in a same-origin POST form. It checks submit-control overrides and skips new-password fields. Site JavaScript can read a password after the user fills it. Paper never invokes form submission. Settings displays site and account names and supports removal.
+The menu binds each action to the active top-level frame, full address, and navigation. Account lookup matches scheme, host, and port. Explicit fill checks the visible sign-in fields and the destinations of the form and submit controls. Site JavaScript can read a password after the user fills it. Paper never invokes form submission. Settings displays site and account names and supports removal.
 
-Autofill stores one encrypted profile in the local `autofill.bin` vault. The Settings form groups personal information, contact details, address, and payment card fields. Saving replaces the fields entered and preserves the existing values for blank fields. **Remove saved profile** clears all groups. Birthday values are stored as ISO calendar dates and fill either a full-date field or separate day, month, and year controls when the site declares supported HTML autocomplete tokens. The same form and origin checks apply, and the site can read the values after the user confirms. [HTML autocomplete tokens](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Attributes/autocomplete)
+For supported sign-ins, the isolated preload captures a user-initiated submission in the top-level HTTPS page. For a normal POST, Paper retains the candidate in memory briefly and checks the successful landing page for a remaining sign-in form. A JavaScript sign-in can be recognized when the user submits and the password field disappears. The saved origin is the originating site. By default, a top-right prompt allows the email or username and password to be edited. The password starts masked and the eye button controls its visibility. The prompt clears its fields on dismissal. **Save passwords automatically** is off by default and applies while password saving is enabled. It writes recognized sign-ins to the encrypted vault and posts a confirmation with no credential details. [Sign-in form guidance](https://web.dev/articles/sign-in-form-best-practices)
+
+Autofill stores one encrypted profile in the local `autofill.bin` vault. The Settings form groups personal information, contact details, address, and payment card fields. Opening Autofill loads the saved values into the trusted Settings view and masks the card number. Saving applies edited fields, with blanks clearing the corresponding saved value. **Remove saved profile** clears all groups. Birthday values are stored as ISO calendar dates and fill either a full-date field or separate day, month, and year controls when the site declares supported HTML autocomplete tokens. The same form and origin checks apply, and the site can read the values after the user confirms. [HTML autocomplete tokens](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Attributes/autocomplete)
 
 ## Verification
 

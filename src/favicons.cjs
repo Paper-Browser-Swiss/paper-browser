@@ -1,4 +1,5 @@
 const path = require('node:path');
+const fs = require('node:fs/promises');
 const { createHash } = require('node:crypto');
 const { setTimeout: wait } = require('node:timers/promises');
 const { WebContentsView } = require('electron');
@@ -101,6 +102,37 @@ class Favicons {
         credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(2000),
       }),
     );
+    return this.#decode(image);
+  }
+
+  async extensionIcon({ path: directory, manifest }) {
+    const action = manifest?.action?.default_icon || manifest?.browser_action?.default_icon;
+    const sizes = manifest?.icons || action;
+    const candidates = typeof sizes === 'string' ? [sizes] : Object.entries(sizes || {})
+      .sort(([left], [right]) => Math.abs(Number(left) - ICON_SIZE) - Math.abs(Number(right) - ICON_SIZE))
+      .map(([, name]) => name);
+    const root = await fs.realpath(directory);
+    for (const name of candidates.slice(0, 4)) {
+      if (typeof name !== 'string' || !name.trim() || name.length > 4096 || path.isAbsolute(name)) continue;
+      const file = await fs.realpath(path.resolve(root, name)).catch(() => '');
+      const relative = file && path.relative(root, file);
+      if (!relative || relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) continue;
+      const handle = await fs.open(file, 'r').catch(() => null);
+      if (!handle) continue;
+      try {
+        const stat = await handle.stat();
+        if (!stat.isFile() || !stat.size || stat.size > MAX_ICON_BYTES) continue;
+        const buffer = Buffer.alloc(stat.size);
+        const { bytesRead } = await handle.read(buffer);
+        const bytes = buffer.subarray(0, bytesRead);
+        const icon = await this.#decode({ bytes, type: iconType(bytes, path.extname(file).toLowerCase() === '.svg' ? 'image/svg+xml' : undefined) });
+        if (icon) return icon;
+      } finally { await handle.close(); }
+    }
+    return null;
+  }
+
+  async #decode(image) {
     if (!image?.type || !image.bytes.length || this.closed) return null;
     if (!this.decoder) {
       const view = new WebContentsView({ webPreferences: { ...this.webPreferences, backgroundThrottling: false } });

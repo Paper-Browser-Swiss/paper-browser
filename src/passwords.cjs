@@ -9,13 +9,14 @@ class Passwords {
   #requests = new Map();
   #working = false;
 
-  constructor(vault, { getWindow, currentPage, settingsVisible, showDialog, sendSaved }) {
+  constructor(vault, { getWindow, currentPage, settingsVisible, showDialog, sendSaved, notify }) {
     this.vault = vault;
     this.getWindow = getWindow;
     this.currentPage = currentPage;
     this.settingsVisible = settingsVisible;
     this.showDialog = showDialog;
     this.sendSaved = sendSaved;
+    this.notify = notify;
 
     this.receive = (event, id, result) => {
       if (typeof id !== 'string') return;
@@ -116,15 +117,8 @@ class Passwords {
           'Enter your login in a visible sign-in form on this page, then choose Save login again.');
         return;
       }
-      const { response } = await this.showDialog({
-        title: 'Save login',
-        message: 'Save this login?',
-        detail: context.origin + '\n' + displayName(login.username) + '\n\nWindows encrypts the login on this PC.',
-        buttons: ['Cancel', 'Save'],
-        defaultId: 0,
-        cancelId: 0,
-      });
-      if (response === 1 && this.#isCurrent(context)) await this.vault.save(context.origin, login);
+      const known = (await this.vault.list(context.origin)).some(({ username }) => username === login.username);
+      await this.#promptSave(context.origin, login, known, () => this.#isCurrent(context));
     });
   }
 
@@ -151,17 +145,35 @@ class Passwords {
 
   fillSuggestion(context, id) { return this.#fill(context, id); }
 
-  offer(context, login) {
-    if (!this.#isCurrent(context) || !validLogin(login)) return;
+  async #promptSave(origin, login, known, permitted) {
+    if (!permitted()) return;
+    const { response, values } = await this.showDialog({
+      title: known ? 'Update saved login' : 'Save login', message: origin, credentials: true,
+      fields: [
+        { label: 'Email or username', value: login.username, maxLength: MAX_USERNAME },
+        { label: 'Password', value: login.password, maxLength: MAX_PASSWORD, required: true, password: true },
+      ],
+      buttons: ['Cancel', known ? 'Update' : 'Save'], cancelId: 0,
+    });
+    if (response !== 1 || !permitted()) return;
+    const edited = { username: values?.[0], password: values?.[1] };
+    if (validLogin(edited)) await this.vault.save(origin, edited);
+  }
+
+  offer(origin, login, canSave, automatically) {
+    if (!validLogin(login) || !canSave()) return;
     return this.#run(async () => {
-      const known = (await this.vault.list(context.origin)).find(({ username }) => username === login.username);
-      if (known && (await this.vault.get(context.origin, known.id))?.password === login.password) return;
-      const { response } = await this.showDialog({ title: known ? 'Update saved login' : 'Save login',
-        message: known ? 'Update this password?' : 'Save this login?', detail: context.origin + '\n' + displayName(login.username),
-        buttons: ['Cancel', known ? 'Update' : 'Save'], cancelId: 0 });
-      if (response === 1) await this.vault.save(context.origin, login);
+      const known = (await this.vault.list(origin)).find(({ username }) => username === login.username);
+      if (known && (await this.vault.get(origin, known.id))?.password === login.password) return;
+      if (!canSave()) return;
+      if (automatically()) {
+        await this.vault.save(origin, login);
+        this.notify('Login saved.');
+      } else await this.#promptSave(origin, login, known, canSave);
     });
   }
+
+  hasLoginForm(context) { return this.#requestPage(context, 'has-login'); }
 
   generate(context) {
     return this.#run(async () => {

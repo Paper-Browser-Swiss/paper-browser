@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { app } = require('electron');
+const { app, nativeImage } = require('electron');
 const { settingsChecks } = require('./settings-smoke.cjs');
 const { dialogChecks } = require('./dialog-smoke.cjs');
 
@@ -28,6 +28,8 @@ async function expandedChecks({ services, window, activeTab, inspect, site, unti
   perform('close-panel', 'downloads');
   perform('history');
   await until(() => settings.inspect('document.querySelector("#visited-pages")?.textContent.includes("/next")'), 'full browsing history');
+  await until(() => settings.inspect('document.querySelector("#visited-pages img.bookmark-site-icon")?.naturalWidth === 32'),
+    'history shows the favicon previously loaded on the website');
   perform('close-history');
 
   perform('print-preview');
@@ -71,7 +73,7 @@ async function expandedChecks({ services, window, activeTab, inspect, site, unti
   const extensionDirectory = await fs.mkdtemp(path.join(app.getPath('userData'), 'fixture-extension-'));
   await fs.writeFile(path.join(extensionDirectory, 'manifest.json'), JSON.stringify({ manifest_version: 3,
     name: 'Paper fixture extension', version: '1.0', action: { default_popup: 'popup.html' },
-    options_ui: { page: 'options.html' }, background: { service_worker: 'worker.js', type: 'module' },
+    options_ui: { page: 'options.html' }, background: { service_worker: 'worker.js', type: 'module' }, icons: { 32: 'icon.png' },
     content_scripts: [{ matches: ['http://*.paper.test/*'], js: ['fixture.js'] }] }));
   await fs.writeFile(path.join(extensionDirectory, 'fixture.js'), 'document.documentElement.dataset.paperExtension = "loaded";');
   await fs.writeFile(path.join(extensionDirectory, 'popup.html'), '<!doctype html><button id="run">Run</button><output></output><script src="popup.js"></script>');
@@ -81,6 +83,8 @@ async function expandedChecks({ services, window, activeTab, inspect, site, unti
   await fs.writeFile(path.join(extensionDirectory, 'worker.js'), 'import { response } from "./message.js";' +
     'chrome.runtime.onMessage.addListener((message, _sender, reply) => { if (message === "paper fixture") reply(response); });');
   await fs.writeFile(path.join(extensionDirectory, 'options.html'), '<!doctype html><h1>Fixture options</h1>');
+  const icon = nativeImage.createFromPath(path.join(__dirname, '..', 'src', 'ui', 'logo.png')).resize({ width: 32, height: 32 });
+  await fs.writeFile(path.join(extensionDirectory, 'icon.png'), icon.toPNG());
   const extensionAPI = page().session.extensions;
   const extension = await extensionAPI.loadExtension(extensionDirectory);
   const origin = `chrome-extension://${extension.id}/`;
@@ -108,6 +112,22 @@ async function expandedChecks({ services, window, activeTab, inspect, site, unti
     window.hide();
     perform('extensions');
     await until(() => settings.inspect('document.querySelector("#extension-list")?.textContent.includes("Paper fixture extension")'), 'extension manager listing');
+    await until(() => settings.inspect('document.querySelector("#extension-list img.extension-icon")?.naturalWidth === 32'),
+      'extension manager shows the manifest icon');
+    const choose = (label) => settings.inspect(`[...document.querySelectorAll("#extension-list button")]
+      .find(button => button.textContent === ${JSON.stringify(label)}).click()`);
+    await choose('Pin');
+    await until(() => inspect('document.querySelector("#pinned-extensions img")?.naturalWidth === 32'), 'pinned extension and icon');
+    const preferences = JSON.parse(await fs.readFile(services.settingsPath, 'utf8'));
+    assert.deepEqual(preferences.pinnedExtensions, [extension.id]);
+    await click('#pinned-extensions button');
+    await until(() => Boolean(popup()), 'pinned button opens the extension directly');
+    window.show();
+    window.focus();
+    popup().webContents.focus();
+    popup().webContents.sendInputEvent(escape);
+    await until(() => !popup(), 'Escape closes a pinned extension');
+    window.hide();
     await settings.inspect('[...document.querySelectorAll("#extension-list button")].find(button => button.textContent === "Options").click()');
     const options = () => child(origin + 'options.html');
     await until(() => options()?.webContents.executeJavaScript('document.querySelector("h1")?.textContent === "Fixture options"'),
@@ -119,6 +139,8 @@ async function expandedChecks({ services, window, activeTab, inspect, site, unti
     backdrop().webContents.sendInputEvent({ type: 'mouseDown', x: 10, y: 10, button: 'left', clickCount: 1 });
     await until(() => !options(), 'outside click closes extension options');
     window.hide();
+    await choose('Unpin');
+    await until(() => inspect('document.querySelector("#pinned-extensions").hidden'), 'unpinned extension removed from toolbar');
     perform('close-panel', 'extensions');
   } finally {
     window.hide();

@@ -28,7 +28,7 @@ class Suggestions {
     if (this.view) return;
 
     const view = new WebContentsView({
-      webPreferences: { ...this.webPreferences, preload: path.join(__dirname, 'suggestions-preload.cjs') },
+      webPreferences: { ...this.webPreferences, focusOnNavigation: false, preload: path.join(__dirname, 'suggestions-preload.cjs') },
     });
     this.view = view;
     view.setBackgroundColor('#00000000');

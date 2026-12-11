@@ -8,7 +8,7 @@ const { getPageFilters, siteKey } = require('./privacy.cjs');
 const { resolveAddress, searchTarget, webURL, SEARCH_ENGINES, isSearchEngine } = require('./urls.cjs');
 const { DEFAULT_THEME, validateSetting } = require('./settings.cjs');
 const { observePageCertificate, readPageCertificate, certificateRows } = require('./certificate.cjs');
-const { passwordOrigin } = require('./password-vault.cjs');
+const { passwordOrigin, validLogin } = require('./password-vault.cjs');
 const { Passwords } = require('./passwords.cjs');
 const { Suggestions } = require('./suggestions.cjs');
 const { Dialogs } = require('./dialogs.cjs');
@@ -29,7 +29,7 @@ const settingsActions = new Set(['settings-section', 'close-panel', 'setting', '
   'clear-history', 'repeat-search', 'remove-search', 'history-page', 'open-favorite', 'toggle-bookmarks-bar',
   'import-bookmarks', 'export-bookmarks', 'import-passwords', 'export-passwords', 'passkeys', 'autofill-settings',
   'show-passwords', 'remove-password', 'open-web-store', 'add-extension',
-  'remove-extension', 'open-extension', 'extension-options', 'download-action',
+  'remove-extension', 'open-extension', 'extension-options', 'pin-extension', 'download-action',
   'default-browser', 'update-check', 'filter-import', 'filter-update', 'suggest-close']);
 const storeInstalls = new Set();
 const uiPath = path.join(__dirname, 'ui', 'index.html');
@@ -82,6 +82,7 @@ async function createBrowserWindow(services, options = {}) {
   let bookmarkBarHeight = 0;
   let tabWindowDrag;
   let passwordSuggestion;
+  const extensionIcons = new Map();
   const closedTabs = [];
   const tabs = new Map();
   const guests = services.guests;
@@ -119,6 +120,21 @@ async function createBrowserWindow(services, options = {}) {
       id: storeId, busy: storeInstalls.has(storeId), installed: Boolean(browsing.extensions.getExtension(storeId)),
     });
     const installedExtensions = privateMode ? [] : browsing.extensions.getAllExtensions();
+    const pinnedIds = settings.pinnedExtensions || [];
+    const describeExtension = (extension) => {
+      const { id, name, version } = extension;
+      if (!extensionIcons.has(id)) {
+        const cached = { icon: undefined };
+        extensionIcons.set(id, cached);
+        void favicons.extensionIcon(extension).catch(() => null).then((icon) => {
+          if (!icon || extensionIcons.get(id) !== cached) return;
+          cached.icon = icon;
+          publish();
+        });
+      }
+      return { id, name, version, icon: extensionIcons.get(id).icon, pinned: pinnedIds.includes(id),
+        hasPopup: Boolean(extensionPage(extension)), hasOptions: Boolean(extensionPage(extension, true)) };
+    };
     const state = {
       activeId,
       panel,
@@ -133,11 +149,13 @@ async function createBrowserWindow(services, options = {}) {
       searchHistory: panel === 'history' ? library.history : [],
       searchEngine: settings.searchEngine,
       searchEngines,
-      settingAvailability: panel ? { 'custom-search': settings.searchEngine === 'custom', 'clear-on-exit': Boolean(settings.clearOnExit) } : undefined,
+      settingAvailability: panel ? { 'custom-search': settings.searchEngine === 'custom', 'clear-on-exit': Boolean(settings.clearOnExit),
+        'password-saving': settings.offerPasswords !== false } : undefined,
       tabs: [...tabs.values()].map(({ id, title, url, sections, favicon, audible, muted }) =>
         ({ id, title, hasPage: Boolean(url || sections), favicon, audible, muted })),
       downloads: panel === 'downloads' && !privateMode ? services.downloads.list() : [],
       visitHistory: panel === 'history' ? library.pages : [],
+      historyIcons: panel === 'history' ? library.historyIcons() : {},
       find: Boolean(find),
       options: panel ? {
         theme: services.settings.theme || DEFAULT_THEME,
@@ -150,13 +168,15 @@ async function createBrowserWindow(services, options = {}) {
         secureDns: settings.secureDns || 'automatic', customSearch: settings.customSearch || '', searchKeyword: settings.searchKeyword || '',
         autoUpdates: settings.autoUpdates !== false, autoFilterUpdates: Boolean(settings.autoFilterUpdates),
         offerPasswords: settings.offerPasswords !== false,
+        autoSavePasswords: settings.autoSavePasswords === true,
         toolbarBookmarks: Boolean(settings.toolbarBookmarks),
       } : undefined,
       hasExtensions: installedExtensions.length > 0,
-      extensions: panel === 'extensions' ? installedExtensions.map((extension) => ({
-        id: extension.id, name: extension.name, version: extension.version,
-        hasPopup: Boolean(extensionPage(extension)), hasOptions: Boolean(extensionPage(extension, true)),
-      })) : [],
+      extensions: panel === 'extensions' ? installedExtensions.map(describeExtension) : [],
+      pinnedExtensions: pinnedIds.flatMap((id) => {
+        const extension = installedExtensions.find((entry) => entry.id === id);
+        return extension ? [describeExtension(extension)] : [];
+      }),
       active: tab && {
         url: tab.url,
         bookmarked: !privateMode && tab.committed && library.favorites.some(({ url }) => url === tab.url),
@@ -191,6 +211,7 @@ async function createBrowserWindow(services, options = {}) {
     const tab = activeTab();
     const view = panel ? openSettingsView() : tab?.error ? undefined : tab?.view;
     if (attached === view) return;
+    if (attached && attached === settingsView) sendSettings('paper:settings-hidden');
     if (attached) window.contentView.removeChildView(attached);
     attached = view;
     if (view) {
@@ -262,6 +283,7 @@ async function createBrowserWindow(services, options = {}) {
   function closeTab(id, replace = true) {
     const tab = tabs.get(id);
     if (!tab) return;
+    clearLoginAttempt(tab);
     if (replace && tabs.size === 1) {
       window.close();
       return;
@@ -297,6 +319,7 @@ async function createBrowserWindow(services, options = {}) {
   }
 
   function markFailed(tab, url, message) {
+    clearLoginAttempt(tab);
     if (!tabs.has(tab.id) || (tab.url && tab.url !== url)) return;
     tab.error = services.protection.dangerous(url) ? 'Paper blocked a site on the harmful-site list.' : message;
     tab.loading = false;
@@ -335,7 +358,7 @@ async function createBrowserWindow(services, options = {}) {
     if (!icon || !tabs.has(tab.id) || tab.navigation !== navigation || tab.faviconSource !== source || tab.error) return;
     tab.favicon = icon;
     try {
-      library.setFavoriteIcon(new URL(url).origin, icon);
+      library.rememberIcon(new URL(url).origin, icon);
     } catch {
       // A local favorites write failure does not affect the page icon.
     }
@@ -386,6 +409,9 @@ async function createBrowserWindow(services, options = {}) {
     on('did-navigate', (_event, url, status) => {
       setNavigation(tab, url, false);
       setZoom(tab);
+      tab.previousPasswordDocument = tab.passwordDocument;
+      tab.passwordDocument = { frame: page.mainFrame, url, navigation: tab.navigation, seen: Date.now() };
+      tab.responseStatus = status;
     if (status >= 200 && status < 400 && !privateMode) {
         try {
           library.visit(url, tab.title);
@@ -421,6 +447,7 @@ async function createBrowserWindow(services, options = {}) {
         try { library.visit(tab.url, tab.title); } catch { /* Continue browsing if history cannot be written. */ }
       }
       publish();
+      checkSubmittedLogin(tab);
     });
     on('did-fail-load', (_event, code, description, url, isMainFrame) => {
       if (isMainFrame && code !== -3) markFailed(tab, url, errorMessage(description));
@@ -456,6 +483,7 @@ async function createBrowserWindow(services, options = {}) {
 
   function load(tab, url, focus = true) {
     if (!tab || !canNavigate(tab, url) || clearing) return;
+    clearLoginAttempt(tab);
     if (tab.sections) {
       delete tab.sections;
       delete tab.sectionIndex;
@@ -828,16 +856,31 @@ async function createBrowserWindow(services, options = {}) {
 
   function extensionMenu(position) {
     if (privateMode) return;
-    const items = browsing.extensions.getAllExtensions()
-      .sort((first, second) => first.name.localeCompare(second.name))
-      .map((extension) => ({
+    const installed = browsing.extensions.getAllExtensions().sort((first, second) => first.name.localeCompare(second.name));
+    const items = installed.map((extension) => ({
         label: extension.name,
         enabled: Boolean(extensionPage(extension) || extensionPage(extension, true)),
         click: () => openExtension(extension.id, 'popup', position),
       }));
-    if (items.length) items.push({ type: 'separator' });
+    if (items.length) items.push({ type: 'separator' }, {
+      label: 'Pins', submenu: installed.map(({ id, name }) => ({
+        label: name, type: 'checkbox', checked: settings.pinnedExtensions?.includes(id),
+        click: () => toggleExtensionPin(id),
+      })),
+    });
     items.push({ label: 'Manage extensions', click: () => showPanel('extensions') });
     showMenu(items, position);
+  }
+
+  function toggleExtensionPin(id) {
+    if (privateMode || typeof id !== 'string' || !browsing.extensions.getExtension(id)) return;
+    const previous = settings.pinnedExtensions || [];
+    const pinnedExtensions = previous.includes(id) ? previous.filter((key) => key !== id) : [...previous, id];
+    try {
+      saveSettings(settingsPath, { ...settings, pinnedExtensions });
+      settings.pinnedExtensions = pinnedExtensions;
+      services.publishAll();
+    } catch { notice('Paper couldn’t save this pin.'); }
   }
 
   async function paperMenu(position) {
@@ -1134,9 +1177,11 @@ async function createBrowserWindow(services, options = {}) {
       const extension = typeof id === 'string' && browsing.extensions.getExtension(id);
       if (!extension) return;
       const paths = (settings.extensions || []).filter((directory) => directory !== extension.path);
-      saveSettings(settingsPath, { ...settings, extensions: paths });
+      const pinnedExtensions = (settings.pinnedExtensions || []).filter((key) => key !== id);
+      saveSettings(settingsPath, { ...settings, extensions: paths, pinnedExtensions });
       browsing.extensions.removeExtension(id);
       settings.extensions = paths;
+      settings.pinnedExtensions = pinnedExtensions;
       services.publishAll();
       await removeStoreDirectory(path.join(app.getPath('userData'), 'store-extensions'), extension.path);
       return;
@@ -1259,11 +1304,57 @@ async function createBrowserWindow(services, options = {}) {
     if (tab.url === url.href) load(tab, tab.url, false);
   }
 
+  function clearLoginAttempt(tab) {
+    clearTimeout(tab.loginAttempt?.expire);
+    clearTimeout(tab.loginAttempt?.check);
+    tab.loginAttempt = undefined;
+  }
+
+  function offerLogin(tab, origin, login) {
+    const navigation = tab.navigation;
+    const canSave = () => !closing && !privateMode && settings.offerPasswords !== false &&
+      tab === activeTab() && !panel && tab.navigation === navigation && Boolean(passwordPage());
+    return passwords.offer(origin, login, canSave, () => settings.autoSavePasswords === true);
+  }
+
+  function checkSubmittedLogin(tab) {
+    const attempt = tab.loginAttempt;
+    if (!attempt || attempt.check || tab.loading || tab.navigation === attempt.navigation) return;
+    attempt.check = setTimeout(async () => {
+      if (tab.loginAttempt !== attempt) return;
+      clearLoginAttempt(tab);
+      const landing = tab === activeTab() && passwordPage();
+      if (!landing || !(tab.responseStatus >= 200 && tab.responseStatus < 400)) return;
+      if (await passwords.hasLoginForm(landing) === false && passwordPage()?.navigation === landing.navigation &&
+          passwordPage()?.frame === landing.frame) await offerLogin(tab, attempt.origin, attempt.login);
+    }, 400);
+  }
+
   async function passwordIntent(event, intent, url, value) {
     const context = passwordPage();
     const tab = activeTab();
+    if (!tab || panel || privateMode || event.sender !== contents(tab)) return;
+    if (intent === 'submitted') {
+      const origin = passwordOrigin(url);
+      const submitted = [context, tab.passwordDocument,
+        Date.now() - (tab.passwordDocument?.seen || 0) < 1500 ? tab.previousPasswordDocument : null]
+        .find((source) => source && source.frame === event.senderFrame && source.url === url);
+      if (!submitted || !origin || !validLogin(value) || settings.offerPasswords === false) return;
+      clearLoginAttempt(tab);
+      tab.loginAttempt = { origin, login: value, navigation: submitted.navigation,
+        expire: setTimeout(() => clearLoginAttempt(tab), 25_000) };
+      checkSubmittedLogin(tab);
+      return;
+    }
     if (!context || event.sender !== contents(tab) || event.senderFrame !== context.frame || url !== context.url) return;
-    if (intent === 'save' && settings.offerPasswords !== false) return passwords.offer(context, value);
+    if (intent === 'submission-prevented') {
+      if (tab.loginAttempt?.navigation === context.navigation) clearLoginAttempt(tab);
+      return;
+    }
+    if (intent === 'confirmed') {
+      clearLoginAttempt(tab);
+      return offerLogin(tab, context.origin, value);
+    }
     if (intent === 'dismiss') {
       const previous = passwordSuggestion;
       setTimeout(() => { if (previous === passwordSuggestion) suggestions.clear('password'); }, 180);
@@ -1292,15 +1383,23 @@ async function createBrowserWindow(services, options = {}) {
   }
 
   async function writeAutofillProfile(action, value) {
-    if (privateMode || panel !== 'autofill' || !['save', 'clear'].includes(action)) return false;
+    if (privateMode || panel !== 'autofill' || !['read', 'save', 'clear'].includes(action)) return null;
+    const current = activeTab();
     try {
-      if (action === 'clear') await services.autofill.clear();
-      else await services.autofill.save(value);
-      notice(action === 'clear' ? 'Removed saved autofill details.' : 'Saved autofill details on this PC.');
-      return true;
+      let profile;
+      if (action === 'read') profile = await services.autofill.read();
+      else if (action === 'save') {
+        profile = await services.autofill.update(value);
+        notice('Saved autofill details on this PC.');
+      } else {
+        await services.autofill.clear();
+        profile = {};
+        notice('Removed saved autofill details.');
+      }
+      return panel === 'autofill' && activeTab() === current ? { profile } : null;
     } catch (error) {
       notice(error.message);
-      return false;
+      return null;
     }
   }
 
@@ -1418,6 +1517,10 @@ async function createBrowserWindow(services, options = {}) {
       case 'toggle-bookmarks-bar': changeOption({ name: 'toolbarBookmarks', value: !settings.toolbarBookmarks }); break;
       case 'extensions': if (!privateMode) showPanel('extensions'); break;
       case 'extension-menu': extensionMenu(value); break;
+      case 'pinned-extension':
+        if (settings.pinnedExtensions?.includes(value?.id)) openExtension(value.id, 'popup', value.right);
+        break;
+      case 'pin-extension': if (panel === 'extensions') toggleExtensionPin(value); break;
       case 'open-extension': case 'extension-options':
         if (panel === 'extensions') openExtension(value, action === 'extension-options' ? 'options' : 'popup'); break;
       case 'open-web-store': if (!privateMode && panel === 'extensions') addTab(WEB_STORE + '/'); break;
@@ -1447,6 +1550,7 @@ async function createBrowserWindow(services, options = {}) {
       case 'back':
         if (panel) navigateSettingsHistory(-1);
         else if (page?.navigationHistory.canGoBack()) {
+          clearLoginAttempt(tab);
           tab.addressRevision++;
           page.navigationHistory.goBack();
         }
@@ -1454,6 +1558,7 @@ async function createBrowserWindow(services, options = {}) {
       case 'forward':
         if (panel) navigateSettingsHistory(1);
         else if (page?.navigationHistory.canGoForward()) {
+          clearLoginAttempt(tab);
           tab.addressRevision++;
           page.navigationHistory.goForward();
         }
@@ -1463,6 +1568,7 @@ async function createBrowserWindow(services, options = {}) {
         else if (tab?.loading) page?.stop();
         else if (tab?.error) load(tab, tab.url);
         else if (page) {
+          clearLoginAttempt(tab);
           tab.addressRevision++;
           page.reload();
         }
@@ -1566,6 +1672,7 @@ async function createBrowserWindow(services, options = {}) {
     settingsVisible: () => !privateMode && panel === 'passwords' && Boolean(window && !window.isDestroyed()),
     sendSaved: (value) => sendSettings('paper:saved-passwords', value),
     showDialog: (options) => dialogs.show(options),
+    notify: notice,
   });
   favicons = new Favicons(browsing, { ...tabSettings, session: iconSession });
   const overlay = () => ({
@@ -1645,7 +1752,7 @@ async function createBrowserWindow(services, options = {}) {
 
   const api = {
     window, privateMode, browsing, activeTab, toggleSite, settings, publish, updateTheme,
-    extensionUnloaded: (id) => extensionPanels.unload(id),
+    extensionUnloaded(id) { extensionIcons.delete(id); extensionPanels.unload(id); },
     snapshot: () => ({ tabs: [...tabs.values()].map((tab) => settingsPage(tab.sections?.[tab.sectionIndex])?.url || webURL(tab.url)?.href || ''),
       activeIndex: [...tabs.keys()].indexOf(activeId) }),
     accept(tab, replaceBlank, focus = true, before = null) {

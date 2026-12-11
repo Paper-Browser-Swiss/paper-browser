@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
 const { X509Certificate } = require('node:crypto');
+const { setTimeout: wait } = require('node:timers/promises');
 const fs = require('node:fs/promises');
 const https = require('node:https');
 const path = require('node:path');
@@ -50,10 +51,21 @@ async function runPasswordChecks({ window, activeTab, until, click, navigate, in
       response.setHeader('Content-Type', 'text/html');
       response.setHeader('Cache-Control', 'no-store');
       const page = new URL(request.url, origin);
+      if (request.method === 'POST' && page.pathname === '/submit') {
+        request.resume();
+        response.writeHead(303, { Location: '/signed-in' });
+        response.end();
+        return;
+      }
+      if (page.pathname === '/signed-in') {
+        response.end('<!doctype html><title>Paper login fixture</title><p>Signed in</p>');
+        return;
+      }
+      if (page.pathname === '/rejected') response.statusCode = 401;
       const external = 'https://other.paper.test:' + server.address().port + '/submit';
       const action = page.pathname === '/foreign' ? external :
-        page.pathname === '/blob' ? 'blob:' + origin + '/fixture' : '/submit';
-      const method = page.pathname === '/get' ? 'get' : 'post';
+        page.pathname === '/blob' ? 'blob:' + origin + '/fixture' : page.pathname === '/failure' ? '/rejected' : '/submit';
+      const method = ['/get', '/spa'].includes(page.pathname) ? 'get' : 'post';
       const override = page.pathname === '/override' ? ' formaction="' + external + '"' : '';
       const hidden = page.pathname === '/hidden' ? ' style="opacity:0"' : '';
       const autocomplete = page.pathname === '/signup' ? 'new-password' : 'current-password';
@@ -70,7 +82,9 @@ async function runPasswordChecks({ window, activeTab, until, click, navigate, in
             '<input id="fixture-birthday-part" autocomplete="bday-day">' +
             '<input id="fixture-hidden-birthday" type="date" autocomplete="bday" hidden>' : '') +
           '<input id="pass" type="password" name="pass" autocomplete="' + autocomplete + '"' + hidden + '>' +
-          '<button' + override + '>Sign in</button></form>'));
+          '<button' + override + '>Sign in</button></form>') +
+        (page.pathname === '/spa' ? '<script>document.querySelector("form").onsubmit=event => {' +
+          'event.preventDefault(); event.target.remove(); history.replaceState(null,"","#success");};</script>' : ''));
     });
     await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
     servers.push(server);
@@ -126,9 +140,14 @@ async function runPasswordChecks({ window, activeTab, until, click, navigate, in
 
     await save();
     const shown = await panels.waitForDialog('Save login');
-    assert.match(shown.detail, /login\.paper\.test/);
-    assert.ok(!shown.detail.includes(password));
-    assert.equal(shown.focused, 'Cancel');
+    assert.equal(shown.message, origin);
+    const promptFields = () => panels.view().webContents.executeJavaScript(`[...document.querySelectorAll("#sheet-fields input")]
+      .map(input => [input.value, input.type])`);
+    assert.deepEqual(await promptFields(), [[username, 'text'], [password, 'password']]);
+    await panels.view().webContents.executeJavaScript('document.querySelector(".password-visibility button").click()');
+    assert.equal((await promptFields())[1][1], 'text');
+    await panels.view().webContents.executeJavaScript('document.querySelector(".password-visibility button").click()');
+    assert.equal((await promptFields())[1][1], 'password');
     await panels.respond('Cancel');
     await assert.rejects(fs.access(vaultPath), { code: 'ENOENT' });
 
@@ -172,6 +191,7 @@ async function runPasswordChecks({ window, activeTab, until, click, navigate, in
     assert.equal(submissions, 0);
 
     await openSettings('passwords');
+    assert.equal(await settings.inspect('document.querySelector("[data-setting=autoSavePasswords]").checked'), false);
     await settings.click('#manage-passwords');
     await until(() => settings.inspect('document.querySelectorAll("#password-list li").length === 1'), 'saved login listed');
     assert.ok(!(await settings.inspect('document.querySelector("#password-list").textContent')).includes(password));
@@ -183,12 +203,43 @@ async function runPasswordChecks({ window, activeTab, until, click, navigate, in
     await navigateTo(origin + '/login');
     await checkNoAccounts();
 
-    await pageJS('document.querySelector("#user").value = "prompt.fixture";' +
-      'document.querySelector("#pass").value = "synthetic prompt password";' +
-      'document.querySelector("form").addEventListener("submit", (event) => event.preventDefault());');
-    await activeTab().view.webContents.executeJavaScript('document.querySelector("form").requestSubmit()', true);
+    const submitLogin = (name, pass) => activeTab().view.webContents.executeJavaScript(`(() => {
+      document.querySelector('#user').value = ${JSON.stringify(name)};
+      document.querySelector('#pass').value = ${JSON.stringify(pass)};
+      document.querySelector('form').requestSubmit();
+    })()`, true);
+    await navigateTo(origin + '/failure');
+    await submitLogin('rejected-fixture', 'synthetic rejected password');
+    await until(() => activeTab()?.committed && !activeTab().loading && activeTab().url.endsWith('/rejected'), 'failed sign-in response');
+    await wait(600);
+    assert.equal(panels.view(), undefined, 'failed sign-in does not ask to save');
+    assert.equal((await services.vault.list(origin)).length, 0);
+
+    await navigateTo(origin + '/login');
+    await submitLogin('prompt.fixture', 'synthetic prompt password');
+    await until(() => activeTab().url === origin + '/signed-in', 'POST redirected after sign-in');
     await panels.waitForDialog('Save login');
-    await panels.respond('Cancel');
+    assert.deepEqual(await promptFields(), [['prompt.fixture', 'text'], ['synthetic prompt password', 'password']]);
+    await panels.view().webContents.executeJavaScript('document.querySelector("#sheet-field-0").value = "edited.fixture";' +
+      'document.querySelector("#sheet-field-1").value = "edited synthetic password";');
+    await panels.respond('Save');
+    const savedLogin = async (username) => (await services.vault.list(origin)).find((entry) => entry.username === username);
+    await until(() => savedLogin('edited.fixture'), 'edited login saved from the prompt');
+    const edited = await services.vault.get(origin, (await savedLogin('edited.fixture')).id);
+    assert.equal(edited.password, 'edited synthetic password');
+
+    await openSettings('passwords');
+    await settings.click('[data-setting=autoSavePasswords]');
+    await until(() => services.settings.autoSavePasswords === true, 'automatic login saving enabled');
+    await settings.click('#close-settings');
+    await navigateTo(origin + '/spa');
+    await submitLogin('automatic.fixture', 'synthetic automatic password');
+    await until(() => savedLogin('automatic.fixture'), 'automatic save after the JavaScript login form disappears');
+    assert.equal(panels.view(), undefined);
+    await until(() => window.contentView.children.find((view) => view.webContents?.getURL().endsWith('/notice.html'))
+      ?.webContents.executeJavaScript('document.querySelector("#notice-message").textContent === "Login saved."'),
+    'automatic save notification contains only the confirmation');
+    await checkNotice(window, until, 'Login saved.');
 
     await activeTab().view.webContents.executeJavaScript('window.permissionFixture = Notification.requestPermission(); null', true);
     await panels.waitForDialog('Website permission');
@@ -198,6 +249,8 @@ async function runPasswordChecks({ window, activeTab, until, click, navigate, in
     const legacy = { 'street-address': '12 Paper Fixture Lane' };
     await services.autofill.save(legacy);
     await openSettings('autofill');
+    await until(() => settings.inspect('document.querySelector("[name=street-address]").value === "12 Paper Fixture Lane"'),
+      'existing encrypted profile populates settings');
     assert.match(await settings.inspect('document.querySelector("#autofill-privacy").textContent'), /off remote servers/);
     assert.deepEqual(await settings.inspect('[...document.querySelectorAll("#autofill-profile h2")].map((heading) => heading.textContent)'),
       ['Personal information', 'Contact details', 'Address', 'Payment card']);
@@ -217,11 +270,14 @@ async function runPasswordChecks({ window, activeTab, until, click, navigate, in
     assert.deepEqual(await services.autofill.read(), legacy);
     await submitProfile({ bday: profile.bday, organization: profile.organization, 'address-line2': profile['address-line2'] });
     await checkNotice(window, until, 'Saved autofill details on this PC.');
-    await until(() => settings.inspect('document.querySelector("[name=bday]").value === ""'), 'submitted fields cleared after save');
+    await until(() => settings.inspect('document.querySelector("[name=bday]").value === "1992-02-29"'), 'submitted fields remain visible after save');
     assert.deepEqual(await services.autofill.read(), profile);
     const profileFile = await fs.readFile(path.join(app.getPath('userData'), 'autofill.bin'));
     for (const value of Object.values(profile)) assert.ok(!profileFile.includes(Buffer.from(value)));
+    const settingsView = settings.page();
     await settings.click('#close-settings');
+    await until(() => settingsView.executeJavaScript('document.querySelector("[name=bday]").value === ""'),
+      'detached Settings view clears the displayed profile');
     await navigateTo(origin + '/profile');
     const filledFields = () => pageJS(`['#fixture-address', '#fixture-organization', '#fixture-birthday', '#fixture-birthyear', '#fixture-birthmonth',
       '#fixture-birthday-part', '#fixture-hidden-birthday'].map(selector => document.querySelector(selector).value)`);
@@ -235,12 +291,17 @@ async function runPasswordChecks({ window, activeTab, until, click, navigate, in
     assert.deepEqual(await filledFields(), ['12 Paper Fixture Lane\nSuite 6', profile.organization, profile.bday, '1992', '2', '29', '']);
     assert.equal(submissions, beforeFill, 'filling leaves submission to the user');
     await openSettings('autofill');
+    await until(() => settings.inspect('document.querySelector("[name=bday]").value === "1992-02-29"'), 'profile reopens with saved fields');
+    await submitProfile({ organization: '' });
+    await checkNotice(window, until, 'Saved autofill details on this PC.');
+    const { organization, ...remaining } = profile;
+    assert.deepEqual(await services.autofill.read(), remaining, 'clearing one input leaves the other fields intact');
     await settings.click('#clear-profile');
     await checkNotice(window, until, 'Removed saved autofill details.');
     assert.deepEqual(await services.autofill.read(), {});
     await settings.click('#close-settings');
 
-    console.log('Verified login encryption, manual and prompted save, explicit fill, permission denial, and encrypted autofill settings and birthday fill.');
+    console.log('Verified editable login prompts, POST and JavaScript sign-ins, automatic save notifications, login encryption, and editable Autofill.');
   } finally {
     browsing.setCertificateVerifyProc(null);
     for (const server of servers) {

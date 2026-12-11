@@ -4,7 +4,7 @@ const { writeJSON } = require('./session-state.cjs');
 
 const switches = new Set(['restoreSession', 'httpsOnly', 'blockThirdPartyCookies', 'fingerprintProtection',
   'clearOnExit', 'clearExitHistory', 'clearExitCookies', 'clearExitCache', 'autoFilterUpdates', 'autoUpdates',
-  'offerPasswords', 'toolbarBookmarks']);
+  'offerPasswords', 'autoSavePasswords', 'toolbarBookmarks']);
 const DEFAULT_THEME = 'blue';
 const themes = new Set(['pink', 'blue', 'red', 'green', 'dark', 'light']);
 const previousThemes = new Map([['paper', 'blue'], ['linen', 'red'], ['forest', 'green'], ['dusk', 'pink']]);
@@ -52,6 +52,8 @@ function readSettings(file) {
     .filter(([host, rules]) => /^[a-z\d.-]+$/i.test(host) && Array.isArray(rules)).slice(-300)
     .map(([host, rules]) => [host, rules.filter((item) => typeof item === 'string' && /^[.#][a-z_-][\w-]{0,80}$/i.test(item)).slice(-100)]));
   if (Array.isArray(saved?.extensions)) result.extensions = saved.extensions.filter((entry) => typeof entry === 'string').slice(0, 50);
+  if (Array.isArray(saved?.pinnedExtensions)) result.pinnedExtensions = [...new Set(saved.pinnedExtensions
+    .filter((id) => typeof id === 'string' && /^[a-p]{32}$/.test(id)))].slice(0, 50);
   return result;
 }
 
