@@ -10,12 +10,13 @@ const { readSettings, saveSettings } = require('./settings.cjs');
 const { PasswordVault } = require('./password-vault.cjs');
 const { Library } = require('./library.cjs');
 const { createBrowserWindow, uiRoot } = require('./browser-window.cjs');
-const { SessionState, writeJSON } = require('./session-state.cjs');
+const { SessionState, writeJSON, readWindows } = require('./session-state.cjs');
 const { Documents } = require('./documents.cjs');
 const { Downloads } = require('./downloads.cjs');
 const { Permissions } = require('./permissions.cjs');
 const { Protection } = require('./protection.cjs');
 const { Updates } = require('./updates.cjs');
+const { createUpdateWindow, cleanUpdateWindows } = require('./update-window.cjs');
 const { Autofill } = require('./autofill.cjs');
 const { Wallpaper } = require('./wallpaper.cjs');
 const { isExtensionPage } = require('./extension-panels.cjs');
@@ -55,6 +56,7 @@ let preserveStartupLinks;
 function recoverStartupLinks(file) {
   try {
     const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (Array.isArray(saved?.windows)) return { tabs: [], activeIndex: 0, windows: readWindows(saved.windows) };
     const links = Array.isArray(saved) ? saved : saved?.tabs;
     if (!Array.isArray(links)) return { tabs: [], activeIndex: 0 };
     const tabs = links.slice(0, 20).filter((url) => typeof url === 'string' && url.length <= 16_384)
@@ -71,7 +73,9 @@ async function start() {
   const directory = app.getPath('userData');
   const settingsPath = path.join(directory, 'settings.json');
   const settings = readSettings(settingsPath);
-  const updates = new Updates(app.getPath('temp'));
+  const temp = app.getPath('temp');
+  const updates = new Updates(temp, { openProgress: (job) => createUpdateWindow(job, settings) });
+  void cleanUpdateWindows(temp);
   const pendingLinks = path.join(directory, 'update-startup-links.json');
   const recovery = recoverStartupLinks(pendingLinks);
   requestedLinks.unshift(...recovery.tabs);
@@ -97,7 +101,8 @@ async function start() {
   const guests = new Map();
   const extensionViews = new Map();
   const state = new SessionState(path.join(directory, 'session.json'));
-  const restored = settings.restoreSession !== false && !requestedLinks.length ? state.read() : [];
+  const restored = recovery.windows?.length ? recovery.windows :
+    settings.restoreSession !== false && !requestedLinks.length ? state.read() : [];
   const documents = new Documents();
   const library = new Library(path.join(directory, 'library.json'));
   const vault = new PasswordVault(path.join(directory, 'passwords.bin'), safeStorage);
@@ -162,6 +167,10 @@ async function start() {
       return volatile;
     },
     savePreferences(value) { saveSettings(settingsPath, value); },
+    prepareUpdateRestart() {
+      writeJSON(pendingLinks, { windows: snapshots() });
+      return () => recoverStartupLinks(pendingLinks);
+    },
     publishAll,
     configureOptions,
     register: (entry) => windows.set(entry.window.webContents.id, entry),
@@ -246,6 +255,7 @@ async function start() {
     hidden: smokeTest, tabs: requestedLinks.length ? requestedLinks : [settings.startupPage],
     activeIndex: recovery.activeIndex,
   });
+  if (restored.length) for (const url of requestedLinks) first.open(url);
   requestedLinks = [];
   for (const entry of restored.slice(1)) await services.open(entry);
   if (!smokeTest && app.isPackaged) {

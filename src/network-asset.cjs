@@ -1,6 +1,6 @@
 const https = require('node:https');
 
-function fetchAsset(url, { allowed, limit, redirects = 4, signal, idleTimeout = 35_000 }) {
+function fetchAsset(url, { allowed, limit, redirects = 4, signal, idleTimeout = 35_000, onProgress }) {
   const parsed = new URL(url);
   if (parsed.protocol !== 'https:' || parsed.username || parsed.password || !allowed.has(parsed.hostname)) {
     return Promise.reject(new Error('The download host is outside the trusted source.'));
@@ -11,7 +11,7 @@ function fetchAsset(url, { allowed, limit, redirects = 4, signal, idleTimeout = 
         if ([301, 302, 303, 307, 308].includes(response.statusCode) && response.headers.location && redirects > 0) {
           response.resume();
           return resolve(fetchAsset(new URL(response.headers.location, parsed), {
-            allowed, limit, redirects: redirects - 1, signal, idleTimeout,
+            allowed, limit, redirects: redirects - 1, signal, idleTimeout, onProgress,
           }));
         }
         if (response.statusCode !== 200) {
@@ -24,6 +24,7 @@ function fetchAsset(url, { allowed, limit, redirects = 4, signal, idleTimeout = 
           length += chunk.length;
           if (length > limit) throw new Error('Download exceeded its size limit.');
           chunks.push(chunk);
+          onProgress?.(length);
         }
         resolve(Buffer.concat(chunks, length));
       } catch (error) { reject(error); }

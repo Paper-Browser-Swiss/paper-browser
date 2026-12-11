@@ -1,3 +1,18 @@
+!macro customInit
+  ${if} ${isUpdated}
+  ${andIf} ${isForceRun}
+    Push $R0
+    ${StdUtils.TestParameter} $R0 "paper-update-window"
+    ${if} $R0 != "true"
+      InitPluginsDir
+      File /oname=$PLUGINSDIR\PaperUpdateWindow.exe "${BUILD_RESOURCES_DIR}\PaperUpdateWindow.exe"
+      System::Call 'kernel32::GetCurrentProcessId() i.r0'
+      Exec '"$PLUGINSDIR\PaperUpdateWindow.exe" legacy "$0" "$INSTDIR\${APP_EXECUTABLE_FILENAME}" "${VERSION}"'
+    ${endif}
+    Pop $R0
+  ${endif}
+!macroend
+
 !macro customInstall
   WriteRegStr HKCU "Software\Classes\PaperHTML" "" "Paper web link"
   WriteRegStr HKCU "Software\Classes\PaperHTML" "URL Protocol" ""

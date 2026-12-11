@@ -8,16 +8,20 @@ function writeJSON(file, value) {
   fs.renameSync(temporary, file);
 }
 
+function readWindows(windows) {
+  if (!Array.isArray(windows)) return [];
+  return windows.filter((entry) => Array.isArray(entry?.tabs) && entry.tabs.length).slice(0, 15)
+    .map(({ tabs, activeIndex }) => ({ tabs: tabs.slice(0, 100).map((url) => typeof url === 'string' &&
+      url.length <= 16_384 ? webURL(url)?.href || parseSettingsURL(url)?.url || '' : ''),
+    activeIndex: Number.isInteger(activeIndex) ? activeIndex : 0 }));
+}
+
 class SessionState {
   constructor(file) { this.file = file; }
 
   read() {
     try {
-      const windows = JSON.parse(fs.readFileSync(this.file, 'utf8'));
-      if (!Array.isArray(windows)) return [];
-      return windows.filter((entry) => Array.isArray(entry?.tabs) && entry.tabs.length).slice(0, 15)
-        .map(({ tabs, activeIndex }) => ({ tabs: tabs.slice(0, 100).map((url) => typeof url === 'string' &&
-          url.length <= 16_384 ? webURL(url)?.href || parseSettingsURL(url)?.url || '' : ''), activeIndex: Number.isInteger(activeIndex) ? activeIndex : 0 }));
+      return readWindows(JSON.parse(fs.readFileSync(this.file, 'utf8')));
     } catch { return []; }
   }
 
@@ -44,4 +48,4 @@ class SessionState {
   }
 }
 
-module.exports = { SessionState, writeJSON };
+module.exports = { SessionState, writeJSON, readWindows };

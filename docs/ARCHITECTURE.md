@@ -43,6 +43,8 @@ Use `npm run filters:refresh` to fetch upstream lists and regenerate their SHA-2
 
 Paper adds the `Sec-GPC: 1` privacy preference header to web requests. It has no app telemetry, account service, remote suggestions, or remote start page. Pages contact the site and any third parties allowed by the filter. Paper sends a search to the selected engine after submission. The default is Google.
 
+After the public update manifest verifies, Paper extracts its small Windows update window from the app archive into a private per-update temporary folder. Paper sends download progress and the handoff through an inherited pipe. The helper waits for the old Paper process to exit, rechecks the installer hash, runs the per-user installer, and stays visible until the new Paper window opens. A manual update writes a one-time snapshot of regular windows so it can restore open tabs and the active tab even when normal session restore is disabled.
+
 YouTube ad delivery changes independently of Paper releases, so video ad coverage can vary. Paper can check for a signed update on GitHub Releases, with the current Windows installer available for manual installation. See the [release guide](PAPER-0.2.md) for the feed and signing process.
 
 ## Search history and favorites

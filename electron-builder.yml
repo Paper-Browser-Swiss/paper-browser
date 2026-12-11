@@ -6,6 +6,7 @@ artifactName: Paper-Setup-${version}-${arch}.${ext}
 files:
   - src/**/*
   - assets/icon.ico
+  - assets/PaperUpdateWindow.exe
   - docs/THIRD-PARTY.md
   - vendor/filters/**/*
   - package.json

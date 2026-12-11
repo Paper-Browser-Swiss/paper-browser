@@ -1,5 +1,17 @@
 # Paper Windows build record
 
+## 0.3.0-beta.11 visible Windows updater
+
+Built and installed on 11 December 2026 as a per-user Windows x64 update.
+
+| Artifact | Value |
+| --- | --- |
+| Installer | `Paper-Setup-0.3.0-beta.11-x64.exe` |
+| Bytes | 127,365,252 |
+| SHA-256 | `4f42a92aae13913014f1af5e6239f33fa9ecf63988001d250d2c4c08b6860767` |
+
+All 25 unit tests and the Chromium smoke suite passed. The updater tests covered byte progress, signature and size checks, a corrupt download, and a failed handoff. A native Windows fixture verified the visible download and install stages, digest validation, an installer process handoff, and waiting for the reopened window. An actual Beta 10 to Beta 11 install showed the installer-stage window and closed it after Paper reopened. The installed executable, archive, and native module matched the build. All three tabs and the active tab were restored, and the vault checksums and session restore preference matched their values before installing.
+
 ## 0.3.0-beta.10 start page wallpapers and independent theme modes
 
 Built and installed on 11 December 2026 as a per-user Windows x64 update.

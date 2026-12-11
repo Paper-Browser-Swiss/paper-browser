@@ -42,12 +42,13 @@ function launchInstaller(installer) {
 }
 
 class Updates {
-  constructor(directory, { application = app, fetch = fetchAsset, launch = launchInstaller,
+  constructor(directory, { application = app, fetch = fetchAsset, launch = launchInstaller, openProgress,
     publicKeyPath = path.join(__dirname, 'update-public.pem') } = {}) {
     this.directory = directory;
     this.application = application;
     this.fetch = fetch;
     this.launch = launch;
+    this.openProgress = openProgress;
     this.publicKeyPath = publicKeyPath;
   }
 
@@ -106,21 +107,32 @@ class Updates {
     this.installing = true;
     let folder;
     let installer;
+    let progress;
+    let rollback;
     try {
       const name = `Paper-Setup-${manifest.version}-x64.exe`;
-      const bytes = await this.fetch(manifest.release + name, { allowed, limit: manifest.size, signal, idleTimeout });
+      if (this.openProgress) {
+        folder = await fs.mkdtemp(path.join(this.directory, 'paper-update-'));
+        progress = await this.openProgress({ folder, version, sha256: manifest.sha256 });
+      }
+      const bytes = await this.fetch(manifest.release + name, { allowed, limit: manifest.size, signal, idleTimeout,
+        onProgress: progress && ((received) => progress.download(received, manifest.size)) });
+      await progress?.verifying();
       if (bytes.length !== manifest.size || createHash('sha256').update(bytes).digest('hex') !== manifest.sha256) {
         throw new Error('The installer did not match the signed release.');
       }
-      folder = await fs.mkdtemp(path.join(this.directory, 'paper-update-'));
+      folder ??= await fs.mkdtemp(path.join(this.directory, 'paper-update-'));
       installer = path.join(folder, name);
       await fs.writeFile(installer, bytes, { flag: 'wx', mode: 0o600 });
       signal?.throwIfAborted();
-      beforeLaunch?.();
-      await this.launch(installer);
+      rollback = beforeLaunch?.();
+      if (progress) await progress.install();
+      else await this.launch(installer);
       this.application.quit();
       return true;
     } catch (error) {
+      await progress?.close();
+      if (typeof rollback === 'function') rollback();
       if (installer) await fs.unlink(installer).catch(() => {});
       if (folder) await fs.rmdir(folder).catch(() => {});
       throw error;

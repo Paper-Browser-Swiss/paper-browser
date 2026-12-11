@@ -28,6 +28,8 @@
 
 Paper 0.2.8 and later checks `Paper-Browser-Swiss/paper-browser` for a signed update on startup. When a newer release verifies, Paper downloads it, installs it, and opens the updated browser. An unreachable feed, a missing release, an invalid signature, or a failed download lets the current version open normally. The release check has a three-second deadline. An update download has an eight-second idle timeout and a two-minute deadline. **Install browser updates at startup** and the manual update check are at `paper://settings/about`.
 
+From Beta 11, startup and manual updates open a small Windows window with the theme’s Paper mark. Its download percentage uses the byte count and the signed installer size. Verification, installation, and reopening use an indeterminate indicator because those stages have no byte total. The window runs through installation after Paper exits and closes when the updated browser becomes visible. Manual updates save regular tabs for that restart. When upgrading from earlier betas, the new installer shows this window from the installation stage.
+
 On Paper 0.2.x, download and install the first beta once to join the beta update channel. Beta builds check published release tags and accept newer signed beta or final builds. Stable builds follow GitHub’s latest full release. [Paper releases](https://github.com/Paper-Browser-Swiss/paper-browser/releases) · [GitHub release asset URLs](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases)
 
 1. Increment the version and build the Windows installer with `npm run dist`.

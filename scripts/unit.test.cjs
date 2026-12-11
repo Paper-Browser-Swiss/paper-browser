@@ -348,10 +348,10 @@ test('startup installs a verified newer release and opens normally when the upda
   const signature = sign(null, manifest, privateKey);
   const events = [];
   let network = 'available';
-  const updater = new Updates(directory, {
+  const options = {
     application: { isPackaged: true, getVersion: () => '0.2.3', quit: () => events.push('quit') },
     publicKeyPath,
-    async fetch(url, { signal, idleTimeout }) {
+    async fetch(url, { signal, idleTimeout, onProgress }) {
       if (network === 'offline') throw Error('Host unavailable');
       assert.ok(signal instanceof AbortSignal);
       if (url.endsWith('.json')) return manifest;
@@ -359,6 +359,7 @@ test('startup installs a verified newer release and opens normally when the upda
       assert.match(url, /Paper-Setup-0\.2\.4-x64\.exe$/);
       assert.equal(idleTimeout, 8000);
       if (network === 'stalled') throw Error('Download timed out');
+      onProgress?.(installer.length);
       if (network === 'corrupt') return Buffer.alloc(installer.length);
       return installer;
     },
@@ -366,7 +367,8 @@ test('startup installs a verified newer release and opens normally when the upda
       assert.deepEqual(fs.readFileSync(file), installer);
       events.push('launch');
     },
-  });
+  };
+  const updater = new Updates(directory, options);
   const beforeLaunch = () => events.push('handoff');
   for (const state of ['offline', 'stalled', 'corrupt']) {
     network = state;
@@ -379,6 +381,40 @@ test('startup installs a verified newer release and opens normally when the upda
   assert.deepEqual(events, []);
   assert.equal(await updater.applyAtStartup({ enabled: true, beforeLaunch }), true);
   assert.deepEqual(events, ['handoff', 'launch', 'quit']);
+
+  events.length = 0;
+  let handoffFails = false;
+  const visible = new Updates(directory, { ...options,
+    async openProgress({ folder, version }) {
+      assert.equal(version, '0.2.4');
+      events.push('show');
+      return {
+        download(received, total) { assert.equal(received, total); events.push('download'); },
+        verifying() { events.push('verify'); },
+        async install() {
+          assert.deepEqual(fs.readFileSync(path.join(folder, 'Paper-Setup-0.2.4-x64.exe')), installer);
+          if (handoffFails) throw new Error('The progress window closed');
+          events.push('install');
+        },
+        close() { events.push('close'); },
+      };
+    },
+  });
+  assert.equal(await visible.applyAtStartup({ enabled: true, beforeLaunch }), true);
+  assert.deepEqual(events, ['show', 'download', 'verify', 'handoff', 'install', 'quit']);
+  events.length = 0;
+  network = 'corrupt';
+  assert.equal(await visible.applyAtStartup({ enabled: true, beforeLaunch }), false);
+  assert.deepEqual(events, ['show', 'download', 'verify', 'close']);
+  events.length = 0;
+  network = 'available';
+  handoffFails = true;
+  assert.deepEqual(await visible.check(), { version: '0.2.4' });
+  await assert.rejects(visible.install('0.2.4', {
+    idleTimeout: 8000, signal: AbortSignal.timeout(5000),
+    beforeLaunch() { events.push('handoff'); return () => events.push('rollback'); },
+  }), /progress window closed/);
+  assert.deepEqual(events, ['show', 'download', 'verify', 'handoff', 'close', 'rollback']);
 });
 
 test('the update request deadline covers a host that accepts a connection but never completes TLS', async () => {

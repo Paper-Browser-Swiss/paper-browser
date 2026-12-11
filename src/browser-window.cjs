@@ -1340,7 +1340,7 @@ async function createBrowserWindow(services, options = {}) {
       if (!available) { notice('Paper is up to date.'); return; }
       const { response } = await dialogs.show({ title: 'Paper update', message: `Paper ${available.version} is available.`,
         detail: 'Paper will download and verify the installer, then restart.', buttons: ['Later', 'Update Paper'], cancelId: 0 });
-      if (response === 1) await services.updates.install(available.version);
+      if (response === 1) await services.updates.install(available.version, { beforeLaunch: services.prepareUpdateRestart });
     } catch (error) {
       notice(error.status === 404 ? 'There is no published public Paper update feed yet.' : error.message);
     }
