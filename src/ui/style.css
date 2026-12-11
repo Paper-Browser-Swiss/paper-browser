@@ -291,8 +291,15 @@ body:not([data-pointer-focus]) :is(.address, .search):has(input:focus-visible) {
   background: var(--ink);
   mask: url("icons/lucide-settings-2.svg") center / contain no-repeat;
 }
+.page-zoom-mark {
+  width: 18px;
+  height: 18px;
+  background: currentColor;
+  mask: url("icons/lucide-zoom-in.svg") center / contain no-repeat;
+}
+#page-zoom[data-zoom-out] .page-zoom-mark { mask-image: url("icons/lucide-zoom-out.svg"); }
 @media (forced-colors: active) {
-  .site-control-mark { background: ButtonText; forced-color-adjust: none; }
+  .site-control-mark, .page-zoom-mark { background: ButtonText; forced-color-adjust: none; }
 }
 
 input {

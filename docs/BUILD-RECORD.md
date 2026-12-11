@@ -1,5 +1,17 @@
 # Paper Windows build record
 
+## 0.3.0-beta.22 Page zoom
+
+Built for Windows x64 on 11 December 2026.
+
+| Artifact | Value |
+| --- | --- |
+| Installer | `Paper-Setup-0.3.0-beta.22-x64.exe` |
+| Bytes | 127,379,932 |
+| SHA-256 | `abcf32cc358521357a27509bbb71f2b111b51bb94235a3a42749c37a875cc6a6` |
+
+All 26 unit tests and the Chromium smoke suite passed, including the password checks. Native Windows input verified Ctrl+wheel in both directions at the desktop’s display scale and over a cross-site frame. The address-bar icon and zoom panel were inspected in blue, dark blue, and dark pink. The packaged files match the tested source, and the Ed25519 update manifest matches the installer.
+
 ## 0.3.0-beta.21 Site controls icon
 
 Built for Windows x64 on 11 December 2026.

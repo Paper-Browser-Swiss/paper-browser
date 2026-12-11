@@ -4,6 +4,8 @@ Paper's 34-pixel tab strip runs along the window's top edge and shares the row w
 
 The start-page wordmark and artwork resist selection or dragging. The search field keeps normal typing and text selection. Site controls open below their address-bar button with the connection status, certificate details when available, and a link to the site's settings. About Paper opens inside the main window. The Paper and protection menus open leftward from their buttons inside the window. Rows fill the panel width and share a left inset. Submenus use the same panel, and long menus scroll. [Chromium site controls icon](https://blog.chromium.org/2023/05/an-update-on-lock-icon.html)
 
+The page zoom magnifier appears at the right end of the address field when zoom differs from 100%. It opens an anchored panel with the current percentage, minus and plus buttons, and Reset. Escape and an outside click dismiss the panel. Returning to 100% removes both the panel and the magnifier. [Firefox page zoom](https://support.mozilla.org/en-US/kb/font-size-and-zoom-increase-size-of-web-pages) · [Chrome page zoom](https://support.google.com/chrome/answer/96810)
+
 Site settings list open sites and sites with saved preferences. Each site has its own settings page with permission defaults, overrides, a reset, and a clear-site-data action. Sensitive capabilities display Allow only for HTTPS origins. Screen sharing offers the default source picker or Block. [Chrome site settings](https://support.google.com/chrome/answer/114662) · [Firefox Page Info](https://support.mozilla.org/en-US/kb/firefox-page-info-window)
 
 ## Popup dismissal

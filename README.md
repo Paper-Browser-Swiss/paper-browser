@@ -33,6 +33,8 @@ Enter your login on a supported HTTPS sign-in page, then choose **⋯ → Passwo
 
 Paper fills visible top-level sign-in forms whose controls submit by POST to the same HTTPS origin. You can review the form before submitting it.
 
+Hold **Ctrl** and scroll over a webpage to change its zoom. When zoom differs from 100%, the address bar shows a magnifier. Select it to see the current percentage, adjust zoom, or reset it to 100%. Paper remembers zoom separately for each site origin.
+
 | Shortcut | Action |
 | --- | --- |
 | Ctrl+L | Focus the address bar and show recent suggestions if it is empty |

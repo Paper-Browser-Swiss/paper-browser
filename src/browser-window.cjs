@@ -25,6 +25,8 @@ const { siteOrigin, sitePermissionRows, validPermission, permissionValue } = req
 
 const TAB_ROW_HEIGHT = 34;
 const CHROME_HEIGHT = 76;
+const MIN_ZOOM_PERCENT = 50;
+const MAX_ZOOM_PERCENT = 300;
 const SW_RESTORE = 9;
 const WM_SYSCOMMAND = 0x0112;
 const WM_LBUTTONUP = 0x0202;
@@ -178,6 +180,7 @@ async function createBrowserWindow(services, options = {}) {
     const tab = activeTab();
     if (!tab) return;
     const page = contents(tab);
+    const zoom = zoomState(tab);
     const storeId = !privateMode && !panel && tab.committed && !tab.error && !tab.source && storeExtensionId(tab.url);
     if (storeId && page && !page.isDestroyed()) page.send('paper:store-state', {
       id: storeId, busy: storeInstalls.has(storeId), installed: Boolean(browsing.extensions.getExtension(storeId)),
@@ -249,6 +252,7 @@ async function createBrowserWindow(services, options = {}) {
       }),
       active: tab && {
         url: tab.source ? 'view-source:' + tab.url : tab.url,
+        zoom: zoom?.percent ?? 100,
         source: tab.source,
         bookmarked: !privateMode && tab.committed && !tab.source && library.favorites.some(({ url }) => url === tab.url),
         document: tab.url === tab.documentURL ? tab.documentTitle : '',
@@ -265,6 +269,7 @@ async function createBrowserWindow(services, options = {}) {
     window.webContents.send('paper:state', state);
     if (panel) sendSettings('paper:state', state);
     if (dialogs?.isProtectionOpen) dialogs.updateProtection(protectionMenuState(tab));
+    dialogs?.updateZoom(zoom);
     if (!privateMode) services.changed();
   }
 
@@ -444,7 +449,9 @@ async function createBrowserWindow(services, options = {}) {
 
   function createView(tab, existingView) {
     const view = existingView || new WebContentsView({
-      webPreferences: { ...tabSettings, session: browsing, plugins: true, devTools: !privateMode, ...(!privateMode && { preload: path.join(__dirname, 'password-forms.cjs') }) },
+      // Let Electron run the wheel preload in iframes under the same sandbox and context isolation.
+      webPreferences: { ...tabSettings, nodeIntegrationInSubFrames: true, session: browsing, plugins: true,
+        devTools: !privateMode, ...(!privateMode && { preload: path.join(__dirname, 'password-forms.cjs') }) },
     });
     const page = view.webContents;
     page.setZoomMode('manual');
@@ -461,6 +468,9 @@ async function createBrowserWindow(services, options = {}) {
     };
     tab.isForeground = () => Boolean(window && !window.isDestroyed() && tab.id === activeId &&
       tab.committed && !tab.error && !tab.source && !panel && !dialogs.isOpen);
+    tab.zoomFromWheel = (steps) => {
+      if (tab.id === activeId && attached === view && !dialogs.isOpen) setZoom(tab, steps, true);
+    };
     tab.settings = settings;
     tab.privateMode = privateMode;
     tab.owner = () => window;
@@ -487,8 +497,9 @@ async function createBrowserWindow(services, options = {}) {
       if (event.isMainFrame) setNavigation(tab, event.url);
     });
     on('did-navigate', (_event, url, status) => {
+      const scale = settings.zoomLevels?.[webURL(url)?.origin] || 1;
+      page.setZoomFactor(scale);
       setNavigation(tab, url, false);
-      setZoom(tab);
       if (tab.source) return;
       tab.previousPasswordDocument = tab.passwordDocument;
       tab.passwordDocument = { frame: page.mainFrame, url, navigation: tab.navigation, seen: Date.now() };
@@ -542,9 +553,6 @@ async function createBrowserWindow(services, options = {}) {
     on('audio-state-changed', ({ audible }) => { tab.audible = audible; publish(); });
     on('found-in-page', (_event, result) => {
       if (find?.request === result.requestId && tab.id === activeId) window.webContents.send('paper:find-result', result);
-    });
-    on('zoom-changed', (_event, direction) => {
-      if (tab.id === activeId && !panel && !dialogs.isOpen) setZoom(tab, direction === 'in' ? 1 : -1);
     });
     on('focus', () => {
       if (tab.id === activeId && attached === tab.view) dismissSearchSuggestions();
@@ -676,28 +684,52 @@ async function createBrowserWindow(services, options = {}) {
     find.request = page.findInPage(text, { forward: direction !== 'previous', findNext: !continuing });
   }
 
-  function setZoom(tab, steps) {
+  function zoomState(tab) {
     const page = contents(tab);
-    const origin = webURL(tab?.url)?.origin;
-    if (!page || !origin) return;
-    const levels = settings.zoomLevels || {};
-    const scale = steps === undefined ? levels[origin] || 1 : steps === 0 ? 1 :
-      Math.min(3, Math.max(0.5, Math.round((page.getZoomFactor() + steps * 0.1) * 100) / 100));
-    if (steps === undefined) {
-      page.setZoomFactor(scale);
-      return;
-    }
+    if (panel || !tab?.committed || tab.error || !webURL(tab.url) || !page || page.isDestroyed()) return;
+    return { tabId: tab.id, navigation: tab.navigation, percent: Math.round(page.getZoomFactor() * 100) };
+  }
+
+  function setZoom(tab, steps, quiet = false) {
+    const zoom = zoomState(tab);
+    if (!zoom) return;
+    const percent = steps === 0 ? 100 : Math.max(MIN_ZOOM_PERCENT, Math.min(MAX_ZOOM_PERCENT, zoom.percent + steps * 10));
+    if (percent === zoom.percent) return;
+    const origin = webURL(tab.url).origin;
+    const scale = percent / 100;
     for (const candidate of guests.values()) {
-      if (candidate.settings === settings && webURL(candidate.url)?.origin === origin) {
+      if (candidate.settings === settings && candidate.committed && webURL(candidate.url)?.origin === origin) {
         const targetPage = contents(candidate);
         if (targetPage && !targetPage.isDestroyed()) targetPage.setZoomFactor(scale);
       }
     }
-    settings.zoomLevels = levels;
-    if (scale === 1) delete levels[origin];
+    const levels = settings.zoomLevels ||= {};
+    if (percent === 100) delete levels[origin];
     else levels[origin] = scale;
     saveSettings(settingsPath, settings);
-    notice(`${Math.round(scale * 100)}% zoom`);
+    for (const browser of services.allWindows()) {
+      if (browser.settings === settings && webURL(browser.activeTab()?.url)?.origin === origin) browser.publish();
+    }
+    if (!quiet || tab.fullscreen || browserFullscreen) notice(`${percent}% zoom`);
+  }
+
+  function zoomMenu(tab, position) {
+    const zoom = zoomState(tab);
+    if (!zoom || zoom.percent === 100) return;
+    const right = Number.isFinite(position?.right) ? Math.round(position.right) : 8;
+    void dialogs.show({
+      title: 'Page zoom', zoom, right, pointer: position?.pointer === true,
+      buttons: ['Zoom out', 'Zoom in', 'Reset', 'Close'], cancelId: 3,
+      minPercent: MIN_ZOOM_PERCENT, maxPercent: MAX_ZOOM_PERCENT,
+      onMenuAction(response) {
+        if (response === 3) return false;
+        if (tab === activeTab() && zoom.navigation === tab.navigation) {
+          setZoom(tab, [-1, 1, 0][response], true);
+          if (zoomState(tab)?.percent === 100) contents(tab).focus();
+        }
+        return true;
+      },
+    });
   }
 
   function muteTab(id) {
@@ -1989,6 +2021,7 @@ async function createBrowserWindow(services, options = {}) {
       case 'find-text': searchPage(value?.text, value?.direction); break;
       case 'find-close': closeFind(); publish(); break;
       case 'zoom': if ([-1, 0, 1].includes(value)) setZoom(tab, value); break;
+      case 'zoom-menu': zoomMenu(tab, value); break;
       case 'zoom-in': setZoom(tab, 1); break;
       case 'zoom-out': setZoom(tab, -1); break;
       case 'zoom-reset': setZoom(tab, 0); break;

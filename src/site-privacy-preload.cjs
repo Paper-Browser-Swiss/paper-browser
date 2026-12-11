@@ -1,6 +1,6 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
-if ((location.protocol === 'https:' || location.protocol === 'http:') &&
+if (process.isMainFrame && (location.protocol === 'https:' || location.protocol === 'http:') &&
     ipcRenderer.sendSync('paper:restrict-fingerprinting', location.href)) {
   contextBridge.executeInMainWorld({ func: () => {
     function restrict(prototype, key) {

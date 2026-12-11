@@ -90,6 +90,18 @@ class Dialogs {
     this.present();
   }
 
+  updateZoom(zoom) {
+    const current = this.current?.zoom;
+    if (!current) return;
+    if (!zoom || current.tabId !== zoom.tabId || current.navigation !== zoom.navigation || zoom.percent === 100) {
+      this.dismissMenu();
+      return;
+    }
+    if (current.percent === zoom.percent) return;
+    this.current.zoom = zoom;
+    this.present();
+  }
+
   receive(event, token, response, values) {
     const page = this.view?.webContents;
     if (!page || page.isDestroyed() || event.sender !== page || event.senderFrame !== page.mainFrame ||
@@ -110,7 +122,9 @@ class Dialogs {
   }
 
   dismissMenu() {
-    if (this.current?.menu || this.current?.protection || this.current?.siteInfo) this.finish(this.current.cancelId, false);
+    if (this.current?.menu || this.current?.protection || this.current?.siteInfo || this.current?.zoom) {
+      this.finish(this.current.cancelId, false);
+    }
   }
 
   finish(response, restoreFocus = true, values) {

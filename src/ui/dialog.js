@@ -6,6 +6,8 @@ const fields = byId('sheet-fields');
 const protectionPanel = byId('sheet-protection');
 const protectionSwitch = byId('protection-switch');
 const protectionRestore = byId('protection-restore');
+const zoomControls = byId('zoom-controls');
+const zoomButtons = ['zoom-out', 'zoom-in', 'zoom-reset'].map(byId);
 const numberFormat = new Intl.NumberFormat();
 let menuLevels = [];
 
@@ -39,6 +41,9 @@ window.paperDialog.onClear(clearCredentials);
 fields.addEventListener('submit', (event) => { event.preventDefault(); choose(current.buttons.length - 1); });
 protectionSwitch.addEventListener('click', () => window.paperDialog.finish(current.token, 0));
 protectionRestore.addEventListener('click', () => choose(1));
+zoomButtons.forEach((button, index) => {
+  button.addEventListener('click', () => window.paperDialog.finish(current.token, index));
+});
 
 sheet.addEventListener('cancel', (event) => {
   event.preventDefault();
@@ -164,6 +169,21 @@ function renderProtection(protection, isNew) {
   if (isNew) byId('sheet-title').focus();
 }
 
+function renderZoom(content, isNew) {
+  sheet.style.setProperty('--zoom-right', `${content.right}px`);
+  const label = byId('zoom-percent');
+  const percent = `${content.zoom.percent}%`;
+  if (label.value !== percent) label.value = percent;
+  const focused = document.activeElement;
+  zoomButtons[0].disabled = content.zoom.percent <= content.minPercent;
+  zoomButtons[1].disabled = content.zoom.percent >= content.maxPercent;
+  if (isNew && content.pointer) sheet.setAttribute('data-pointer-focus', '');
+  if (!sheet.open) sheet.showModal();
+  if (isNew || (zoomControls.contains(focused) && focused.disabled)) {
+    zoomButtons.find((button) => !button.disabled).focus();
+  }
+}
+
 window.paperDialog.onContent((content) => {
   const isNew = content.token !== current?.token;
   const focusAction = !isNew && document.activeElement?.dataset.menuAction;
@@ -173,6 +193,7 @@ window.paperDialog.onContent((content) => {
   sheet.classList.toggle('menu', Boolean(content.menu || content.protection));
   sheet.classList.toggle('protection-panel', Boolean(content.protection));
   sheet.classList.toggle('site-panel', Boolean(content.siteInfo));
+  sheet.classList.toggle('zoom-panel', Boolean(content.zoom));
   byId('site-information').hidden = !content.siteInfo;
   byId('certificate-heading').hidden = !content.siteInfo || !content.rows?.length;
   if (content.siteInfo) {
@@ -187,7 +208,13 @@ window.paperDialog.onContent((content) => {
   if (isNew) sheet.removeAttribute('data-pointer-focus');
   fields.hidden = !content.fields?.length;
   protectionPanel.hidden = !content.protection;
-  actions.hidden = Boolean(content.protection);
+  zoomControls.hidden = !content.zoom;
+  actions.hidden = Boolean(content.protection || content.zoom);
+  if (content.zoom) {
+    byId('sheet-title').textContent = content.title;
+    renderZoom(content, isNew);
+    return;
+  }
   if (content.protection) {
     sheet.style.setProperty('--menu-right', `${content.right}px`);
     byId('sheet-title').textContent = content.title;

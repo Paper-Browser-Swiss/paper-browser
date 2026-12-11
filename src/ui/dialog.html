@@ -13,6 +13,12 @@
 <body>
   <dialog id="sheet" aria-labelledby="sheet-title" closedby="any">
     <h1 id="sheet-title" tabindex="-1"></h1>
+    <div id="zoom-controls" hidden>
+      <output id="zoom-percent" aria-label="Current zoom"></output>
+      <button id="zoom-out" type="button" aria-label="Zoom out" title="Zoom out">−</button>
+      <button id="zoom-in" type="button" aria-label="Zoom in" title="Zoom in">+</button>
+      <button id="zoom-reset" type="button" aria-label="Reset zoom to 100%">Reset</button>
+    </div>
     <div id="sheet-protection" hidden>
       <p id="protection-site" class="protection-site"></p>
       <button id="protection-switch" type="button" role="switch" aria-checked="false">

@@ -155,6 +155,11 @@ function render(state) {
   connection.lastElementChild.hidden = !siteControls;
   connection.firstElementChild.textContent = String.fromCodePoint(state.settingsURL ? 0xe713 : shownURL ? 0xe774 : 0xe721);
   connection.firstElementChild.dataset.icon = shownURL ? '' : 'search';
+  const zoom = byId('page-zoom');
+  zoom.hidden = active.zoom === 100;
+  zoom.toggleAttribute('data-zoom-out', active.zoom < 100);
+  zoom.title = `Page zoom (${active.zoom}%)`;
+  zoom.setAttribute('aria-label', zoom.title);
   byId('back').disabled = !active.canGoBack;
   byId('forward').disabled = !active.canGoForward;
 
@@ -365,6 +370,9 @@ for (const id of ['back', 'forward', 'reload', 'retry']) {
   byId(id).addEventListener('click', () => act(id));
 }
 byId('connection').addEventListener('click', (event) => act('connection', event.currentTarget.getBoundingClientRect().left));
+byId('page-zoom').addEventListener('click', (event) => act('zoom-menu', {
+  right: innerWidth - event.currentTarget.getBoundingClientRect().right, pointer: event.detail > 0,
+}));
 byId('bookmark').addEventListener('click', () => act('toggle-bookmark'));
 byId('new-tab').addEventListener('click', () => act('new'));
 for (const id of ['protection', 'extension-menu', 'menu']) {

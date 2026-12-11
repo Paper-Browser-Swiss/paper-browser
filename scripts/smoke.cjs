@@ -101,11 +101,73 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
       await until(() => !activeTab().loading && received.slice(start).some(({ url, cache }) =>
         url === '/' && cache === 'no-cache'), 'cache bypass with ' + code);
     }
-    // Electron's synthetic wheel input does not carry Chromium's native page-zoom action.
-    page().emit('zoom-changed', {}, 'in');
-    assert.ok(Math.abs(page().getZoomFactor() - 1.1) < 0.005);
-    page().emit('zoom-changed', {}, 'out');
-    assert.ok(Math.abs(page().getZoomFactor() - 1) < 0.005);
+    assert.equal(await inspect('document.querySelector("#page-zoom").hidden'), true);
+    await page().executeJavaScript(`window.addEventListener('wheel', (event) => {
+      window.wheelOnPage = (window.wheelOnPage || 0) + 1;
+      if (event.ctrlKey) event.preventDefault();
+    }, { capture: true, passive: false });
+    window.dispatchEvent(new WheelEvent('wheel', { ctrlKey: true, cancelable: true, deltaY: -120 }));`);
+    const wheel = (deltaY, modifiers = []) => page().sendInputEvent({
+      type: 'mouseWheel', x: 100, y: 90, deltaY, modifiers, canScroll: true,
+    });
+    const actualZoom = (percent) => Math.round(page().getZoomFactor() * 100) === percent;
+    wheel(-120);
+    await until(() => page().executeJavaScript('window.wheelOnPage === 2'), 'ordinary wheel reaches the webpage');
+    assert.ok(actualZoom(100), 'webpage-dispatched Ctrl+wheel and ordinary wheel leave page zoom alone');
+    wheel(120, ['control']);
+    await until(() => actualZoom(110), 'Ctrl+wheel zooms in over a page with its own wheel handler');
+    await until(() => inspect('document.querySelector("#page-zoom").title === "Page zoom (110%)" && !document.querySelector("#page-zoom").hidden'), 'address-bar zoom indicator');
+    assert.equal(await page().executeJavaScript('window.wheelOnPage'), 2);
+    assert.equal(JSON.parse(await fs.readFile(preference, 'utf8')).zoomLevels[site], 1.1);
+    await click('#page-zoom');
+    await panels.waitForDialog('Page zoom');
+    const zoomSheet = () => panels.view().webContents;
+    const panelZoom = (percent) => zoomSheet().executeJavaScript(`document.querySelector('#zoom-percent').value === '${percent}%'`);
+    assert.ok(await panelZoom(110));
+    await zoomSheet().executeJavaScript('document.querySelector("#zoom-in").click()');
+    await until(() => panelZoom(120), 'zoom panel stays open and updates');
+    assert.ok(actualZoom(120));
+    await panels.escape();
+    await click('#page-zoom');
+    await panels.waitForDialog('Page zoom');
+    await panels.clickOutside(30, 220);
+    page().focus();
+    wheel(-120, ['control']);
+    await until(() => actualZoom(110), 'Ctrl+wheel zooms out');
+    const otherOrigin = 'http://other.paper.test:' + port;
+    await page().executeJavaScript(`
+      const zoomFrame = document.createElement('iframe');
+      zoomFrame.src = ${JSON.stringify(otherOrigin + '/next')};
+      zoomFrame.style = 'position:fixed;inset:0;width:240px;height:180px;border:0';
+      document.body.append(zoomFrame);
+    `);
+    const zoomFrame = () => page().mainFrame.frames.find((frame) => frame.url === otherOrigin + '/next');
+    await until(zoomFrame, 'cross-origin wheel fixture');
+    assert.equal(await zoomFrame().executeJavaScript('typeof require === "undefined" && typeof process === "undefined"'), true,
+      'the subframe preload leaves the website isolated from Node');
+    await zoomFrame().executeJavaScript("window.addEventListener('wheel', () => { window.frameReceivedWheel = true; });");
+    wheel(-120);
+    await until(() => zoomFrame().executeJavaScript('window.frameReceivedWheel'), 'pointer wheel reaches the cross-origin frame');
+    wheel(120, ['control']);
+    await until(() => actualZoom(120), 'Ctrl+wheel over an embedded frame zooms the tab');
+    await page().executeJavaScript('document.querySelector("iframe").remove()');
+    const previousNavigation = activeTab().navigation;
+    key(page(), 'R', ['control']);
+    await until(() => activeTab().navigation > previousNavigation && activeTab().committed && actualZoom(120),
+      'saved zoom is applied when a page reloads');
+    await click('#page-zoom');
+    await panels.waitForDialog('Page zoom');
+    await zoomSheet().executeJavaScript('document.querySelector("#zoom-reset").click()');
+    await until(async () => !panels.view() && actualZoom(100) && await inspect('document.querySelector("#page-zoom").hidden'),
+      'Reset closes the zoom panel and hides the icon');
+    assert.equal(JSON.parse(await fs.readFile(preference, 'utf8')).zoomLevels[site], undefined);
+    key(page(), '-', ['control']);
+    await until(() => inspect('document.querySelector("#page-zoom").matches(":not([hidden])[data-zoom-out]")'), 'zoom-out icon below 100%');
+    await click('#page-zoom');
+    await panels.waitForDialog('Page zoom');
+    await zoomSheet().executeJavaScript('document.querySelector("#zoom-in").click()');
+    await until(async () => !panels.view() && actualZoom(100) && await inspect('document.querySelector("#page-zoom").hidden'),
+      'zoom step back to 100% hides the panel and icon');
 
     key(page(), 'D', ['control']);
     await until(() => activeTab().id !== original.id && activeTab().committed && !activeTab().loading &&
@@ -127,6 +189,10 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
     assert.equal(page().getURL(), 'view-source:' + original.url);
     assert.match(await page().executeJavaScript('document.body.innerText'), /<video id="video"/);
     assert.equal(await page().executeJavaScript('document.querySelector("#video") === null'), true);
+    key(page(), '=', ['control']);
+    await until(() => actualZoom(110), 'page zoom also works when viewing HTML source');
+    key(page(), '0', ['control']);
+    await until(() => actualZoom(100), 'reset zoom in HTML source');
     await click('.tab.active .tab-close');
     await until(() => activeTab().id === original.id, 'close source tab');
 
@@ -139,7 +205,7 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
         'Ctrl+S saves the webpage archive');
       await checkNotice(window, until, 'Webpage saved');
     } finally { dialog.showSaveDialog = showSaveDialog; }
-    console.log('Browser shortcut checks verified cache bypass, mouse zoom, tab duplication and movement, inert page source, and MHTML saving.');
+    console.log('Browser shortcut checks verified cache bypass, Ctrl+wheel and the address-bar zoom controls, tab duplication and movement, inert page source, and MHTML saving.');
   }
 
   async function menuChecks() {

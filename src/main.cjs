@@ -130,6 +130,7 @@ async function start() {
   });
 
   function configure(browsing, privateMode) {
+    browsing.registerPreloadScript({ type: 'frame', filePath: path.join(__dirname, 'page-zoom-preload.cjs') });
     browsing.registerPreloadScript({ type: 'frame', filePath: path.join(__dirname, 'video-filter-preload.cjs') });
     documents.attach(browsing);
     downloads.attach(browsing, privateMode);
@@ -210,6 +211,12 @@ async function start() {
   const settingsCaller = (event) => [...windows.values()].find((entry) => entry.trustedSettings(event));
   ipcMain.on('paper:settings-ready', (event) => settingsCaller(event)?.publish());
   ipcMain.on('paper:settings-action', (event, name, value) => settingsCaller(event)?.settingsAction(name, value));
+  ipcMain.on('paper:wheel-zoom', (event, steps) => {
+    const tab = guests.get(event.sender.id);
+    if (!tab || !event.senderFrame || event.senderFrame.top !== event.sender.mainFrame ||
+        !Number.isInteger(steps) || steps === 0 || Math.abs(steps) > 25) return;
+    tab.zoomFromWheel(steps);
+  });
   ipcMain.on('paper:store-install', (event) => {
     const tab = guests.get(event.sender.id);
     if (!tab || event.senderFrame !== event.sender.mainFrame) return;
