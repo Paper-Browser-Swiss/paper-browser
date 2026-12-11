@@ -9,7 +9,7 @@ const { checkNotice } = require('./notice-smoke.cjs');
 const loadedFont = `document.fonts.ready.then(() =>
   [...document.fonts].some((face) => face.family === 'Inter' && face.status === 'loaded'))`;
 
-async function runThemeChecks({ window, services, inspect, click, openSettings, menuItem, panels, until, tabCount, preference, artifacts, settings }) {
+async function runThemeChecks({ window, services, inspect, click, openSettings, menuItem, panels, until, tabCount, preference, artifacts, settings, site }) {
   const capture = async (name) => {
     window.showInactive();
     try {
@@ -22,7 +22,7 @@ async function runThemeChecks({ window, services, inspect, click, openSettings, 
   const chooseTheme = async (theme) => {
     await settings.click(`#appearance-options input[value="${theme}"]`);
     await until(() => settings.inspect('document.documentElement.dataset.theme === ' + JSON.stringify(theme)), theme + ' palette');
-    assert.equal(nativeTheme.themeSource, theme === 'dark' ? 'dark' : 'light');
+    assert.equal(nativeTheme.themeSource, 'system');
   };
   const canvas = () => settings.inspect('getComputedStyle(document.body).backgroundColor');
 
@@ -36,9 +36,24 @@ async function runThemeChecks({ window, services, inspect, click, openSettings, 
     colors.add(await canvas());
   }
   assert.equal(colors.size, 6);
-  await until(() => settings.inspect('matchMedia("(prefers-color-scheme: dark)").matches'), 'dark mode in the renderer');
   const saved = JSON.parse(await fs.readFile(preference, 'utf8'));
   assert.equal(saved.theme, 'dark');
+  const probe = await services.open({ hidden: true, tabs: [site] });
+  try {
+    await until(() => probe.activeTab()?.committed, 'website appearance fixture');
+    const chooseWebsiteTheme = (value) => settings.inspect(`(() => {
+      const select = document.querySelector('[data-setting="websiteTheme"]');
+      select.value = ${JSON.stringify(value)};
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+    for (const mode of ['dark', 'light', 'system']) {
+      await chooseWebsiteTheme(mode);
+      await until(() => nativeTheme.themeSource === mode, 'website color preference ' + mode);
+      await until(() => probe.activeTab().view.webContents.executeJavaScript('matchMedia("(prefers-color-scheme: dark)").matches' +
+        (nativeTheme.shouldUseDarkColors ? '' : ' === false')), 'website received the ' + mode + ' preference');
+      assert.equal(await settings.inspect('document.documentElement.dataset.theme'), 'dark');
+    }
+  } finally { probe.window.close(); }
 
   const privateWindow = await services.open({ privateMode: true, hidden: true });
   try {

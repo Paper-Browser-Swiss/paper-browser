@@ -281,6 +281,34 @@ test('update installer metadata is accepted only if signed and newer', () => {
   assert.deepEqual(verifyManifest(bytes, signature, publicKey, '0.1.8'), release);
   assert.equal(verifyManifest(bytes, signature, publicKey, '0.2.0'), null);
   assert.throws(() => verifyManifest(Buffer.from('{}'), signature, publicKey, '0.1.8'), /signature/);
+  const beta = { ...release, version: '0.3.0-beta.10' };
+  const betaBytes = Buffer.from(JSON.stringify(beta));
+  assert.deepEqual(verifyManifest(betaBytes, sign(null, betaBytes, privateKey), publicKey, '0.3.0-beta.9'), beta);
+  assert.equal(verifyManifest(betaBytes, sign(null, betaBytes, privateKey), publicKey, '0.3.0'), null);
+});
+
+test('the beta updater chooses the latest published compatible tag and verifies its manifest', async (test) => {
+  const { generateKeyPairSync, sign } = require('node:crypto');
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'paper-beta-update-'));
+  test.after(() => fs.rmSync(directory, { recursive: true }));
+  const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+  const publicKeyPath = path.join(directory, 'test-public.pem');
+  fs.writeFileSync(publicKeyPath, publicKey.export({ type: 'spki', format: 'pem' }));
+  const info = { version: '0.3.0-beta.10', size: 2_000_000, sha256: 'a'.repeat(64) };
+  const manifest = Buffer.from(JSON.stringify(info));
+  const releases = (tags) => Buffer.from(JSON.stringify(tags.map((tag_name) => ({
+    tag_name, draft: tag_name === 'v0.9.0', assets: [{ name: 'paper-update.json' }],
+  }))));
+  const updates = new Updates(directory, {
+    application: { isPackaged: true, getVersion: () => '0.3.0-beta.1' },
+    publicKeyPath,
+    fetch: async (url) => {
+      if (new URL(url).hostname === 'api.github.com') return releases(['v0.3.0-beta.2', 'v0.9.0', 'v0.3.0-beta.10', 'v0.2.11']);
+      assert.match(url, /\/releases\/download\/v0\.3\.0-beta\.10\//);
+      return url.endsWith('.sig') ? sign(null, manifest, privateKey) : manifest;
+    },
+  });
+  assert.deepEqual(await updates.check(), { version: '0.3.0-beta.10' });
 });
 
 test('startup installs a verified newer release and opens normally when the update fails or is skipped', async (test) => {

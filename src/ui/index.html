@@ -17,6 +17,7 @@
   <header class="chrome">
     <div class="tabbar">
       <div class="tab-strip" id="tabs" role="group" aria-label="Open tabs"></div>
+      <span id="tab-drop-marker" aria-hidden="true" hidden></span>
       <button class="icon-button new-tab" id="new-tab" type="button" title="New tab (Ctrl+T)" aria-label="New tab">
         <span class="glyph" aria-hidden="true">&#xE710;</span>
       </button>
@@ -40,7 +41,6 @@
           </button>
           <input type="text" id="address" aria-label="Address and search bar" role="combobox" aria-autocomplete="list" aria-expanded="false" placeholder="Search or enter a website" spellcheck="false" autocomplete="off" maxlength="16384">
         </form>
-        <button class="icon-button" id="install-store-extension" type="button" data-action="install-store-extension" hidden>Install extension</button>
         <button class="icon-button" id="bookmark" type="button" title="Bookmark this page" aria-label="Bookmark this page" aria-pressed="false" hidden>
           <span class="glyph" aria-hidden="true">&#xE734;</span>
         </button>

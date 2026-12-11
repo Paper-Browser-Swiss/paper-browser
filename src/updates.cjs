@@ -5,10 +5,13 @@ const { spawn } = require('node:child_process');
 const { app } = require('electron');
 const { fetchAsset } = require('./network-asset.cjs');
 
-const release = require('../package.json').repository.replace(/\.git$/, '') + '/releases/latest/download/';
+const repository = require('../package.json').repository.replace(/\.git$/, '');
+const releases = repository + '/releases/';
+const listReleases = 'https://api.github.com/repos' + new URL(repository).pathname + '/releases?per_page=20';
 const allowed = new Set(['github.com', 'release-assets.githubusercontent.com', 'objects.githubusercontent.com']);
+const apiHost = new Set(['api.github.com']);
 const maxInstaller = 200 * 1024 * 1024;
-const versionPattern = /^\d{1,5}\.\d{1,5}\.\d{1,5}$/;
+const versionPattern = /^\d{1,5}\.\d{1,5}\.\d{1,5}(?:-beta\.[1-9]\d{0,4})?$/;
 const startupCheckTimeout = 3000;
 const startupDownloadTimeout = 120_000;
 const startupDownloadIdleTimeout = 8000;
@@ -18,10 +21,16 @@ function verifyManifest(bytes, signature, publicKey, installedVersion) {
   const manifest = JSON.parse(bytes.toString('utf8'));
   if (!versionPattern.test(manifest?.version) || !versionPattern.test(installedVersion) || !/^[a-f0-9]{64}$/.test(manifest.sha256) ||
       !Number.isInteger(manifest.size) || manifest.size < 1_000_000 || manifest.size > maxInstaller) throw new Error('Invalid update manifest.');
-  const current = installedVersion.split('.').map(Number);
-  const target = manifest.version.split('.').map(Number);
-  const difference = target.map((value, index) => value - current[index]).find(Boolean);
-  return difference > 0 ? manifest : null;
+  return compareVersions(manifest.version, installedVersion) > 0 ? manifest : null;
+}
+
+function compareVersions(left, right) {
+  const parts = (version) => {
+    const [versionNumber, beta] = version.split('-beta.');
+    return [...versionNumber.split('.').map(Number), beta ? Number(beta) : Infinity];
+  };
+  const target = parts(left);
+  return parts(right).reduce((order, value, index) => order || Math.sign(target[index] - value) || 0, 0);
 }
 
 function launchInstaller(installer) {
@@ -63,14 +72,31 @@ class Updates {
 
   async #check(signal) {
     this.available = undefined;
+    const installed = this.application.getVersion();
+    let release = releases + 'latest/download/';
+    let expectedVersion;
+    if (installed.includes('-beta.')) {
+      const result = JSON.parse(await this.fetch(listReleases, { allowed: apiHost, limit: 512 * 1024, signal }));
+      if (!Array.isArray(result)) throw new Error('The update feed returned an invalid release list.');
+      const versions = result.filter((entry) => entry && !entry.draft && typeof entry.tag_name === 'string' &&
+        entry.tag_name.startsWith('v') && versionPattern.test(entry.tag_name.slice(1)) &&
+        Array.isArray(entry.assets) && entry.assets.some((asset) => asset?.name === 'paper-update.json'))
+        .map((entry) => entry.tag_name.slice(1))
+        .filter((candidate) => compareVersions(candidate, installed) > 0)
+        .sort((a, b) => compareVersions(b, a));
+      [expectedVersion] = versions;
+      if (!expectedVersion) return null;
+      release = releases + 'download/v' + expectedVersion + '/';
+    }
     const publicKey = await fs.readFile(this.publicKeyPath);
     const [bytes, signature] = await Promise.all([
       this.fetch(release + 'paper-update.json', { allowed, limit: 4096, signal }),
       this.fetch(release + 'paper-update.sig', { allowed, limit: 64, signal }),
     ]);
-    const manifest = verifyManifest(bytes, signature, publicKey, this.application.getVersion());
+    const manifest = verifyManifest(bytes, signature, publicKey, installed);
     if (!manifest) return null;
-    this.available = manifest;
+    if (expectedVersion && manifest.version !== expectedVersion) throw new Error('The signed update does not match its release.');
+    this.available = { ...manifest, release };
     return { version: manifest.version };
   }
 
@@ -82,7 +108,7 @@ class Updates {
     let installer;
     try {
       const name = `Paper-Setup-${manifest.version}-x64.exe`;
-      const bytes = await this.fetch(release + name, { allowed, limit: manifest.size, signal, idleTimeout });
+      const bytes = await this.fetch(manifest.release + name, { allowed, limit: manifest.size, signal, idleTimeout });
       if (bytes.length !== manifest.size || createHash('sha256').update(bytes).digest('hex') !== manifest.sha256) {
         throw new Error('The installer did not match the signed release.');
       }

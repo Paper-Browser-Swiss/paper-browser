@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { setTimeout: settle } = require('node:timers/promises');
-const { app } = require('electron');
+const { app, Menu } = require('electron');
 const { dialogChecks } = require('./dialog-smoke.cjs');
 const { toolbarMenuChecks } = require('./toolbar-menu-smoke.cjs');
 const { settingsChecks } = require('./settings-smoke.cjs');
@@ -78,6 +78,32 @@ async function runLibraryChecks({ window, activeTab, site, until, click, inspect
     await until(() => inspect('document.querySelector("#bookmark-bar img")?.naturalWidth === 32'), 'bookmarks bar favicon');
     assert.equal(await inspect(`matchMedia('(prefers-reduced-motion: reduce)').matches ||
       bookmarkSlideHeights.some((height) => height > 0 && height < 34)`), true, 'bookmark bar has intermediate animation frames');
+    const buildMenu = Menu.buildFromTemplate;
+    let menuEntries;
+    Menu.buildFromTemplate = (entries) => ({ popup: () => { menuEntries = entries; } });
+    async function bookmarkAction(index, label) {
+      menuEntries = undefined;
+      await inspect(`document.querySelectorAll('#bookmark-bar button')[${index}].dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, button: 2 }))`);
+      await until(() => menuEntries?.length === 3, 'bookmark context menu opens');
+      menuEntries.find((entry) => entry.label === label).click();
+    }
+    try {
+      await bookmarkAction(0, 'Duplicate');
+      await until(() => inspect('document.querySelectorAll("#bookmark-bar button").length === 2'), 'duplicate appears on the bar');
+      let [original, copy] = (await readLibrary()).favorites;
+      assert.notEqual(original.id, copy.id);
+      assert.equal(original.icon, copy.icon);
+      assert.equal(original.url, copy.url);
+      await bookmarkAction(1, 'Properties…');
+      await panels.waitForDialog('Bookmark properties');
+      await panels.view().webContents.executeJavaScript(`document.querySelector('#sheet-fields input').value = 'Copied bookmark';`);
+      await panels.respond('Save');
+      copy = (await readLibrary()).favorites[1];
+      assert.equal(copy.title, 'Copied bookmark');
+      await bookmarkAction(1, 'Delete');
+      await until(() => inspect('document.querySelectorAll("#bookmark-bar button").length === 1'), 'delete removes only the duplicate');
+      assert.equal((await readLibrary()).favorites[0].id, original.id);
+    } finally { Menu.buildFromTemplate = buildMenu; }
     await menuItem('Show bookmarks bar');
     await bookmarkHeight(0);
     assert.equal(await inspect('document.querySelector("#bookmark-bar").inert'), true);

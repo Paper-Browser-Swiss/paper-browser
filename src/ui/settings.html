@@ -71,6 +71,10 @@
           </fieldset>
           <label class="setting-line"><span>Show bookmarks bar</span><input type="checkbox" data-setting="toolbarBookmarks"></label>
         </section>
+        <h2 class="group-heading">Websites</h2>
+        <div class="settings-group">
+          <label class="setting-line"><span>Website theme<small>Used by sites set to their system appearance.</small></span><select data-setting="websiteTheme"><option value="system">Match Windows</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+        </div>
       </section>
       <section id="privacy" class="settings-pane" aria-labelledby="privacy-title" hidden>
         <header class="pane-heading"><h1 id="privacy-title" tabindex="-1">Privacy</h1></header>
@@ -150,13 +154,13 @@
         <ul id="download-list" class="history-list"></ul>
       </section>
       <section id="extensions" class="settings-pane" aria-labelledby="extensions-title" hidden>
-        <header class="pane-heading"><h1 id="extensions-title" tabindex="-1">Extensions</h1><p>On a store listing, select <strong>Install extension</strong> in Paper’s address bar.</p></header>
+        <header class="pane-heading"><h1 id="extensions-title" tabindex="-1">Extensions</h1><p>Open a Chrome Web Store listing and select <strong>Add to Paper</strong>.</p></header>
         <div class="pane-actions"><button class="settings-button" type="button" data-action="open-web-store">Open Chrome Web Store</button><button class="settings-button" type="button" data-action="add-extension">Load unpacked extension</button></div>
         <p class="empty-state" id="extensions-empty" hidden>No extensions installed.</p>
         <ul id="extension-list" class="history-list"></ul>
       </section>
       <section id="about" class="settings-pane" aria-labelledby="about-title" hidden>
-        <header class="pane-heading"><h1 id="about-title" tabindex="-1">About Paper</h1><p id="paper-version"></p></header>
+        <header class="pane-heading"><h1 id="about-title" tabindex="-1">About Paper</h1><p id="paper-version"></p><p id="paper-beta-note" hidden>Paper is in beta.</p></header>
         <div data-regular>
           <div class="settings-group"><label class="setting-line"><span>Install browser updates at startup</span><input type="checkbox" data-setting="autoUpdates"></label></div>
           <div class="pane-actions"><button class="settings-button" type="button" data-action="update-check">Check for update</button></div>

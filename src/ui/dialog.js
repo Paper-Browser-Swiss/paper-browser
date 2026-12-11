@@ -2,13 +2,19 @@ const byId = (id) => document.getElementById(id);
 const sheet = byId('sheet');
 let current;
 const actions = byId('sheet-actions');
+const fields = byId('sheet-fields');
 let menuLevels = [];
 
 function choose(response) {
   if (!current || !sheet.open) return;
+  const accepted = !fields.hidden && response !== current.cancelId;
+  if (accepted && !fields.reportValidity()) return;
+  const values = accepted ? [...fields.querySelectorAll('input')].map(({ value }) => value) : undefined;
   sheet.close();
-  window.paperDialog.finish(current.token, response);
+  window.paperDialog.finish(current.token, response, values);
 }
+
+fields.addEventListener('submit', (event) => { event.preventDefault(); choose(current.buttons.length - 1); });
 
 sheet.addEventListener('cancel', (event) => {
   event.preventDefault();
@@ -96,6 +102,7 @@ window.paperDialog.onContent((content) => {
   current = content;
   document.documentElement.dataset.theme = content.theme;
   sheet.classList.toggle('menu', Boolean(content.menu));
+  fields.hidden = !content.fields?.length;
   if (content.menu) {
     sheet.style.setProperty('--menu-right', `${content.right}px`);
     actions.setAttribute('role', 'menu');
@@ -104,6 +111,24 @@ window.paperDialog.onContent((content) => {
     return;
   }
   actions.removeAttribute('role');
+  fields.replaceChildren(...(content.fields || []).map(({ label, value, maxLength, required }) => {
+    const wrapper = document.createElement('label');
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.autocomplete = 'off';
+    input.spellcheck = false;
+    input.value = value || '';
+    input.maxLength = maxLength;
+    input.required = Boolean(required);
+    wrapper.append(label, input);
+    return wrapper;
+  }));
+  if (!fields.hidden) {
+    const submit = document.createElement('button');
+    submit.type = 'submit';
+    submit.hidden = true;
+    fields.append(submit);
+  }
   byId('sheet-title').textContent = content.title;
   byId('sheet-message').textContent = content.message || '';
   byId('sheet-message').hidden = !content.message;
@@ -129,5 +154,5 @@ window.paperDialog.onContent((content) => {
   });
   actions.replaceChildren(...buttons);
   if (!sheet.open) sheet.showModal();
-  buttons[content.defaultId ?? 0]?.focus();
+  (fields.querySelector('input') || buttons[content.defaultId ?? 0])?.focus();
 });

@@ -1,3 +1,12 @@
+function tabDropSlot(x) {
+  const strip = document.getElementById('tabs');
+  const track = strip.getBoundingClientRect();
+  const rows = [...strip.children].map((row) => ({ id: Number(row.dataset.tabId), box: row.getBoundingClientRect() }));
+  const before = rows.find(({ box }) => x < box.left + box.width / 2);
+  const edge = before?.box.left ?? rows.at(-1)?.box.right ?? track.left;
+  return { before: before?.id ?? null, x: Math.min(Math.max(edge, track.left), Math.max(track.left + 2, track.right - 2)) };
+}
+
 function createTabMotion(strip, send, restore) {
   const springs = new Map();
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -5,6 +14,11 @@ function createTabMotion(strip, send, restore) {
   let frame;
   let lastFrame;
   let drag;
+  const marker = document.getElementById('tab-drop-marker');
+  window.paper.onTabDropPreview((x) => {
+    marker.hidden = x === null;
+    if (x !== null) marker.style.left = tabDropSlot(x).x + 'px';
+  });
 
   const place = (row, offset) => { row.style.translate = offset ? `${offset}px` : ''; };
   const left = (row) => strip.getBoundingClientRect().left + row.offsetLeft - strip.scrollLeft;

@@ -28,7 +28,6 @@
   });
   window.paper.onFocusFind(() => { find.focus(); find.select(); });
   window.paper.onFindResult(({ activeMatchOrdinal, matches }) => { count.textContent = `${activeMatchOrdinal} / ${matches}`; });
-  byId('install-store-extension').addEventListener('click', () => act('install-store-extension'));
   window.paper.onState((next) => {
     const previous = state;
     state = next;
@@ -41,6 +40,10 @@
     if (showBookmarksBar && (state.libraryRevision !== previous?.libraryRevision || !previous?.toolbarBookmarks)) {
       bar.replaceChildren(...state.favorites.slice(0, 30).map((entry) => {
         const link = button('', () => act('open-favorite', entry.id));
+        link.addEventListener('contextmenu', (event) => {
+          event.preventDefault();
+          act('bookmark-menu', entry.id);
+        });
         const label = document.createElement('span');
         label.textContent = entry.title;
         link.title = entry.url;

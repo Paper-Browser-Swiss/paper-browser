@@ -143,7 +143,7 @@ class Library {
     const id = input.id ?? randomUUID();
     const slot = this.favorites.findIndex((favorite) => favorite.id === id);
     if (input.id != null && slot < 0) return 'This favorite has already been removed.';
-    if (this.favorites.some((favorite) => favorite.url === url && favorite.id !== id)) {
+    if (this.favorites[slot]?.url !== url && this.favorites.some((favorite) => favorite.url === url)) {
       return 'This site is already in favorites.';
     }
 
@@ -164,6 +164,15 @@ class Library {
   removeFavorite(id) {
     const remaining = this.favorites.filter((item) => item.id !== id);
     if (remaining.length !== this.favorites.length) this.#write(remaining, this.history);
+  }
+
+  duplicateFavorite(id) {
+    const index = this.favorites.findIndex((item) => item.id === id);
+    if (index < 0) return 'This bookmark has already been removed.';
+    if (this.favorites.length >= 2000) return 'Remove a bookmark before creating another.';
+    const copy = { ...this.favorites[index], id: randomUUID() };
+    this.#write(this.favorites.toSpliced(index + 1, 0, copy), this.history);
+    return '';
   }
 
   setFavoriteIcon(origin, icon) {

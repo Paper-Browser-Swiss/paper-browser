@@ -2,9 +2,13 @@
 
 ## Browser shell
 
-Paper 0.2.11 uses Electron 45.7.0 and Chromium 156.0.8078.129. Electron supplies the renderer, compositor, JavaScript engine, network stack, storage, and operating-system integration. The browser interface uses local HTML, CSS, JavaScript, and a bundled font.
+Paper 0.3.0-beta.1 uses Electron 45.7.0 and Chromium 156.0.8078.129. Electron supplies the renderer, compositor, JavaScript engine, network stack, storage, and operating-system integration. The browser interface uses local HTML, CSS, JavaScript, and a bundled font.
 
 A single-tab drag moves the same `BrowserWindow` using the screen cursor and the original grab offset. When a maximized Windows window needs to restore its previous size during the drag, the main process calls Win32 `ShowWindow` with `SW_RESTORE` through Koffi. The page and tab stay attached to the window throughout the gesture. [Microsoft ShowWindow reference](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-showwindow)
+
+During a drag across a window’s tab strip, the destination draws a marker at the insertion point. Dropping transfers the existing page view into that window. Paper only offers a drop between windows sharing the same Chromium session.
+
+Paper’s palette controls its own interface. Website theme sets Chromium’s `prefers-color-scheme` preference separately, with Windows as the default. Changing it updates open pages that respond to the media query. [Electron native theme](https://www.electronjs.org/docs/latest/api/native-theme)
 
 - `src/main.cjs` owns application startup, sessions, and routing for trusted IPC. `src/browser-window.cjs` owns each window’s tabs, navigation, shortcuts, and menus. A tab allocates a `WebContentsView` when first navigated. Only the active page view is attached to each window.
 - `src/ui/` contains the toolbar, start page, and error screen. `src/preload.cjs` exposes a small IPC bridge. The main process verifies the sender, frame, and URL before accepting actions. A Content Security Policy and a dedicated session keep the interface local.
@@ -55,7 +59,7 @@ The address bar star saves or removes from the same local bookmark library used 
 
 ## Chrome Web Store
 
-The Extensions panel opens the official store in a tab. Paper offers its own install action on an exact HTTPS store listing in a regular window. The main process downloads that ID from Google using a bounded HTTPS request. It verifies the CRX3 developer signature, the matching extension ID, and Chrome Web Store publisher signature against Chromium’s production key hash before opening the archive. Archive extraction limits file counts and total size and accepts regular files and directories inside a dedicated profile directory. The manifest’s developer key preserves the store ID when Electron loads the unpacked extension. [Chromium CRX3 format](https://chromium.googlesource.com/chromium/src/+/main/components/crx_file/crx3.proto) · [Chromium signature verifier](https://chromium.googlesource.com/chromium/src/+/refs/heads/main/components/crx_file/crx_verifier.cc)
+The Extensions panel opens the official store in a tab. An isolated preload adds **Add to Paper** to the exact HTTPS store listing. The main process checks that it matches the active top-level page before downloading the package from Google using a bounded HTTPS request. It verifies the CRX3 developer signature, the matching extension ID, and Chrome Web Store publisher signature against Chromium’s production key hash before opening the archive. Archive extraction limits file counts and total size and accepts regular files and directories inside a dedicated profile directory. The manifest’s developer key preserves the store ID when Electron loads the unpacked extension. [Chromium CRX3 format](https://chromium.googlesource.com/chromium/src/+/main/components/crx_file/crx3.proto) · [Chromium signature verifier](https://chromium.googlesource.com/chromium/src/+/refs/heads/main/components/crx_file/crx_verifier.cc)
 
 Paper shows the signed manifest’s requested access before it loads the extension. Installed paths persist in the normal profile and load at startup with file access disabled. Removing a store extension deletes its managed files. The Extensions panel also accepts an existing unpacked directory. Store extensions can be refreshed manually by removing and reinstalling them. Available APIs come from Electron. [Electron extension support](https://www.electronjs.org/docs/latest/api/extensions)
 

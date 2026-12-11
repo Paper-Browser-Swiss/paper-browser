@@ -132,7 +132,6 @@ function render(state) {
   bookmark.setAttribute('aria-label', bookmarkLabel);
   bookmark.setAttribute('aria-pressed', String(Boolean(active.bookmarked)));
   bookmark.firstElementChild.textContent = String.fromCodePoint(active.bookmarked ? 0xe735 : 0xe734);
-  byId('install-store-extension').hidden = !active.storeInstallable;
 
   const protection = byId('protection');
   protection.hidden = Boolean(state.panel);

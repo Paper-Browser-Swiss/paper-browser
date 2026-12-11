@@ -108,11 +108,13 @@ async function start() {
     documents.attach(browsing);
     downloads.attach(browsing, privateMode);
     browsing.registerPreloadScript({ type: 'frame', filePath: path.join(__dirname, 'site-privacy-preload.cjs') });
+    if (!privateMode) browsing.registerPreloadScript({ type: 'frame', filePath: path.join(__dirname, 'store-preload.cjs') });
     configureSession(browsing, () => protection.engine, guests, settings, { permissions, threat: (url) => protection.dangerous(url) });
   }
 
   function configureOptions(name) {
-    if (name === 'theme') nativeTheme.themeSource = settings.theme === 'dark' ? 'dark' : 'light';
+    if (name === 'theme') for (const entry of windows.values()) entry.updateTheme();
+    if (name === 'websiteTheme') nativeTheme.themeSource = settings.websiteTheme || 'system';
     if (name === 'secureDns') {
       const dns = settings.secureDns;
       const templates = { cloudflare: 'https://cloudflare-dns.com/dns-query', quad9: 'https://dns.quad9.net/dns-query' };
@@ -151,7 +153,7 @@ async function start() {
     closed(entry) { for (const [id, candidate] of windows) if (candidate === entry) windows.delete(id); },
   };
   configure(regular, false);
-  configureOptions('theme');
+  configureOptions('websiteTheme');
   if (settings.secureDns) configureOptions('secureDns');
   for (const directory of settings.extensions || []) {
     try { await regular.extensions.loadExtension(directory, { allowFileAccess: false }); }
@@ -167,6 +169,12 @@ async function start() {
   const settingsCaller = (event) => [...windows.values()].find((entry) => entry.trustedSettings(event));
   ipcMain.on('paper:settings-ready', (event) => settingsCaller(event)?.publish());
   ipcMain.on('paper:settings-action', (event, name, value) => settingsCaller(event)?.settingsAction(name, value));
+  ipcMain.on('paper:store-install', (event) => {
+    const tab = guests.get(event.sender.id);
+    if (!tab || event.senderFrame !== event.sender.mainFrame) return;
+    const owner = tab.owner();
+    if (owner && !owner.isDestroyed()) windows.get(owner.webContents.id)?.installFromStore(tab, event.senderFrame?.url);
+  });
   ipcMain.on('paper:video-scriptlets', (event, url) => {
     const tab = guests.get(event.sender.id);
     const target = typeof url === 'string' && url.length <= 16_384 && webURL(url);

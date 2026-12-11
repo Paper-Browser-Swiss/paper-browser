@@ -196,6 +196,7 @@
         row(name, version, button('Remove', () => act('remove-extension', id)))));
     }
     byId('paper-version').textContent = 'Version ' + state.version;
+    byId('paper-beta-note').hidden = !state.version.includes('-beta.');
     window.paperLibrary.render(state, previous);
     settingsSearch.update(state);
   });

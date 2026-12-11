@@ -1,4 +1,4 @@
-# Paper 0.2 desktop features
+# Paper desktop features and release guide
 
 ## Everyday browsing
 
@@ -22,17 +22,17 @@
 
 - Paper can offer to save or update a password when a supported HTTPS sign-in form is submitted. Saved-account suggestions appear in a trusted Paper view near supported sign-in fields. Right-click a supported new-password field to generate a password. Menu-based save and fill remain available. Paper requires visible fields in a same-origin HTTPS POST form for these operations.
 - **Manage autofill** saves one local contact and payment profile with Windows encryption. Right-click a supported page field and confirm before filling. Paper fills visible fields that declare a supported `autocomplete` value and leaves the submission to the user. The profile does not store CVV. The passkey settings button hands off management to Windows. [Windows passkeys](https://learn.microsoft.com/windows/security/identity-protection/passkeys/)
-- **Extensions** opens the Chrome Web Store or loads unpacked extensions into the regular profile. On a store listing, select **Install extension** in the address bar, review the requested permissions, and confirm. Paper restores installed extensions at startup and lists them for removal. Store extensions can be updated by removing and reinstalling them. Electron supports a subset of Chrome’s extension APIs. **Ctrl+Shift+I** opens developer tools for regular webpages. [Electron extension support](https://www.electronjs.org/docs/latest/api/extensions)
+- **Extensions** opens the Chrome Web Store or loads unpacked extensions into the regular profile. On a store listing, choose **Add to Paper**, review the requested permissions, and confirm. Paper restores installed extensions at startup and lists them for removal. Store extensions can be updated by removing and reinstalling them. Electron supports a subset of Chrome’s extension APIs. **Ctrl+Shift+I** opens developer tools for regular webpages. [Electron extension support](https://www.electronjs.org/docs/latest/api/extensions)
 
 ## Windows updates through GitHub Releases
 
 Paper 0.2.8 and later checks `Paper-Browser-Swiss/paper-browser` for a signed update on startup. When a newer release verifies, Paper downloads it, installs it, and opens the updated browser. An unreachable feed, a missing release, an invalid signature, or a failed download lets the current version open normally. The release check has a three-second deadline. An update download has an eight-second idle timeout and a two-minute deadline. **Install browser updates at startup** and the manual update check are at `paper://settings/about`.
 
-Publish the files in **GitHub Releases** on the public `Paper-Browser-Swiss/paper-browser` repository. Paper 0.2.3 through 0.2.7 use the former `lhauri/paper` feed. Install 0.2.8 to switch an existing computer to the new feed. [GitHub release asset URLs](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases)
+On Paper 0.2.x, download and install the first beta once to join the beta update channel. Beta builds check published release tags and accept newer signed beta or final builds. Stable builds follow GitHub’s latest full release. [Paper releases](https://github.com/Paper-Browser-Swiss/paper-browser/releases) · [GitHub release asset URLs](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases)
 
 1. Increment the version and build the Windows installer with `npm run dist`.
 2. Set `PAPER_UPDATE_SIGN_KEY` to the local path of the Ed25519 private release key. The matching public key is in `src/update-public.pem`. For the initial build on this PC, the private key is `work/paper-release-signing-key.pem`, beside the `Paper` checkout. Back it up securely and keep it out of Git and release assets.
 3. Run `node scripts/sign-update.cjs`. It writes `dist/paper-update.json` and `dist/paper-update.sig` for the Windows installer in `dist`.
-4. Create a published GitHub Release for the matching version and attach `Paper-Setup-<version>-x64.exe`, `paper-update.json`, and `paper-update.sig`. Paper uses the published release marked latest.
+4. Create a GitHub Release tagged `v<version>` on `Paper-Browser-Swiss/paper-browser` and attach `Paper-Setup-<version>-x64.exe`, `paper-update.json`, and `paper-update.sig`. Mark beta builds as pre-releases before publishing them.
 
 Paper verifies the detached signature with its bundled public key before trusting the version or downloading an installer. It then checks the installer’s exact size and SHA-256 hash. The updater does not need a GitHub token on the client. This release’s Windows installer is unsigned at the operating-system level. The Ed25519 signature authenticates updates inside Paper, while Windows Authenticode would authenticate the standalone installer to Windows.

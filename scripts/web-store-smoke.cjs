@@ -6,9 +6,7 @@ const { dialogChecks } = require('./dialog-smoke.cjs');
 const { settingsChecks } = require('./settings-smoke.cjs');
 
 async function runWebStoreChecks({ services, until, id }) {
-  const { window, activeTab, perform } = await services.open({ hidden: true });
-  const inspect = (source) => window.webContents.executeJavaScript(source);
-  const click = (selector) => inspect(`document.querySelector(${JSON.stringify(selector)}).click()`);
+  const { window, activeTab, perform, installFromStore } = await services.open({ hidden: true });
   const panels = dialogChecks(window, until);
   const settings = settingsChecks(window, until);
   const waitForPage = (check, label) => until(check, label).catch((error) => {
@@ -32,9 +30,17 @@ async function runWebStoreChecks({ services, until, id }) {
         'Chrome Web Store opened after the consent page');
     }
     assert.equal(new URL(activeTab().url).origin, 'https://chromewebstore.google.com');
+    window.show();
+    window.focus();
     perform('navigate', `https://chromewebstore.google.com/detail/${id}`);
-    await waitForPage(() => inspect('!document.querySelector("#install-store-extension").hidden'), 'install action on a live store listing');
-    await click('#install-store-extension');
+    const listing = () => activeTab().view.webContents;
+    await waitForPage(() => activeTab().committed && listing().executeJavaScript(
+      'document.querySelector("#paper-add-extension")?.textContent === "Add to Paper"'), 'Add to Paper on a live store listing');
+    await listing().executeJavaScript('document.querySelector("#paper-add-extension").click()');
+    assert.equal(await listing().executeJavaScript('document.querySelector("#paper-add-extension").textContent'), 'Add to Paper');
+    // The physical click is checked separately. Exercise the main process entry while
+    // keeping this fixture independent of which Windows window holds desktop focus.
+    installFromStore(activeTab(), listing().getURL());
     const approval = await panels.waitForDialog('Install extension');
     assert.ok(approval.message);
     assert.ok(approval.rows['Requested access']);
@@ -43,6 +49,11 @@ async function runWebStoreChecks({ services, until, id }) {
     assert.ok(!extensions.getExtension(id));
     await panels.respond('Install extension');
     await until(() => Boolean(extensions.getExtension(id)), 'verified extension installed into the isolated profile');
+    await until(() => listing().executeJavaScript('document.querySelector("#paper-add-extension")?.textContent === "Added to Paper"'),
+      'the store reflects the installed extension').catch(async (error) => {
+      const label = await listing().executeJavaScript('document.querySelector("#paper-add-extension")?.textContent');
+      throw new Error(error.message + ' with the listing button reading ' + JSON.stringify(label));
+    });
     const installed = extensions.getExtension(id);
     const settingsFile = path.join(app.getPath('userData'), 'settings.json');
     const savedPaths = async () => JSON.parse(await fs.readFile(settingsFile, 'utf8')).extensions || [];

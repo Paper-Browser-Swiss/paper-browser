@@ -1,5 +1,18 @@
 # Paper Windows build record
 
+## 0.3.0-beta.1 first public beta
+
+Built and installed on 11 December 2026 as a per-user Windows x64 update.
+
+| Artifact | Value |
+| --- | --- |
+| Installer | `Paper-Setup-0.3.0-beta.1-x64.exe` |
+| Bytes | 127,111,350 |
+| SHA-256 | `b7590a7f8bafc55e5bb1c9d00e61889475a03ed17caa6db8347a9f02a837a5c6` |
+| Update assets | `paper-update.json` and `paper-update.sig` |
+
+All 24 unit tests and the Chromium smoke suite passed. The browser checks covered reinserting a live tab, bookmark properties, duplication, deletion, and website appearance changes while a page was open. A real click on a Chrome Web Store listing opened the permission prompt. The signed package for uBlock Origin Lite installed and could be removed. Electron reported a background-worker error with that extension, so the test establishes the install flow. The signed update metadata matched the installer. The installed executable, app archive, and Win32 binding matched the build, and Paper reopened the tab that was open at restart.
+
 ## 0.2.11 drag a single-tab window
 
 Built and installed on 11 December 2026 as a per-user Windows x64 update.

@@ -90,11 +90,22 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .tool-row strong, .tool-row small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .tabbar {
+  position: relative;
   display: flex;
   align-items: center;
   height: var(--tab-height);
   padding-right: clamp(140px, calc(100vw - env(titlebar-area-width, 100vw)), 190px);
   -webkit-app-region: drag;
+}
+
+#tab-drop-marker {
+  position: absolute;
+  inset: 4px auto 4px 0;
+  z-index: 3;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+  pointer-events: none;
 }
 
 .tab-strip {
@@ -225,14 +236,6 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 }
 .address .site-symbol { color: var(--muted); font-size: 12px; }
 .address .site-symbol:disabled { opacity: 1; }
-.address #install-store-extension {
-  width: auto;
-  padding: 0 8px;
-  background: var(--hover);
-  color: var(--accent);
-  font-size: 12px;
-  font-weight: 600;
-}
 
 input {
   flex: 1;

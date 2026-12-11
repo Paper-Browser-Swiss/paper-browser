@@ -77,6 +77,7 @@ async function runTabMotionChecks({ services, site, until }) {
   })()`);
   const mouse = (type, { x, y }) => chrome.sendInputEvent({ type, x, y, button: 'left', clickCount: 1,
     ...(type === 'mouseMove' && { modifiers: ['leftButtonDown'] }) });
+  const cursor = screen.getCursorScreenPoint;
   let detached;
   try {
     window.show();
@@ -98,6 +99,9 @@ async function runTabMotionChecks({ services, site, until }) {
     await until(() => inspect('[...document.querySelectorAll(".tab")].every((row) => !row.style.translate)'), 'tab springs settle');
 
     const end = await pointOnTab(2);
+    const bounds = window.getContentBounds();
+    let cursorPoint = { x: bounds.x + end.x, y: bounds.y + 100 };
+    screen.getCursorScreenPoint = () => cursorPoint;
     const recentWindows = new Set(services.allWindows());
     mouse('mouseDown', end);
     mouse('mouseMove', { x: end.x, y: end.y + 58 });
@@ -107,10 +111,17 @@ async function runTabMotionChecks({ services, site, until }) {
     }, 'native window shows the live tab while the mouse button is held');
     assert.equal(await original.executeJavaScript('window.paperDetachedFixture'), 126);
     assert.equal(snapshot().tabs.length, 2);
-    mouse('mouseUp', { x: end.x, y: end.y + 58 });
     assert.equal(detached.snapshot().tabs.length, 1);
-    console.log('Tab motion checks passed for drag-time reordering, spring settling, and live detachment before mouse-up.');
+    cursorPoint = { x: bounds.x + 36, y: bounds.y + 16 };
+    await until(() => inspect('!document.getElementById("tab-drop-marker").hidden'), 'original window shows a drop position');
+    mouse('mouseUp', { x: 36, y: 16 });
+    await until(() => detached.window.isDestroyed() && activeTab().view.webContents === original, 'live page returns to the source window');
+    assert.equal(snapshot().tabs[0], site + '/');
+    assert.equal(await original.executeJavaScript('window.paperDetachedFixture'), 126);
+    assert.equal(await inspect('document.getElementById("tab-drop-marker").hidden'), true);
+    console.log('Tab motion verified reordering, spring settling, live detachment, and reinsertion into the original window.');
   } finally {
+    screen.getCursorScreenPoint = cursor;
     if (detached && !detached.window.isDestroyed()) detached.window.close();
     if (!window.isDestroyed()) window.close();
   }

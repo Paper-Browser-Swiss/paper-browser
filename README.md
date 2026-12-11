@@ -1,23 +1,23 @@
 # Paper
 
-Paper is a small Windows browser built on Chromium via Electron. It has visible tabs, a compact address row, and a local start page that follows the Windows light or dark theme.
+Paper is a small Windows browser built on Chromium via Electron. It has visible tabs, a compact address row, and a themed local start page. Paper is in beta.
 
 ## Use Paper
 
-- Open the Windows x64 installer and launch **Paper** from its Start menu or desktop shortcut.
+- Download the Windows x64 installer, then launch **Paper** from its Start menu or desktop shortcut. [Paper releases](https://github.com/Paper-Browser-Swiss/paper-browser/releases)
 - Type a website or search into either address field. Google is the default. Change it in **Paper menu → Settings** to DuckDuckGo, Brave Search, or Bing.
 - Open `paper://settings/` from the address bar or press **Ctrl+,**. The sidebar brings together browser preferences, bookmarks, history, downloads, and extensions. You can open any section directly, such as `paper://settings/bookmarks`.
 - Use **Search settings** to find controls across sections, including settings for features that are turned off. Paper keeps those values for the next time you enable the feature.
-- Use the top strip to switch or close tabs. Drag a tab along the strip to reorder it, or pull it away to open a new window while holding it. Titles include a site icon when available. Select **+** to open a tab.
-- Open **Settings → Appearance** to choose Pink, Blue, Red, Green, Dark, or Light.
+- Use the top strip to switch or close tabs. Drag a tab along the strip to reorder it, pull it out into a window, or drop it onto another window’s tab strip where the insertion marker appears. Dragging the only tab moves its window. Titles include a site icon when available. Select **+** to open a tab.
+- Open **Settings → Appearance** to choose a Paper theme and a separate light, dark, or Windows appearance preference for websites.
 - Paper checks GitHub Releases for a signed update at startup. If the feed is unavailable, Paper opens normally. Settings can turn automatic installation off.
 - Closing the last tab closes Paper.
 - Select the lock in the address field to view the HTTPS certificate issuer, subject, validity, and connection details. For HTTP sites, the connection panel identifies the page as unencrypted. Connection details and **⋯ → About Paper** display inside the browser window.
 - Select the shield to see how many requests Paper blocked on the current page. Its checkbox pauses or resumes blocking for that site.
-- Select the star in the address bar to save or remove a bookmark. Open **⋯ → Bookmarks** to organize, import, and export bookmarks. Bookmarks also appear as favorites on the start page. Use **Ctrl+Shift+B** to slide the bookmarks bar in or out. Saved site icons appear in the bar and the manager.
+- Select the star in the address bar to save or remove a bookmark. Use **Ctrl+Shift+B** to show the bar, then right-click a bookmark to edit its properties, duplicate it, or delete it. **⋯ → Bookmarks** opens the manager for organizing, importing, and exporting.
 - Click the empty address bar to see recent searches, visited sites, and favorites from this device. Use the arrow keys and Enter to open a suggestion, or click it.
 - As you type in either search field, Paper can complete a visited website, favorite, or previous search. The suggested text is selected in blue so you can type over it. Press Enter to accept, or use the arrow keys to choose another match.
-- Open **⋯ → Extensions → Open Chrome Web Store**. On an extension listing, select **Install extension** in Paper’s address bar and review the requested access. The installed extension uses the Chrome extension APIs Electron supports. [Electron extension compatibility](https://www.electronjs.org/docs/latest/api/extensions)
+- Open **⋯ → Extensions → Open Chrome Web Store**. On an extension listing, select **Add to Paper** and review the requested access. The installed extension uses the Chrome extension APIs Electron supports. [Electron extension compatibility](https://www.electronjs.org/docs/latest/api/extensions)
 - Open **⋯ → Search history** to repeat or remove a search. **Clear search history** also clears the visited sites used for suggestions.
 - Double-click a video player that supports fullscreen. Press Esc to return to the browser.
 - Select **Clear browsing data** in Settings to close open tabs and erase search history, visited-site suggestions, cookies, site storage, and cached data.

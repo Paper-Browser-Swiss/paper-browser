@@ -212,6 +212,7 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
     await menuItem('About Paper');
     const about = await panels.waitForDialog('About Paper');
     assert.equal(about.rows.Paper, app.getVersion());
+    if (app.getVersion().includes('-beta.')) assert.equal(about.detail, 'Paper is in beta.');
     assert.equal(about.rows.Chromium, process.versions.chrome);
     assert.equal(BrowserWindow.getAllWindows().length, 1);
     if (preview) await wait(22_000);
@@ -314,7 +315,7 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
     }
     await runLibraryChecks({ window, activeTab, site, until, click, inspect, artifacts, services });
     const { runThemeChecks } = require('./theme-smoke.cjs');
-    await runThemeChecks({ window, services, inspect, click, openSettings, menuItem, panels, until, tabCount, preference, artifacts, settings });
+    await runThemeChecks({ window, services, inspect, click, openSettings, menuItem, panels, until, tabCount, preference, artifacts, settings, site });
     if (process.env.PAPER_SMOKE_WEB_STORE_ID) {
       const { runWebStoreChecks } = require('./web-store-smoke.cjs');
       await runWebStoreChecks({ services, until, id: process.env.PAPER_SMOKE_WEB_STORE_ID });

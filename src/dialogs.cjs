@@ -70,12 +70,15 @@ class Dialogs {
     }
   }
 
-  receive(event, token, response) {
+  receive(event, token, response, values) {
     const page = this.view?.webContents;
     if (!page || page.isDestroyed() || event.sender !== page || event.senderFrame !== page.mainFrame ||
         event.senderFrame.url !== dialogURL || !this.current || token !== this.current.token ||
         !Number.isInteger(response) || response < 0 || response >= this.current.buttons.length) return;
-    this.finish(response);
+    const fields = this.current.fields;
+    if (fields && response !== this.current.cancelId && (!Array.isArray(values) || values.length !== fields.length ||
+        !values.every((value, index) => typeof value === 'string' && value.length <= fields[index].maxLength))) return;
+    this.finish(response, true, fields ? values : undefined);
   }
 
   focus() {
@@ -86,7 +89,7 @@ class Dialogs {
     if (this.current?.menu) this.finish(this.current.cancelId, false);
   }
 
-  finish(response, restoreFocus = true) {
+  finish(response, restoreFocus = true, values) {
     if (!this.current) return;
     const { resolve, previousFocus } = this.current;
     this.current = undefined;
@@ -97,7 +100,7 @@ class Dialogs {
         else this.window.webContents.focus();
       }
     }
-    resolve({ response });
+    resolve({ response, values });
   }
 
   dispose() {
