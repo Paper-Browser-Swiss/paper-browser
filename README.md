@@ -7,6 +7,7 @@ Paper is a small Windows browser built on Chromium via Electron. It has visible 
 - Open the Windows x64 installer and launch **Paper** from its Start menu or desktop shortcut.
 - Type a website or search into either address field. Google is the default. Change it in **Paper menu → Settings** to DuckDuckGo, Brave Search, or Bing.
 - Open `paper://settings/` from the address bar or press **Ctrl+,**. The sidebar brings together browser preferences, bookmarks, history, downloads, and extensions. You can open any section directly, such as `paper://settings/bookmarks`.
+- Use **Search settings** to find controls across sections, including settings for features that are turned off. Paper keeps those values for the next time you enable the feature.
 - Use the top strip to switch or close tabs. Drag a tab along the strip to reorder it, or pull it away to open a new window while holding it. Titles include a site icon when available. Select **+** to open a tab.
 - Open **Settings → Appearance** to choose Pink, Blue, Red, Green, Dark, or Light.
 - Paper checks GitHub Releases for a signed update at startup. If the feed is unavailable, Paper opens normally. Settings can turn automatic installation off.
@@ -58,6 +59,6 @@ npm run test:smoke
 npm run dist
 ```
 
-The installer is written to `dist/Paper-Setup-0.2.8-x64.exe`. It installs for the current Windows user. To remove it, open **Settings → Apps → Installed apps → Paper**. The development and build commands compile the checked-in filter lists before launching or packaging.
+The installer is written to `dist/Paper-Setup-0.2.9-x64.exe`. It installs for the current Windows user. To remove it, open **Settings → Apps → Installed apps → Paper**. The development and build commands compile the checked-in filter lists before launching or packaging.
 
 See the [Paper 0.2 feature and release guide](docs/PAPER-0.2.md), [architecture and privacy](docs/ARCHITECTURE.md), [design and assets](docs/DESIGN.md), [third-party notices](docs/THIRD-PARTY.md), and the [Windows build and verification record](docs/BUILD-RECORD.md).

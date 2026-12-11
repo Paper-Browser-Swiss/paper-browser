@@ -4,6 +4,7 @@ const path = require('node:path');
 const { setTimeout: wait } = require('node:timers/promises');
 const { nativeTheme } = require('electron');
 const { settingsChecks } = require('./settings-smoke.cjs');
+const { checkNotice } = require('./notice-smoke.cjs');
 
 const loadedFont = `document.fonts.ready.then(() =>
   [...document.fonts].some((face) => face.family === 'Inter' && face.status === 'loaded'))`;
@@ -51,12 +52,17 @@ async function runThemeChecks({ window, services, inspect, click, openSettings, 
       view.webContents?.getURL().endsWith('/suggestions.html')), false, 'private address bar has no profile suggestions');
     const privateSettings = settingsChecks(privateWindow.window, until);
     privateWindow.perform('navigate', 'paper://settings/bookmarks');
-    await until(() => privatePage.executeJavaScript('document.querySelector("#address-notice").textContent.includes("regular window")'),
-      'personal settings tools stay out of private browsing');
+    await checkNotice(privateWindow.window, until, 'regular window');
     assert.equal(privateSettings.page(), undefined);
     privateWindow.perform('navigate', 'paper://settings/');
     await until(() => privateSettings.visible('settings'), 'private General settings');
     assert.equal(await privateSettings.inspect('document.querySelector("[data-section=bookmarks]").hidden'), true);
+    assert.equal(await privateSettings.inspect(`(() => {
+      const input = document.querySelector('#settings-query');
+      input.value = 'custom search';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      return document.querySelectorAll('#settings-result-list button').length;
+    })()`), 0, 'settings search respects private-window access');
   } finally { privateWindow.window.close(); }
 
   await settings.click('#close-settings');

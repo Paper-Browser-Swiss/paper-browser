@@ -1,7 +1,7 @@
 (() => {
   const byId = (id) => document.getElementById(id);
   const act = (name, value) => window.paper.action(name, value);
-  const sections = [...document.querySelectorAll('.settings-pane')];
+  const sections = [...document.querySelectorAll('.settings-pane:not(#settings-results)')];
   const navigation = [...document.querySelectorAll('[data-section]')];
   const fields = [...document.querySelectorAll('[data-setting]')];
   const searchEngine = byId('search-engine');
@@ -11,7 +11,7 @@
   const managePasswords = byId('manage-passwords');
   const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
   let state;
-  let noticeTimer;
+  const settingsSearch = createSettingsSearch(sections, navigation, (section) => act('settings-section', section));
 
   function button(label, callback) {
     const element = document.createElement('button');
@@ -118,6 +118,7 @@
 
   for (const link of navigation) link.addEventListener('click', (event) => {
     event.preventDefault();
+    settingsSearch.clear();
     act('settings-section', link.dataset.section);
   });
   for (const button of document.querySelectorAll('[data-action]')) {
@@ -149,7 +150,6 @@
       document.querySelectorAll('[data-private-only]').forEach((entry) => { entry.hidden = !state.privateMode; });
     }
     if (state.panel !== previous?.panel) {
-      for (const section of sections) section.hidden = state.panel !== section.id;
       for (const link of navigation) {
         if (state.panel === link.dataset.section) link.setAttribute('aria-current', 'page');
         else link.removeAttribute('aria-current');
@@ -165,6 +165,9 @@
       if (state.panel !== 'autofill') byId('autofill-profile').reset();
     }
     searchEngine.value = state.searchEngine;
+    byId('search-engine-help').textContent = state.searchEngine === 'custom' && !state.options?.customSearch
+      ? 'Add a custom URL to use this engine. Searches use Google in the meantime.'
+      : 'Used by the address bar and start page.';
     if (state.options) for (const control of fields) {
       const value = state.options[control.dataset.setting];
       if (control.type === 'checkbox') control.checked = Boolean(value);
@@ -184,14 +187,8 @@
     }
     byId('paper-version').textContent = 'Version ' + state.version;
     window.paperLibrary.render(state, previous);
+    settingsSearch.update(state);
   });
   window.paper.onSavedPasswords(renderPasswords);
-  window.paper.onNotice((message) => {
-    const notice = byId('settings-notice');
-    notice.textContent = message;
-    notice.hidden = false;
-    clearTimeout(noticeTimer);
-    noticeTimer = setTimeout(() => { notice.hidden = true; }, 4500);
-  });
   window.paper.ready();
 })();

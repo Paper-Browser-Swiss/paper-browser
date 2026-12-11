@@ -8,6 +8,7 @@ const { app, BrowserWindow } = require('electron');
 const { dialogChecks } = require('./dialog-smoke.cjs');
 const { toolbarMenuChecks } = require('./toolbar-menu-smoke.cjs');
 const { settingsChecks } = require('./settings-smoke.cjs');
+const { checkNotice } = require('./notice-smoke.cjs');
 
 async function until(check, label) {
   for (let attempt = 0; attempt < 200; attempt++) {
@@ -145,6 +146,7 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
       const saved = await fs.readFile(preference, 'utf8').catch(() => '{}');
       return JSON.parse(saved).searchEngine === 'duckduckgo';
     }, 'search engine preference saved');
+    const customSearch = await settings.checkSearch(preference);
     await settings.click('#close-settings');
     await until(() => !settings.page(), 'leaving Settings');
     await navigate('paper://settings/bookmarks');
@@ -167,7 +169,7 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
     await settings.click('#close-settings');
 
     await navigate('file:///C:/Windows/win.ini');
-    await until(() => inspect('!document.querySelector("#address-notice").hidden'), 'rejecting a local-file URL');
+    await checkNotice(window, until, 'Enter an HTTP or HTTPS web address');
     assert.equal(activeTab().view, undefined);
 
     await navigate(site);
@@ -236,7 +238,7 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
     assert.equal(activeTab().blocked, 0);
     assert.notEqual(await page().executeJavaScript('getComputedStyle(document.querySelector("#ad-slot")).display'), 'none');
     assert.deepEqual(JSON.parse(await fs.readFile(preference, 'utf8')), {
-      searchEngine: 'duckduckgo', siteExceptions: ['paper.test'],
+      searchEngine: 'duckduckgo', customSearch, siteExceptions: ['paper.test'],
     });
     toggleSite(activeTab());
     await until(() => !activeTab().loading && activeTab().blocked >= 2, 'site exception being removed');

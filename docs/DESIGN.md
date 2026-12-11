@@ -14,6 +14,14 @@ The start page centers the Paper wordmark, search field, and favorites. Pink, Bl
 
 Apple's Liquid Glass guidance inspired the translucent controls, bright edges, and press feedback. Zen Browser's compact mode informed the space given to browsing content. Paper uses its own layout, icon, palette, and start page. Reduced-motion and forced-color preferences are supported. [Apple Materials](https://developer.apple.com/design/human-interface-guidelines/materials) · [Apple WWDC design system](https://developer.apple.com/videos/play/wwdc2025/356/) · [Zen Compact Mode](https://docs.zen-browser.app/user-manual/compact-mode).
 
+## Dependent settings
+
+Show a dependent control in its section only while the feature that uses it is enabled. Preserve its saved value when the feature is turned off. Include hidden controls in Settings search and explain how to enable them. A search result opens the real control, where the user can save a value for later. The value takes effect when the feature is enabled. For example, choosing Custom reveals the custom search URL and keyword. A search for “custom search” can reveal either setting while another engine is selected.
+
+## Notifications
+
+Place temporary browser notifications in the bottom-left corner of the window. Keep the address bar clear and keep keyboard focus in the current page or control.
+
 ## Mark and type
 
 The mark is drawn from one silhouette with a cutout. Three coral and red faces turn a strip of paper into a lowercase “p.” The Windows icon and start-page logo use the same colors in every theme. Paper studies from the Bauhaus informed the relationship between the outer edge and the fold. Apple and Microsoft informed the emphasis on a silhouette that still reads at taskbar size. [Getty paper studies](https://www.getty.edu/news/developing-an-inner-feeling-for-materials-with-paper-modeling-at-the-bauhaus/) · [Apple app icons](https://developer.apple.com/design/human-interface-guidelines/app-icons) · [Microsoft app icons](https://learn.microsoft.com/en-us/windows/apps/design/iconography/app-icon-design)

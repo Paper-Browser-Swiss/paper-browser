@@ -1,5 +1,18 @@
 # Paper Windows build record
 
+## 0.2.9 Settings search and bottom-left notifications
+
+Built and installed on 11 December 2026 as a per-user Windows x64 update.
+
+| Artifact | Value |
+| --- | --- |
+| Installer | `Paper-Setup-0.2.9-x64.exe` |
+| Bytes | 126,631,669 |
+| SHA-256 | `1cbb8cbdc658c41b9a90f98fa604fdc37b41e8865800204da7e63848d7357764` |
+| Update assets | `paper-update.json` and `paper-update.sig` |
+
+All 23 unit tests and the Chromium smoke suite passed. Checks covered finding hidden settings from another section, showing prerequisites, saving inactive values, changing providers, and respecting private-window access. Notifications appeared at the bottom left in the browser and in Settings and could be dismissed. The signed manifest and installed binaries matched the build. The restart reopened all three tabs, including the Settings page.
+
 ## 0.2.8 addressable Settings and public repository
 
 Built and installed on 11 December 2026 as a per-user Windows x64 update.

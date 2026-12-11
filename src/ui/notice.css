@@ -1,0 +1,39 @@
+* { box-sizing: border-box; }
+body { margin: 0; overflow: hidden; }
+#notice-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-height: 44px;
+  padding: 10px 10px 10px 13px;
+  border: 1px solid var(--rim);
+  border-radius: 9px;
+  background: var(--panel);
+  color: var(--ink);
+}
+#notice-message {
+  flex: 1;
+  min-width: 0;
+  margin: 2px 0;
+  max-height: 148px;
+  overflow: auto;
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+button {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+button:hover { background: var(--hover); color: var(--ink); }
+button:focus-visible { outline: 2px solid var(--accent); }

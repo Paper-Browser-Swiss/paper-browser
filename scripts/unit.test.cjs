@@ -6,7 +6,7 @@ const { createHash } = require('node:crypto');
 const net = require('node:net');
 const test = require('node:test');
 const { FiltersEngine } = require('@ghostery/adblocker');
-const { addressTarget, resolveAddress, webURL } = require('../src/urls.cjs');
+const { addressTarget, resolveAddress, searchTarget, webURL } = require('../src/urls.cjs');
 const { readSettings, saveSettings } = require('../src/settings.cjs');
 const { passwordOrigin, validLogin } = require('../src/password-vault.cjs');
 const { Library } = require('../src/library.cjs');
@@ -140,6 +140,23 @@ test('legacy site exceptions survive adding or updating the search preference', 
   settings.searchEngine = 'brave';
   saveSettings(file, settings);
   assert.deepEqual(readSettings(file), { searchEngine: 'brave', siteExceptions: new Set(['example.org']) });
+});
+
+test('custom search preference survives choosing another provider and can be set before its URL', (test) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'paper-custom-search-test-'));
+  const file = path.join(directory, 'settings.json');
+  test.after(() => { fs.unlinkSync(file); fs.rmdirSync(directory); });
+  saveSettings(file, { searchEngine: 'custom', siteExceptions: new Set() });
+  const settings = readSettings(file);
+  assert.equal(settings.searchEngine, 'custom');
+  assert.equal(searchTarget('paper', settings.searchEngine, settings.customSearch), 'https://www.google.com/search?q=paper');
+  const customSearch = 'https://search.example.test/?q={query}';
+  saveSettings(file, { ...settings, searchEngine: 'bing', customSearch, searchKeyword: 'p' });
+  const saved = readSettings(file);
+  assert.equal(saved.customSearch, customSearch);
+  assert.equal(saved.searchKeyword, 'p');
+  assert.equal(searchTarget('paper', saved.searchEngine, saved.customSearch), 'https://www.bing.com/search?q=paper');
+  assert.equal(searchTarget('paper', 'custom', saved.customSearch), 'https://search.example.test/?q=paper');
 });
 
 test('former palette settings migrate to the new themes without an obsolete mode', (test) => {

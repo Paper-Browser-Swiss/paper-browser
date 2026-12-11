@@ -17,7 +17,7 @@ const { Permissions } = require('./permissions.cjs');
 const { Protection } = require('./protection.cjs');
 const { Updates } = require('./updates.cjs');
 const { Autofill } = require('./autofill.cjs');
-const { registerSettingsPages } = require('./settings-pages.cjs');
+const { parseSettingsURL, registerSettingsPages } = require('./settings-pages.cjs');
 const smokeTest = !app.isPackaged && process.argv.includes('--paper-smoke-test');
 
 app.setName('Paper');
@@ -51,8 +51,9 @@ let preserveStartupLinks;
 function recoverStartupLinks(file) {
   try {
     const links = JSON.parse(fs.readFileSync(file, 'utf8'));
-    return Array.isArray(links) ? links.slice(0, 20)
-      .map((url) => typeof url === 'string' && url.length <= 16_384 && webURL(url)?.href).filter(Boolean) : [];
+    if (!Array.isArray(links)) return [];
+    return links.slice(0, 20).filter((url) => typeof url === 'string' && url.length <= 16_384)
+      .map((url) => webURL(url)?.href || parseSettingsURL(url)?.url).filter(Boolean);
   } catch { return []; }
   finally {
     try { fs.rmSync(file, { force: true }); } catch { /* Continue opening the browser. */ }
@@ -184,7 +185,8 @@ async function start() {
     const window = tab.owner();
     if (window && !window.isDestroyed()) windows.get(window.webContents.id)?.passwordIntent(event, intent, url, value).catch(() => {});
   });
-  for (const [channel, method] of [['paper:suggestion-pick', 'pickSuggestion'], ['paper:dialog-response', 'respondToDialog']]) {
+  for (const [channel, method] of [['paper:suggestion-pick', 'pickSuggestion'], ['paper:dialog-response', 'respondToDialog'],
+    ['paper:notice-action', 'noticeAction']]) {
     ipcMain.on(channel, (event, ...args) => { for (const entry of windows.values()) entry[method](event, ...args); });
   }
   ipcMain.handle('paper:edit-favorite', (event, change) =>

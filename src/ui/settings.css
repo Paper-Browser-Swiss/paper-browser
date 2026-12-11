@@ -38,6 +38,38 @@ body.settings-document {
 .settings-content { min-width: 0; min-height: 0; overflow: auto; padding: clamp(28px, 6vh, 62px) clamp(18px, 5vw, 72px) 56px; }
 .settings-frame { position: relative; width: min(100%, 756px); margin-inline: auto; }
 .workspace-close { position: absolute; top: 1px; right: 0; color: var(--muted); }
+.settings-search {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  max-width: min(360px, calc(100% - 44px));
+  min-height: 38px;
+  margin-bottom: 22px;
+  padding: 0 11px;
+  border: 1px solid var(--settings-line);
+  border-radius: 9px;
+  background: var(--panel);
+  color: var(--muted);
+}
+.settings-search:focus-within { border-color: var(--accent); }
+.settings-search input { color: var(--ink); font-size: 13px; }
+#settings-result-list { margin: 0; padding: 0; list-style: none; }
+#settings-result-list li + li { margin-top: 6px; }
+#settings-result-list button {
+  display: grid;
+  width: 100%;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--settings-line);
+  border-radius: 8px;
+  background: var(--panel);
+  text-align: left;
+}
+#settings-result-list button:hover { background: var(--hover); }
+#settings-result-list strong { font-size: 13px; font-weight: 650; }
+#settings-result-list small { font-size: 12px; color: var(--muted); }
+.setting-line[data-search-match] { background: var(--hover); border-radius: 8px; }
+.setting-line .setting-dependency { color: var(--accent); }
 .pane-heading { padding-inline-end: 43px; margin-bottom: 24px; }
 .pane-heading h1 { font-size: clamp(32px, 4vw, 44px); line-height: 1.1; letter-spacing: -.052em; font-weight: 650; }
 .pane-heading h1:focus { outline: none; }
@@ -106,7 +138,6 @@ body.settings-document {
 .settings-content .history-list:empty { display: none; }
 .settings-content .tool-input { width: min(100%, 330px); margin-bottom: 9px; background: var(--panel); }
 .empty-state { padding: 19px 14px; border: 1px dashed var(--settings-line); border-radius: 10px; color: var(--muted); }
-.settings-notice { position: sticky; bottom: 0; width: fit-content; max-width: 100%; padding: 10px 14px; border: 1px solid var(--settings-line); border-radius: 9px; background: var(--panel); box-shadow: 0 5px 20px var(--shadow); }
 
 @media (max-width: 690px) {
   .settings-rail { padding-inline: 9px; }

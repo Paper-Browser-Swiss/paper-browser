@@ -1,0 +1,126 @@
+function createSettingsSearch(sections, navigation, navigate) {
+  const input = document.getElementById('settings-query');
+  const results = document.getElementById('settings-results');
+  const list = document.getElementById('settings-result-list');
+  const empty = document.getElementById('settings-results-empty');
+  const count = document.getElementById('settings-result-count');
+  const dependencies = {
+    'custom-search': 'Enable the custom search engine to use this setting.',
+    'clear-on-exit': 'Turn on “Clear selected data when Paper quits” to use this setting.',
+  };
+  let state;
+  let reveal;
+  let lastResults;
+  const entries = navigation.flatMap((link) => {
+    const section = link.dataset.section;
+    const pane = sections.find(({ id }) => id === section);
+    const group = link.textContent.trim();
+    const access = (element) => [link, element].some((node) => node.closest('[data-regular]')) ? 'regular' :
+      element.closest('[data-private-only]') ? 'private' : 'all';
+    const items = [...pane.querySelectorAll('.setting-line, .pane-actions button, .theme-picker')].map((element) => {
+      const title = element.getAttribute('aria-label') || element.querySelector('span, legend')?.childNodes[0]?.textContent.trim() || element.textContent.trim();
+      const help = element.querySelector('small')?.textContent || '';
+      return { element, section, group, title, access: access(element), dependency: element.dataset.requires,
+        words: [title, group, help, element.dataset.searchTerms].join(' ').toLowerCase() };
+    });
+    return [{ element: pane.querySelector('h1'), section, title: group, access: access(pane), words: group.toLowerCase() }, ...items];
+  });
+
+  for (const entry of entries.filter(({ dependency }) => dependency)) {
+    entry.control = entry.element.querySelector('[data-setting]');
+    entry.control.setAttribute('aria-label', entry.title);
+    const hint = document.createElement('small');
+    hint.className = 'setting-dependency';
+    hint.id = `requires-${entry.control.dataset.setting}`;
+    hint.textContent = dependencies[entry.dependency];
+    hint.hidden = true;
+    entry.element.querySelector('span').append(hint);
+    entry.hint = hint;
+  }
+
+  function available({ access }) {
+    return access === 'all' || (state.privateMode ? access === 'private' : access === 'regular');
+  }
+
+  function render() {
+    if (!state) return;
+    const terms = input.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const searching = terms.length > 0;
+    for (const pane of sections) pane.hidden = searching || state.panel !== pane.id;
+    for (const entry of entries) {
+      const selected = entry === reveal;
+      entry.element.toggleAttribute('data-search-match', selected && Boolean(entry.group));
+      if (entry.dependency) {
+        const locked = !state.settingAvailability[entry.dependency];
+        entry.element.hidden = !available(entry) || (locked && !selected);
+        entry.hint.hidden = !locked || !selected;
+        if (locked && selected) entry.control.setAttribute('aria-describedby', entry.hint.id);
+        else entry.control.removeAttribute('aria-describedby');
+      }
+    }
+    results.hidden = !searching;
+    if (!searching) { lastResults = undefined; return; }
+    const key = JSON.stringify([terms, state.privateMode, state.settingAvailability]);
+    if (key === lastResults) return;
+    lastResults = key;
+    const matches = entries.filter((entry) => available(entry) && terms.every((term) => entry.words.includes(term)));
+    const focused = list.contains(document.activeElement) && document.activeElement.dataset.result;
+    list.replaceChildren(...matches.map((entry) => {
+      const row = document.createElement('li');
+      const open = document.createElement('button');
+      const title = document.createElement('strong');
+      const detail = document.createElement('small');
+      open.type = 'button';
+      open.dataset.result = String(entries.indexOf(entry));
+      title.textContent = entry.title;
+      const locked = entry.dependency && !state.settingAvailability[entry.dependency];
+      detail.textContent = [entry.group, locked && dependencies[entry.dependency]].filter(Boolean).join(' · ');
+      detail.hidden = !detail.textContent;
+      open.append(title, detail);
+      open.addEventListener('click', () => {
+        input.value = '';
+        reveal = entry;
+        if (entry.section !== state.panel) navigate(entry.section);
+        else { render(); focusReveal(); }
+      });
+      row.append(open);
+      return row;
+    }));
+    if (focused) list.querySelector(`[data-result="${focused}"]`)?.focus();
+    count.textContent = `${matches.length} ${matches.length === 1 ? 'result' : 'results'}`;
+    empty.hidden = Boolean(matches.length);
+  }
+
+  function focusReveal() {
+    if (!reveal || reveal.section !== state.panel) return;
+    reveal.element.scrollIntoView({ block: 'nearest' });
+    const control = reveal.element.querySelector('input, select, button') || reveal.element;
+    control.focus({ preventScroll: true });
+  }
+
+  function clear() {
+    input.value = '';
+    reveal = undefined;
+    render();
+  }
+
+  input.addEventListener('input', () => { reveal = undefined; render(); });
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') clear();
+    const first = !results.hidden && list.querySelector('button');
+    if (!first) return;
+    if (event.key === 'Enter') { event.preventDefault(); first.click(); }
+    if (event.key === 'ArrowDown') { event.preventDefault(); first.focus(); }
+  });
+
+  return {
+    clear,
+    update(next) {
+      const changing = state && state.panel !== next.panel;
+      if (changing && reveal?.section !== next.panel) reveal = undefined;
+      state = next;
+      render();
+      if (changing) focusReveal();
+    },
+  };
+}

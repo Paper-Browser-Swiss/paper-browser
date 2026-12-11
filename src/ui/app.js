@@ -6,7 +6,6 @@ const tabElements = new Map();
 const act = (name, value) => window.paper.action(name, value);
 let currentState;
 let addressEdited = false;
-let addressErrorTimer;
 let suggestionState;
 let inlineEdit;
 let lastSuggestionEdit = 0;
@@ -103,7 +102,6 @@ function render(state) {
     addressEdited = false;
     lastSuggestionEdit++;
     renderSuggestions(null);
-    byId('address-notice').hidden = true;
   }
   currentState = state;
   const { active } = state;
@@ -297,10 +295,7 @@ for (const id of ['protection', 'menu']) {
   });
 }
 
-address.addEventListener('input', () => {
-  addressEdited = true;
-  byId('address-notice').hidden = true;
-});
+address.addEventListener('input', () => { addressEdited = true; });
 address.addEventListener('focus', () => { if (!addressEdited) address.select(); });
 address.addEventListener('blur', () => { if (!addressEdited) address.scrollLeft = 0; });
 bindSearch(byId('address-form'), address, address.closest('.address'));
@@ -308,13 +303,4 @@ bindSearch(byId('search-form'), search);
 
 window.paper.onState(render);
 window.paper.onSuggestions(renderSuggestions);
-function showNotice(message) {
-  const notice = byId('address-notice');
-  notice.textContent = message;
-  notice.hidden = false;
-  clearTimeout(addressErrorTimer);
-  addressErrorTimer = setTimeout(() => { notice.hidden = true; }, 4500);
-}
-window.paper.onAddressError(() => showNotice('Enter an HTTP or HTTPS web address, or a search query.'));
-window.paper.onNotice(showNotice);
 window.paper.ready();

@@ -516,21 +516,6 @@ h1 { font-weight: 650; font-size: clamp(48px, 5.4vw, 65px); letter-spacing: -.05
   white-space: nowrap;
 }
 
-.address-notice {
-  position: absolute;
-  top: calc(var(--tab-height) + 5px);
-  left: 76px;
-  z-index: 3;
-  background: var(--canvas);
-  color: var(--ink);
-  font-size: 12px;
-  padding: 8px 10px;
-  border: 1px solid var(--rim);
-  border-radius: 5px;
-  box-shadow: 0 2px 9px var(--shadow);
-  pointer-events: none;
-}
-
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   .chrome, .search { backdrop-filter: none; }
   .favorite-link, .favorite-add { background: var(--panel); }

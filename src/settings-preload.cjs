@@ -8,5 +8,4 @@ contextBridge.exposeInMainWorld('paper', {
   editFavorite: (change) => ipcRenderer.invoke('paper:edit-favorite', change),
   onState: (callback) => on('paper:state', callback),
   onSavedPasswords: (callback) => on('paper:saved-passwords', callback),
-  onNotice: (callback) => on('paper:notice', callback),
 });

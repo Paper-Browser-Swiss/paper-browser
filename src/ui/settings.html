@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="/assets/style.css">
   <link rel="stylesheet" href="/assets/settings.css">
   <script src="/assets/library.js" defer></script>
+  <script src="/assets/settings-search.js" defer></script>
   <script src="/assets/settings.js" defer></script>
 </head>
 <body class="settings-document">
@@ -31,12 +32,19 @@
   <main id="settings-content" class="settings-content">
     <div class="settings-frame">
       <button id="close-settings" class="icon-button workspace-close" type="button" title="Close settings" aria-label="Close settings"><span class="glyph" aria-hidden="true">&#xE8BB;</span></button>
+      <label class="settings-search" for="settings-query"><span class="glyph" aria-hidden="true">&#xE721;</span><input type="search" id="settings-query" placeholder="Search settings" aria-label="Search settings" autocomplete="off" spellcheck="false"></label>
+      <section id="settings-results" class="settings-pane" aria-labelledby="results-title" hidden>
+        <header class="pane-heading"><h1 id="results-title">Search results</h1></header>
+        <p id="settings-result-count" class="visually-hidden" role="status"></p>
+        <p id="settings-results-empty" class="empty-state" hidden>No matching settings.</p>
+        <ul id="settings-result-list"></ul>
+      </section>
       <section id="settings" class="settings-pane" aria-labelledby="general-title" hidden>
         <header class="pane-heading"><h1 id="general-title" tabindex="-1">General</h1></header>
         <div class="settings-group">
-          <label class="setting-line" for="search-engine"><span>Search engine<small>Used by the address bar and start page.</small></span><select id="search-engine"></select></label>
-          <label class="setting-line" data-regular><span>Custom search URL</span><input data-setting="customSearch" placeholder="https://example.com/search?q={query}"></label>
-          <label class="setting-line" data-regular><span>Custom search keyword</span><input data-setting="searchKeyword" placeholder="Keyword"></label>
+          <label class="setting-line" for="search-engine"><span>Search engine<small id="search-engine-help">Used by the address bar and start page.</small></span><select id="search-engine"></select></label>
+          <label class="setting-line" data-regular data-requires="custom-search" hidden><span>Custom search URL</span><input data-setting="customSearch" placeholder="https://example.com/search?q={query}"></label>
+          <label class="setting-line" data-regular data-requires="custom-search" hidden><span>Custom search keyword</span><input data-setting="searchKeyword" placeholder="Keyword"></label>
         </div>
         <div data-regular>
           <h2 class="group-heading">Startup</h2>
@@ -76,9 +84,9 @@
         <div class="settings-group">
           <div class="setting-line"><span>Clear browsing data<small>History, cookies, cache, and site storage.</small></span><button id="clear-data" class="settings-button" type="button" data-action="clear-data">Clear data</button></div>
           <label class="setting-line"><span>Clear selected data when Paper quits</span><input type="checkbox" data-setting="clearOnExit"></label>
-          <label class="setting-line"><span>Cookies and site data</span><input type="checkbox" data-setting="clearExitCookies"></label>
-          <label class="setting-line"><span>Cached files</span><input type="checkbox" data-setting="clearExitCache"></label>
-          <label class="setting-line"><span>Search and browsing history</span><input type="checkbox" data-setting="clearExitHistory"></label>
+          <label class="setting-line" data-requires="clear-on-exit" data-search-terms="clear on exit" hidden><span>Cookies and site data</span><input type="checkbox" data-setting="clearExitCookies"></label>
+          <label class="setting-line" data-requires="clear-on-exit" data-search-terms="clear on exit" hidden><span>Cached files</span><input type="checkbox" data-setting="clearExitCache"></label>
+          <label class="setting-line" data-requires="clear-on-exit" data-search-terms="clear on exit" hidden><span>Search and browsing history</span><input type="checkbox" data-setting="clearExitHistory"></label>
         </div>
         <h2 class="group-heading">Filter lists</h2>
         <div class="settings-group"><label class="setting-line"><span>Refresh bundled filters automatically</span><input type="checkbox" data-setting="autoFilterUpdates"></label></div>
@@ -154,7 +162,6 @@
           <div class="pane-actions"><button class="settings-button" type="button" data-action="update-check">Check for update</button></div>
         </div>
       </section>
-      <p id="settings-notice" class="settings-notice" role="status" hidden></p>
     </div>
   </main>
 </body>

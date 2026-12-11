@@ -12,6 +12,7 @@ const { passwordOrigin } = require('./password-vault.cjs');
 const { Passwords } = require('./passwords.cjs');
 const { Suggestions } = require('./suggestions.cjs');
 const { Dialogs } = require('./dialogs.cjs');
+const { Notices } = require('./notices.cjs');
 const { Library } = require('./library.cjs');
 const { PDF_LIMIT } = require('./documents.cjs');
 const { chooseText, saveText, readBookmarks, writeBookmarks, readLogins } = require('./transfer.cjs');
@@ -52,6 +53,7 @@ async function createBrowserWindow(services, options = {}) {
   let passwords;
   let suggestions;
   let dialogs;
+  let notices;
   let favicons;
   let panel = '';
   let settingsView;
@@ -114,12 +116,13 @@ async function createBrowserWindow(services, options = {}) {
       searchHistory: panel === 'history' ? library.history : [],
       searchEngine: settings.searchEngine,
       searchEngines,
+      settingAvailability: panel ? { 'custom-search': settings.searchEngine === 'custom', 'clear-on-exit': Boolean(settings.clearOnExit) } : undefined,
       tabs: [...tabs.values()].map(({ id, title, url, sections, favicon, audible, muted }) =>
         ({ id, title, hasPage: Boolean(url || sections), favicon, audible, muted })),
       downloads: panel === 'downloads' && !privateMode ? services.downloads.list() : [],
       visitHistory: panel === 'history' ? library.pages : [],
       find: Boolean(find),
-      options: preferenceSections.has(panel) ? {
+      options: panel ? {
         theme: services.settings.theme || DEFAULT_THEME,
         startupPage: settings.startupPage || '', homePage: settings.homePage || '', restoreSession: settings.restoreSession !== false,
         httpsOnly: Boolean(settings.httpsOnly), blockThirdPartyCookies: Boolean(settings.blockThirdPartyCookies),
@@ -154,6 +157,7 @@ async function createBrowserWindow(services, options = {}) {
 
   function layout() {
     dialogs?.layout();
+    notices?.layout();
     if (!window || !attached) return;
     const [width, height] = window.getContentSize();
     const y = activeTab()?.fullscreen || browserFullscreen ? 0 : CHROME_HEIGHT + (find ? 42 : 0) + bookmarkBarHeight;
@@ -170,6 +174,7 @@ async function createBrowserWindow(services, options = {}) {
     if (view) {
       window.contentView.addChildView(view);
       layout();
+      notices.raise();
       dialogs.raise();
     }
   }
@@ -835,8 +840,7 @@ async function createBrowserWindow(services, options = {}) {
   }
 
   function notice(message) {
-    if (window && !window.isDestroyed()) window.webContents.send('paper:notice', message);
-    if (panel) sendSettings('paper:notice', message);
+    if (!closing) notices.show(message);
   }
 
   function updateLibrary(operation) {
@@ -890,7 +894,7 @@ async function createBrowserWindow(services, options = {}) {
     }
     let destination;
     if (typeof value === 'string' && value.length <= 16_384) {
-      const keyword = settings.searchKeyword;
+      const keyword = settings.searchEngine === 'custom' && settings.searchKeyword;
       const query = keyword && value.toLowerCase().startsWith(keyword + ' ') && value.slice(keyword.length).trim();
       destination = query && settings.customSearch ? { url: searchTarget(query, 'custom', settings.customSearch), query } :
         resolveAddress(value, settings.searchEngine, settings.customSearch);
@@ -898,7 +902,7 @@ async function createBrowserWindow(services, options = {}) {
     if (destination) visit(destination);
     else {
       suggestions.clear();
-      window.webContents.send('paper:address-error');
+      notice('Enter an HTTP or HTTPS web address, or a search query.');
     }
   }
 
@@ -935,7 +939,7 @@ async function createBrowserWindow(services, options = {}) {
 
   function changeSearchEngine(engine) {
     if (privateMode) return;
-    if ((!isSearchEngine(engine) && !(engine === 'custom' && settings.customSearch)) || engine === settings.searchEngine) return;
+    if ((!isSearchEngine(engine) && engine !== 'custom') || engine === settings.searchEngine) return;
     try {
       saveSettings(settingsPath, { ...settings, searchEngine: engine });
       settings.searchEngine = engine;
@@ -950,7 +954,6 @@ async function createBrowserWindow(services, options = {}) {
     const valid = validateSetting(name, value);
     if (valid === undefined) { notice('Enter a valid value for this setting.'); publish(); return; }
     const next = { ...settings, [name]: valid };
-    if (name === 'customSearch' && !valid && next.searchEngine === 'custom') next.searchEngine = 'google';
     try {
       saveSettings(settingsPath, next);
       Object.assign(settings, next);
@@ -1444,6 +1447,7 @@ async function createBrowserWindow(services, options = {}) {
     else openLibraryItem(item);
   }, theme);
   dialogs = new Dialogs(window, { ...tabSettings, session: chromeSession }, TAB_ROW_HEIGHT, () => suggestions.clear(), theme);
+  notices = new Notices(window, { ...tabSettings, session: chromeSession }, theme);
   const updateTheme = () => {
     if (window && !window.isDestroyed()) window.setTitleBarOverlay(overlay());
   };
@@ -1459,6 +1463,7 @@ async function createBrowserWindow(services, options = {}) {
     clearInterval(tabDetachment?.timer);
     tabDetachment = undefined;
     dialogs.dispose();
+    notices.dispose();
     suggestions.dispose();
     nativeTheme.off('updated', updateTheme);
     passwords.dispose();
@@ -1508,6 +1513,7 @@ async function createBrowserWindow(services, options = {}) {
       if (suggestions.isSender(event)) suggestions.pick(token, index);
     },
     respondToDialog: (event, token, response) => dialogs.receive(event, token, response),
+    noticeAction: (event, action, value) => notices.receive(event, action, value),
   };
   services.register(api);
   installShortcuts(window.webContents);

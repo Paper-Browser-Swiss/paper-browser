@@ -27,7 +27,7 @@ function readSettings(file) {
     saved = {};
   }
   const result = {
-    searchEngine: isSearchEngine(saved?.searchEngine) || (saved?.searchEngine === 'custom' && customSearchURL(saved.customSearch))
+    searchEngine: isSearchEngine(saved?.searchEngine) || saved?.searchEngine === 'custom'
       ? saved.searchEngine : DEFAULT_SEARCH_ENGINE,
     siteExceptions: new Set(Array.isArray(saved?.siteExceptions)
       ? saved.siteExceptions.filter((key) => typeof key === 'string')
