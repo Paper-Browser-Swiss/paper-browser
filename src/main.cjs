@@ -10,6 +10,7 @@ const { readSettings, saveSettings } = require('./settings.cjs');
 const { PasswordVault } = require('./password-vault.cjs');
 const { Library } = require('./library.cjs');
 const { createBrowserWindow, uiRoot } = require('./browser-window.cjs');
+const { popupOpener } = require('./page-windows.cjs');
 const { SessionState, writeJSON, readWindows } = require('./session-state.cjs');
 const { Documents } = require('./documents.cjs');
 const { Downloads } = require('./downloads.cjs');
@@ -258,7 +259,7 @@ async function start() {
       videoSites.has(site) && !tab.settings.siteExceptions.has(site));
   });
   ipcMain.on('paper:restrict-fingerprinting', (event) => {
-    const tab = guests.get(event.sender.id);
+    const tab = guests.get(event.sender.id) || popupOpener(event.sender);
     event.returnValue = Boolean(tab?.settings.fingerprintProtection && event.senderFrame);
   });
   ipcMain.on('paper:password-intent', (event, intent, url, value) => {

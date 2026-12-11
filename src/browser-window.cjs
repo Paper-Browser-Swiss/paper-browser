@@ -22,7 +22,8 @@ const { safeSelector } = require('./protection.cjs');
 const { Favicons } = require('./favicons.cjs');
 const { WEB_STORE, storeExtensionId, stageStoreExtension, removeStoreDirectory } = require('./web-store.cjs');
 const { settingsPage, parseSettingsURL, preferenceSections, privateSections } = require('./settings-pages.cjs');
-const { siteOrigin, sitePermissionRows, validPermission, permissionValue } = require('./site-permissions.cjs');
+const { siteOrigin, sitePermissionRows, validPermission } = require('./site-permissions.cjs');
+const { installPageWindows } = require('./page-windows.cjs');
 
 const TAB_ROW_HEIGHT = 34;
 const CHROME_HEIGHT = 76;
@@ -530,13 +531,8 @@ async function createBrowserWindow(services, options = {}) {
     tab.owner = () => window;
     tab.showDialog = (options) => dialogs.show(options);
     tab.fail = (url, message) => markFailed(tab, url, message);
-    page.setWindowOpenHandler(({ url, disposition, postBody }) => {
-      const popupAllowed = disposition === 'new-window' && tab.isForeground() &&
-        permissionValue(settings, siteOrigin(tab.url), 'popups') === 'allow';
-      if (!postBody && webURL(url) && (popupAllowed || ['foreground-tab', 'background-tab'].includes(disposition))) {
-        addTab(url, disposition !== 'background-tab' && tab.id === activeId && !dialogs.isOpen);
-      }
-      return { action: 'deny' };
+    installPageWindows(page, tab, on, { ...tabSettings, session: browsing }, (url, foreground) => {
+      addTab(url, foreground && tab.id === activeId && !dialogs.isOpen);
     });
     on('will-frame-navigate', (event) => {
       if (event.isMainFrame && (tab.source || !canNavigate(tab, event.url))) event.preventDefault();

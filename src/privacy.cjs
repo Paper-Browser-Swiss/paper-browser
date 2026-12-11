@@ -5,6 +5,7 @@ const { FiltersEngine, Request } = require('@ghostery/adblocker');
 const { getDomain } = require('tldts');
 const { webURL } = require('./urls.cjs');
 const { permissionValue } = require('./site-permissions.cjs');
+const { popupOpener } = require('./page-windows.cjs');
 const { filterLists, filterResources } = require('./filter-sources.cjs');
 
 const videoSites = new Set(['youtube.com', 'youtube-nocookie.com']);
@@ -101,7 +102,7 @@ function configureSession(browsing, engine, tabs, settings, { threat, permission
   browsing.webRequest.onBeforeRequest(urls, (details, respond) => {
     const { url, resourceType, webContentsId, frame, initiatorOrigin } = details;
     const tab = tabs.get(webContentsId);
-    const preferences = tab?.settings || settings;
+    const preferences = tab?.settings || popupOpener(details.webContents)?.settings || settings;
     if (url.startsWith('devtools:')) {
       const bundled = url.startsWith('devtools://devtools/bundled/') && details.webContents?.getType() === 'remote';
       return respond({ cancel: !bundled });
@@ -146,7 +147,7 @@ function configureSession(browsing, engine, tabs, settings, { threat, permission
     if (details.resourceType === 'mainFrame') return false;
     const tab = tabs.get(details.webContentsId);
     const page = tab?.url || details.frame?.top?.url;
-    const preferences = tab?.settings || settings;
+    const preferences = tab?.settings || popupOpener(details.webContents)?.settings || settings;
     const override = permissionValue(preferences, tab?.siteOrigin ?? webURL(page)?.origin, 'cookies');
     if (override === 'allow' || (override === 'default' && !preferences.blockThirdPartyCookies)) return false;
     const source = tab?.siteDomain ?? siteKey(page);

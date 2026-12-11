@@ -23,7 +23,7 @@
   const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
   let state;
   const siteControls = new Map();
-  const permissionLabels = { ask: 'Ask', allow: 'Allow', block: 'Block' };
+  const permissionLabels = { ask: 'Ask', allow: 'Allow', block: 'Block', interaction: 'After interaction' };
   const settingsSearch = createSettingsSearch(sections, navigation, (section) => act('settings-section', section));
 
   function button(label, callback) {

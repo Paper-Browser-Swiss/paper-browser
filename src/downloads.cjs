@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const { randomUUID } = require('node:crypto');
 const { shell } = require('electron');
 const { writeJSON } = require('./session-state.cjs');
+const { popupOpener } = require('./page-windows.cjs');
 
 const riskyFile = (name) => /\.(?:ade|appimage|appx|bat|cab|cmd|com|command|cpl|deb|desktop|dll|dmg|exe|hta|iso|js|jse|lnk|msi|msix|msixbundle|msp|pif|pkg|ps1|reg|rpm|run|scr|sh|vbe|vbs|wsf)$/i.test(name);
 
@@ -34,7 +35,7 @@ class Downloads {
 
   attach(session, privateMode) {
     session.on('will-download', (_event, item, contents) => {
-      const tab = this.guests.get(contents?.id);
+      const tab = this.guests.get(contents?.id) || popupOpener(contents);
       if (!tab) return; // Internal saves and fixture downloads have their own handling.
       const filename = item.getFilename();
       if (item.getURLChain().some((url) => this.threat(url))) {

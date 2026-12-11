@@ -55,7 +55,15 @@ async function expandedChecks({ services, window, activeTab, inspect, site, unti
   assert.notEqual(privateWindow.activeTab().view.webContents.session, page().session);
   assert.equal(privateWindow.activeTab().view.webContents.session.storagePath, null);
   assert.ok(!services.library.pages.some((entry) => entry.url.endsWith('/private-fixture')));
+  const privatePage = privateWindow.activeTab().view.webContents;
+  privateWindow.settings.permissions[site] = { popups: true };
+  let privatePopup;
+  privatePage.once('did-create-window', child => { privatePopup = child; });
+  await privatePage.executeJavaScript('window.open("/next", "_blank", "popup"); undefined');
+  await until(() => privatePopup?.isVisible(), 'private popup opened');
+  assert.equal(privatePopup.webContents.session, privatePage.session);
   privateWindow.window.close();
+  await until(() => privatePopup.isDestroyed(), 'popup closes with its private opener');
 
   services.protection.domains.add('phish.paper.test');
   const blockedURL = site.replace('www.', 'phish.') + '/test-phishing-warning';

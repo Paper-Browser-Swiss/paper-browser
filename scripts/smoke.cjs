@@ -567,10 +567,55 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
       if (!wasVisible) window.hide();
     }
     const current = activeTab();
-    const pop = () => page().executeJavaScript('window.open("/next", "test-popup", "popup=yes,width=450,height=350"); null', true);
-    await pop();
-    await wait(80);
-    assert.equal(await tabCount(1), true, 'pop-up windows are blocked by default');
+    const identity = site.replace('www.', 'accounts.');
+    const popup = () => BrowserWindow.getAllWindows().find(child => child !== window);
+    const pop = () => page().executeJavaScript(
+      'window.open("/next", "test-popup", "popup=yes,width=450,height=350") !== null');
+    assert.equal(await pop(), false, 'the default blocks unsolicited windows');
+    window.show();
+    window.focus();
+    page().focus();
+    await until(() => window.isFocused(), 'login page has focus');
+    const signIn = async () => {
+      const position = await page().executeJavaScript(`(() => {
+        const button = document.createElement('button');
+        button.textContent = 'Sign in';
+        button.style.cssText = 'position:fixed;top:25px;left:30px;z-index:10';
+        addEventListener('message', event => {
+          if (event.origin === ${JSON.stringify(identity)} && event.source === window.signInPopup) {
+            window.loginResult = event.data;
+          }
+        }, { once: true });
+        button.onclick = () => {
+          window.signInPopup = window.open(${JSON.stringify(identity + '/next')}, 'login', 'popup,width=450,height=350');
+          window.popupAttempt = Boolean(window.signInPopup);
+          button.remove();
+        };
+        window.popupAttempt = undefined;
+        document.body.append(button);
+        const rect = button.getBoundingClientRect();
+        return { x: Math.round(rect.x + 6), y: Math.round(rect.y + 6) };
+      })()`);
+      for (const type of ['mouseDown', 'mouseUp']) {
+        page().sendInputEvent({ type, ...position, button: 'left', clickCount: 1 });
+      }
+      await until(() => page().executeJavaScript('window.popupAttempt !== undefined'), 'login button received the click');
+    };
+    await signIn();
+    await until(() => popup()?.isVisible() && popup().webContents.getURL() === identity + '/next', 'login opens a separate window');
+    const login = popup();
+    assert.equal(login.webContents.session, page().session);
+    assert.equal(await tabCount(1), true);
+    await until(() => login.getTitle().includes(identity), 'native title shows the login origin');
+    assert.equal(await login.webContents.executeJavaScript(
+      '!!opener && typeof paper === "undefined" && typeof require === "undefined" && typeof process === "undefined"'), true);
+    assert.equal(await login.webContents.executeJavaScript('window.open("/next", "_blank", "popup") === null'), true);
+    await login.webContents.executeJavaScript('opener.postMessage("signed-in", ' + JSON.stringify(site) + ')');
+    await until(() => page().executeJavaScript('window.loginResult === "signed-in"'), 'cross-origin popup callback');
+    await login.webContents.executeJavaScript('setTimeout(() => window.close(), 0); undefined');
+    await until(() => login.isDestroyed(), 'the login window closes itself');
+    assert.equal(activeTab(), current);
+    window.hide();
     await click('#connection');
     await panels.waitForDialog('Site information');
     await panels.respond('Site settings');
@@ -591,16 +636,36 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
     })()`);
     assert.equal(await settings.inspect('document.querySelector("[data-permission=camera] option[value=allow]") === null'), true);
     assert.equal(await settings.inspect('document.querySelector("[data-permission=camera] option[value=default]").textContent'), 'Default (Block)');
+    assert.equal(await settings.inspect('document.querySelector("[data-permission=popups] option[value=default]").textContent'),
+      'Default (After interaction)');
+    await changeSite('popups', 'block');
+    await until(() => services.settings.permissions?.[site]?.popups === false, 'explicit popup block');
+    await settings.click('#close-settings');
+    await until(() => activeTab() === current, 'site settings returns to the original tab');
+    window.show();
+    window.focus();
+    page().focus();
+    await until(() => window.isFocused(), 'focused site with popups blocked');
+    await signIn();
+    assert.equal(await page().executeJavaScript('window.popupAttempt'), false, 'explicit block overrides the click');
+    assert.equal(popup(), undefined);
+    window.hide();
+    await click('#connection');
+    await panels.waitForDialog('Site information');
+    await panels.respond('Site settings');
+    await until(() => settings.visible('site'), 'reopened popup settings');
     await changeSite('popups', 'allow');
     await changeSite('cookies', 'block');
     await until(() => services.settings.permissions?.[site]?.popups === true &&
       services.settings.permissions?.[site]?.cookies === false, 'site overrides save by origin');
     await settings.click('#close-settings');
     await until(() => activeTab() === current, 'site settings returns to the original tab');
-    await pop();
-    await until(() => tabCount(2), 'allowed pop-up opens in a Paper tab');
-    await click('.tab.active .tab-close');
-    await until(() => activeTab() === current && tabCount(1), 'closing the pop-up returns to the original tab');
+    assert.equal(await pop(), true, 'explicit allow supports scripted popups');
+    await until(() => popup()?.isVisible() && popup().webContents.getURL() === site + '/next', 'allowed popup is visible');
+    popup().close();
+    await until(() => !popup(), 'closing the popup returns to the original tab');
+    assert.equal(activeTab(), current);
+    assert.equal(await tabCount(1), true);
     await click('#connection');
     await panels.waitForDialog('Site information');
     await panels.respond('Site settings');

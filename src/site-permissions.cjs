@@ -7,7 +7,7 @@ const sitePermissions = Object.freeze({
   notifications: { label: 'Notifications', secure: true },
   clipboard: { label: 'Read clipboard', secure: true },
   screen: { label: 'Screen sharing', secure: true, picker: true },
-  popups: { label: 'Pop-up windows', fallback: 'block' },
+  popups: { label: 'Pop-up windows', fallback: 'interaction' },
   cookies: { label: 'Cross-site cookies on requests', fallback: 'cookies' },
 });
 

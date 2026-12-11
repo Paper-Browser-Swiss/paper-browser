@@ -1,5 +1,21 @@
 # Paper Windows build record
 
+## 0.4.0-beta.31 Sign-in windows, tab previews and address selection
+
+Built for Windows x64 on 11 December 2026.
+
+| Artifact | Value |
+| --- | --- |
+| Installer | `Paper-Setup-0.4.0-beta.31-x64.exe` |
+| Bytes | 127,542,977 |
+| SHA-256 | `b9b15dacecc5f9a60f6726f11e2eabe877405024fd9972104d4393aadc5222b0` |
+
+- Beta 29 clears the address selection when a webpage or Settings takes focus. The interaction test checks the full URL, an edited draft and an inline completion.
+- Beta 30 keeps a tab preview visible while the pointer passes over the close or audio button or rests on an adjacent tab. The regression test reproduced the disappearing card before the fix.
+- Beta 31 opens a separate native window for sign-in requests. On GeoGuessr, clicking the embedded Google button opened a 590 × 830 window at accounts.google.com with the email or phone field. Testing stopped before entering account details. Local tests verified a cross-origin callback, popup self-close, the per-site overrides and private-session isolation with cleanup on opener close.
+
+All 29 unit tests passed on Windows. The Windows and Linux interaction suites passed. The packaged Windows browser loaded a local page and exited cleanly. The update signature, installer size and digest verified against the Beta 28 update path.
+
 ## 0.4.0-beta.28 Desktop builds and performance
 
 Built for Windows x64 on 11 December 2026. The same source targets macOS on Apple silicon and Intel, and Linux x64. [Desktop builds and performance measurements](DESKTOP.md)
