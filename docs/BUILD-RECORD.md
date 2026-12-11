@@ -1,6 +1,20 @@
 # Paper Windows build record
 
-For the cross-platform preview based on Beta 27, see [desktop builds and performance measurements](DESKTOP.md).
+## 0.4.0-beta.28 Desktop builds and performance
+
+Built for Windows x64 on 11 December 2026. The same source targets macOS on Apple silicon and Intel, and Linux x64. [Desktop builds and performance measurements](DESKTOP.md)
+
+| Artifact | Value |
+| --- | --- |
+| Installer | `Paper-Setup-0.4.0-beta.28-x64.exe` |
+| Bytes | 127,542,193 |
+| SHA-256 | `fb056b17576b7696459bb7aa4839052fc3b16e26dc7633cac757ce3d6f5bc9ff` |
+
+Restored windows load their selected page first. Paper reuses local search data, sends bookmark changes only when needed and renders large collections in batches. Protection data is prepared at build time. Windows update downloads stream to disk while Paper checks the size and digest.
+
+All 29 unit tests, the Windows interaction suite and the desktop checks passed. Restoring 100 tabs created one live webpage. After 12 tab open and close cycles and window cleanup, the view count returned to baseline. The packaged filter worker loaded its rules and compiled a custom rule. The updater accepted the signed Beta 28 manifest from Beta 27 and verified the Windows installer size and SHA-256.
+
+Each requested change gets its own version bump and commit. [Project rules](../AGENTS.md)
 
 ## 0.3.0-beta.27 Toolbar popup backgrounds
 

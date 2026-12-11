@@ -35,10 +35,10 @@ From Beta 11, startup and manual updates open a small Windows window with the th
 
 On Paper 0.2.x, download and install the first beta once to join the beta update channel. Beta builds check published release tags and accept newer signed beta or final builds. Stable builds follow GitHub’s latest full release. [Paper releases](https://github.com/Paper-Browser-Swiss/paper-browser/releases) · [GitHub release asset URLs](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases)
 
-1. Increment the version and build the Windows installer with `npm run dist`.
+1. Give every change a version bump and a dedicated commit as described in the [project rules](../AGENTS.md). Build the Windows installer for that version with `npm run dist`. Use the same commit for the native macOS and Linux packages. [Desktop builds](DESKTOP.md)
 2. Set `PAPER_UPDATE_SIGN_KEY` to the local path of the Ed25519 private release key. The matching public key is in `src/update-public.pem`. For the initial build on this PC, the private key is `work/paper-release-signing-key.pem`, beside the `Paper` checkout. Back it up securely and keep it out of Git and release assets.
 3. Run `node scripts/sign-update.cjs`. It writes `dist/paper-update.json` and `dist/paper-update.sig` for the Windows installer in `dist`.
-4. Create a GitHub Release tagged `v<version>` on `Paper-Browser-Swiss/paper-browser` and attach `Paper-Setup-<version>-x64.exe`, `paper-update.json`, and `paper-update.sig`. Mark beta builds as pre-releases before publishing them.
+4. Tag the tested commit on `main` as `v<version>`. Create a draft GitHub Release on `Paper-Browser-Swiss/paper-browser` with that tag. Attach `Paper-Setup-<version>-x64.exe`, `paper-update.json`, `paper-update.sig`, both Mac disk images and the Linux AppImage. Verify each asset against the build. Mark beta builds as pre-releases before publishing them.
 
 Paper verifies the detached Ed25519 signature before trusting the version or downloading an installer. It then checks the installer’s exact size and SHA-256 hash. The updater accesses the public feed without a GitHub token. Authenticode adds a publisher identity Windows can verify when someone downloads or runs the standalone installer.
 

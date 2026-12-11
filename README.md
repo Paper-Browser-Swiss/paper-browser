@@ -4,8 +4,7 @@ Paper is a browser for Windows, macOS and Linux built on Chromium via Electron. 
 
 ## Use Paper
 
-- Get the native builds for this branch from the artifacts of a successful [desktop workflow run](https://github.com/Paper-Browser-Swiss/paper-browser/actions/workflows/desktop.yml). These previews use the Beta 27 version number.
-- For the published version, download the Windows x64 installer, then launch **Paper** from its Start menu or desktop shortcut. [Paper releases](https://github.com/Paper-Browser-Swiss/paper-browser/releases)
+- Download the Windows x64 installer, the macOS disk image for Apple silicon or Intel, or the Linux x64 AppImage. Choose the latest beta for your platform. [Paper releases](https://github.com/Paper-Browser-Swiss/paper-browser/releases) · [Installation details](docs/DESKTOP.md#build-and-run)
 - Type a website or search into either address field. Google is the default. Change it in **Paper menu → Settings** to DuckDuckGo, Brave Search, or Bing.
 - Open `paper://settings/` from the address bar or press **Ctrl+,**. The sidebar brings together browser preferences, bookmarks, history, downloads, and extensions. You can open any section directly, such as `paper://settings/bookmarks`.
 - Use **Search settings** to find controls across sections, including settings for features that are turned off. Paper keeps those values for the next time you enable the feature.
@@ -61,10 +60,12 @@ Hold **Ctrl** and scroll over a webpage, Settings, or the address bar to change 
 
 ## Develop and build
 
+Give each requested change its own version bump and commit. [Project rules](AGENTS.md)
+
 Use Git, Node.js 24 and npm on the target operating system. The first setup downloads Electron and the build tools. Install dependencies separately on each machine.
 
 ~~~sh
-git clone --branch feature/performance-and-cross-platform https://github.com/Paper-Browser-Swiss/paper-browser.git
+git clone https://github.com/Paper-Browser-Swiss/paper-browser.git
 cd paper-browser
 npm ci
 npm start
@@ -78,6 +79,6 @@ npm run test:smoke
 npm run dist
 ~~~
 
-The same source builds a per-user Windows x64 installer, a macOS disk image for the build machine’s architecture, or a Linux AppImage in `dist`. The development and build commands compile the checked-in protection lists before launch or packaging. See [desktop previews and performance measurements](docs/DESKTOP.md) for requirements and test coverage.
+The same source builds a per-user Windows x64 installer, a macOS disk image for the build machine’s architecture, or a Linux AppImage in `dist`. The development and build commands compile the checked-in protection lists before launch or packaging. See [desktop builds and performance measurements](docs/DESKTOP.md) for requirements and test coverage.
 
 See the [Paper 0.2 feature and release guide](docs/PAPER-0.2.md), [architecture and privacy](docs/ARCHITECTURE.md), [design and assets](docs/DESIGN.md), [third-party notices](docs/THIRD-PARTY.md), and the [Windows build and verification record](docs/BUILD-RECORD.md).

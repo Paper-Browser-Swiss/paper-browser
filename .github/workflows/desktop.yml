@@ -2,7 +2,7 @@ name: Desktop builds
 
 on:
   push:
-    branches: [feature/performance-and-cross-platform]
+    branches: [main, feature/performance-and-cross-platform]
   workflow_dispatch:
 
 permissions:

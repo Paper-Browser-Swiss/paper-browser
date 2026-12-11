@@ -1,6 +1,6 @@
-# Paper desktop preview
+# Paper desktop builds
 
-This branch builds Windows, macOS and Linux packages from the same Electron application. It keeps the version number of its base, v0.3.0-beta.27. The workflow stores preview downloads for seven days. Only published releases belong to the public updater feed. [Native build workflow](../.github/workflows/desktop.yml)
+Paper builds Windows, macOS and Linux packages from the same Electron application. GitHub Actions keeps test artifacts for seven days. Published packages are available on the [releases page](https://github.com/Paper-Browser-Swiss/paper-browser/releases). [Native build workflow](../.github/workflows/desktop.yml)
 
 ## Build and run
 
@@ -12,9 +12,9 @@ Run `npm ci` on the target system with Node.js 24. Use `npm start` for developme
 | Apple silicon and Intel Macs | Separate arm64 and x64 DMGs | Native application menu, Command shortcuts, traffic lights, Keychain and web URL handling |
 | Linux x64 | AppImage | Desktop web link handlers, portable window dragging and libsecret or KWallet |
 
-On macOS, drag Paper from the mounted disk image into Applications. The preview uses an ad hoc signature. The workflow verifies its integrity with codesign. Public distribution with a verified publisher requires Developer ID signing and notarization. On Linux, mark the AppImage executable and launch it from a graphical session. Use `APPIMAGE_EXTRACT_AND_RUN=1` on systems without FUSE. Password storage requires an unlocked, supported system keyring. Paper rejects the basic text fallback.
+On macOS, drag Paper from the mounted disk image into Applications. The Mac app uses an ad hoc signature. The workflow verifies its integrity with codesign. Public distribution with a verified publisher requires Developer ID signing and notarization. On Linux, mark the AppImage executable and launch it from a graphical session. Use `APPIMAGE_EXTRACT_AND_RUN=1` on systems without FUSE. Password storage requires an unlocked, supported system keyring. Paper rejects the basic text fallback.
 
-Windows x64 installs updates from the public channel. A newer public release can replace a preview on that channel. On macOS and Linux, **Settings → About → View releases** opens the download page for manual updates. The Windows setup helper builds only on Windows. The local icon font supplies symbols on systems without the Windows font. To regenerate it, install fonttools with WOFF support, then run `npm pack lucide-static@0.577.0 --ignore-scripts` and `python scripts/make-symbols.py lucide-static-0.577.0.tgz`. [Font and icon credits](THIRD-PARTY.md)
+Windows x64 installs updates from the public channel. On macOS and Linux, **Settings → About → View releases** opens the download page for manual updates. The Windows setup helper builds only on Windows. The local icon font supplies symbols on systems without the Windows font. To regenerate it, install fonttools with WOFF support, then run `npm pack lucide-static@0.577.0 --ignore-scripts` and `python scripts/make-symbols.py lucide-static-0.577.0.tgz`. [Font and icon credits](THIRD-PARTY.md)
 
 ## Work avoided on the main thread
 
@@ -27,9 +27,9 @@ Windows x64 installs updates from the public channel. A newer public release can
 
 After `npm run filters:compile`, run `npx --no-install electron scripts/benchmark.cjs` five times in separate processes. For a comparison, copy the same script into the scripts directory of the baseline checkout and build its own filters first. Use the same machine and take the median of each field. The script uses Paper’s temporary smoke-test profile and a hidden window. [Benchmark](../scripts/benchmark.cjs)
 
-The Windows development measurements below used the same workload on Beta 27 and this branch. Times begin just before loading Paper’s main module. They exclude OS process creation and network update checks. The workload imports 2,000 bookmarks, provides 2,500 visits, warms suggestions once, runs five queries 20 times each, records 20 more visits and publishes 40 toolbar states. The last row includes all of that work through the renderer’s response to a script request.
+The Windows development measurements below used the same workload on Beta 27 and the optimized build prepared for Beta 28. Times begin just before loading Paper’s main module. They exclude OS process creation and network update checks. The workload imports 2,000 bookmarks, provides 2,500 visits, warms suggestions once, runs five queries 20 times each, records 20 more visits and publishes 40 toolbar states. The last row includes all of that work through the renderer’s response to a script request.
 
-| Metric | Beta 27 | Preview |
+| Metric | Beta 27 | Beta 28 workload |
 | --- | ---: | ---: |
 | Initial shell ready | 263 ms | 233 ms |
 | 100 warm address suggestions | 260.1 ms | 19.8 ms |
