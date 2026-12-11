@@ -958,7 +958,7 @@ async function createBrowserWindow(services, options = {}) {
     const bookmark = library.favorites.find((entry) => entry.id === id);
     if (!bookmark) return;
     Menu.buildFromTemplate([
-      { label: 'Properties…', click: () => void editBookmark(bookmark) },
+      { label: 'Edit', click: () => void editBookmark(bookmark) },
       { label: 'Duplicate', click: () => {
         const error = updateLibrary(() => library.duplicateFavorite(id));
         if (error) notice(error);

@@ -51,7 +51,7 @@ class Dialogs {
   layout() {
     if (!this.current || this.window.isDestroyed() || !this.view) return;
     const [width, height] = this.window.getContentSize();
-    this.view.setBounds({ x: 0, y: this.top, width, height: Math.max(0, height - this.top) });
+    this.view.setBounds({ x: 0, y: 0, width, height });
   }
 
   raise() {
@@ -65,7 +65,7 @@ class Dialogs {
     this.raise();
     if (this.ready) {
       const { resolve, previousFocus, ...content } = this.current;
-      this.view.webContents.send('paper:dialog-content', { ...content, theme: this.theme() });
+      this.view.webContents.send('paper:dialog-content', { ...content, top: this.top, theme: this.theme() });
       this.view.webContents.focus();
     }
   }

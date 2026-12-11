@@ -1,7 +1,7 @@
 (() => {
   const byId = (id) => document.getElementById(id);
   document.body.insertAdjacentHTML('beforeend', `
-    <dialog class="favorite-editor" id="favorite-editor" aria-labelledby="favorite-title">
+    <dialog class="favorite-editor" id="favorite-editor" aria-labelledby="favorite-title" closedby="any">
       <form id="favorite-form">
         <h2 id="favorite-title">Add favorite</h2>
         <label for="favorite-url">Website address</label>

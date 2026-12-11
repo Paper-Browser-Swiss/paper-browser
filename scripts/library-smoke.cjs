@@ -94,7 +94,22 @@ async function runLibraryChecks({ window, activeTab, site, until, click, inspect
       assert.notEqual(original.id, copy.id);
       assert.equal(original.icon, copy.icon);
       assert.equal(original.url, copy.url);
-      await bookmarkAction(1, 'Properties…');
+      window.focus();
+      await until(() => window.isFocused(), 'focused bookmark editor test window');
+      const editName = async (title) => {
+        await bookmarkAction(1, 'Edit');
+        await panels.waitForDialog('Bookmark properties');
+        await panels.view().webContents.executeJavaScript(
+          'document.querySelector("#sheet-fields input").value = ' + JSON.stringify(title));
+      };
+      const beforeDismiss = copy.title;
+      await editName('Discarded by outside click');
+      await panels.clickOutside(55, 18);
+      assert.equal((await readLibrary()).favorites[1].title, beforeDismiss);
+      await editName('Discarded by Escape');
+      await panels.escape();
+      assert.equal((await readLibrary()).favorites[1].title, beforeDismiss);
+      await bookmarkAction(1, 'Edit');
       await panels.waitForDialog('Bookmark properties');
       await panels.view().webContents.executeJavaScript(`document.querySelector('#sheet-fields input').value = 'Copied bookmark';`);
       await panels.respond('Save');

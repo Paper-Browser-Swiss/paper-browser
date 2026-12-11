@@ -2,7 +2,11 @@
 
 Paper's 34-pixel tab strip runs along the window's top edge and shares the row with the Windows caption buttons. The active tab uses the same surface as the 42-pixel address row below. A single separator divides neighboring inactive tabs, and a hairline separates the address row from the page. Inside the tinted address field, the connection and reload buttons sit to the left of the input, and the shield sits on the right. The connection button has a 3-pixel inset from the field's left, top, and bottom edges. The start page keeps the wordmark and search field.
 
-The start-page wordmark and artwork resist selection or dragging. The search field keeps normal typing and text selection. The address-bar lock and About Paper open compact panels layered inside the main window. The Paper and protection menus open leftward from their buttons inside the window. Rows fill the panel width and share a left inset. Submenus use the same panel, and long menus scroll. Escape and clicks outside the panel dismiss it.
+The start-page wordmark and artwork resist selection or dragging. The search field keeps normal typing and text selection. The address-bar lock and About Paper open compact panels layered inside the main window. The Paper and protection menus open leftward from their buttons inside the window. Rows fill the panel width and share a left inset. Submenus use the same panel, and long menus scroll.
+
+## Popup dismissal
+
+Clicking or tapping outside an in-window popup or pressing Escape dismisses the popup. An outside click only dismisses it. For a form such as the bookmark editor, dismissal discards unsaved edits. Save applies the edits. [HTML dialog dismissal](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/dialog#closedby)
 
 `paper://settings/` opens a dedicated settings tab. The sidebar keeps preferences and browser tools in view. Grouped controls, quiet separators, and a stronger heading help readers scan each section. The workspace uses the current Paper theme and its own layout and typography. [Brave Settings addresses](https://brave.com/whats-new/customize-appearance/) · [Apple Materials](https://developer.apple.com/design/human-interface-guidelines/materials)
 

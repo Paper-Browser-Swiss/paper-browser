@@ -27,7 +27,17 @@ function dialogChecks(window, until) {
     await until(() => !view(), 'in-window panel closed');
   }
 
-  return { waitForDialog, respond, view };
+  async function dismiss(input, events) {
+    const page = view().webContents;
+    page.focus();
+    for (const type of events) page.sendInputEvent({ type, ...input });
+    await until(() => !view(), 'in-window panel dismissed');
+  }
+
+  return { waitForDialog, respond, view,
+    clickOutside: (x, y) => dismiss({ x, y, button: 'left', clickCount: 1 }, ['mouseDown', 'mouseUp']),
+    escape: () => dismiss({ keyCode: 'Escape' }, ['keyDown', 'keyUp']),
+  };
 }
 
 module.exports = { dialogChecks };

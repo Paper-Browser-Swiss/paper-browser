@@ -18,18 +18,7 @@ fields.addEventListener('submit', (event) => { event.preventDefault(); choose(cu
 
 sheet.addEventListener('cancel', (event) => {
   event.preventDefault();
-  if (menuLevels.length > 1) {
-    const { trigger } = menuLevels.pop();
-    showMenuLevel(trigger);
-  } else choose(current.cancelId);
-});
-
-sheet.addEventListener('click', (event) => {
-  if (current?.menu && event.target === sheet) {
-    const rect = sheet.getBoundingClientRect();
-    if (event.clientX < rect.left || event.clientX >= rect.right ||
-        event.clientY < rect.top || event.clientY >= rect.bottom) choose(current.cancelId);
-  }
+  choose(current.cancelId);
 });
 
 sheet.addEventListener('keydown', (event) => {
@@ -101,6 +90,7 @@ function showMenuLevel(focusLabel) {
 window.paperDialog.onContent((content) => {
   current = content;
   document.documentElement.dataset.theme = content.theme;
+  sheet.style.setProperty('--tab-row-height', `${content.top}px`);
   sheet.classList.toggle('menu', Boolean(content.menu));
   fields.hidden = !content.fields?.length;
   if (content.menu) {

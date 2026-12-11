@@ -1,5 +1,18 @@
 # Paper Windows build record
 
+## 0.3.0-beta.2 in-window popup dismissal
+
+Built and installed on 11 December 2026 as a per-user Windows x64 update.
+
+| Artifact | Value |
+| --- | --- |
+| Installer | `Paper-Setup-0.3.0-beta.2-x64.exe` |
+| Bytes | 127,111,679 |
+| SHA-256 | `cb9a900dcb8763363f29efe6fb8c172a6f838ce63cdcfab2a74c03163ffc4442` |
+| Update assets | `paper-update.json` and `paper-update.sig` |
+
+All 24 unit tests and the standard Chromium smoke suite passed. The bookmark test opened **Edit** from the context menu and confirmed that clicking the tab strip or pressing Escape discarded unsaved changes. The explicit Save action still saved the edited bookmark. The optional tab-reinsertion smoke check timed out on both this build and the previous beta. The signed manifest matched the installer, and the installed executable, app archive, and Win32 binding matched the build.
+
 ## 0.3.0-beta.1 first public beta
 
 Built and installed on 11 December 2026 as a per-user Windows x64 update.
