@@ -1860,6 +1860,7 @@ async function createBrowserWindow(services, options = {}) {
   function dismissSearchSuggestions() {
     suggestions.clear('address');
     suggestions.clear('search');
+    window.webContents.send('paper:blur-address');
   }
 
   function matchingSuggestions(field, term) {

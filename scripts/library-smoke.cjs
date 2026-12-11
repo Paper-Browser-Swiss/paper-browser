@@ -466,6 +466,25 @@ async function runLibraryChecks({ window, activeTab, site, until, click, inspect
     await until(() => closedOnPress !== undefined, 'the webpage receives the outside mouse press');
     guest.sendInputEvent({ type: 'mouseUp', x: 10, y: 65, button: 'left', clickCount: 1 });
     assert.equal(closedOnPress, true, 'the dropdown closes before dispatching the outside press to the webpage');
+    const clickPage = () => {
+      for (const type of ['mouseDown', 'mouseUp']) {
+        guest.sendInputEvent({ type, x: 10, y: 65, button: 'left', clickCount: 1 });
+      }
+    };
+    const url = site + '/next';
+    for (const text of [url, 'a draft query']) {
+      await type('address', text);
+      await inspect('document.getElementById("address").select()');
+      assert.deepEqual(await selection('address'), [text, 0, text.length]);
+      clickPage();
+      await until(() => inspect('document.activeElement.id !== "address"'), 'page click blurs selected address');
+      assert.deepEqual(await selection('address'), [text, 0, 0]);
+    }
+    await type('address', 'y', true);
+    await popupContaining('youtube.com');
+    clickPage();
+    await until(() => inspect('document.activeElement.id !== "address"'), 'page click dismisses inline completion');
+    assert.equal((await selection('address'))[0], 'y');
     console.log('Address recommendations verified full width, individual removal, and dismissal on an outside mouse press.');
   } finally {
     if (!wasVisible) window.hide();

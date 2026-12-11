@@ -399,6 +399,13 @@ for (const id of ['protection', 'extension-menu', 'menu']) {
 address.addEventListener('input', () => { addressEdited = true; });
 address.addEventListener('focus', () => { if (!addressEdited) address.select(); });
 address.addEventListener('blur', () => { if (!addressEdited) address.scrollLeft = 0; });
+window.paper.onBlurAddress(() => {
+  // The page and toolbar have separate documents, so page clicks can leave a DOM selection behind.
+  if (document.activeElement !== address) return;
+  discardCompletion(address);
+  address.setSelectionRange(0, 0);
+  address.blur();
+});
 bindSearch(byId('address-form'), address, address.closest('.address'));
 bindSearch(byId('search-form'), search);
 
