@@ -1,5 +1,17 @@
 # Paper Windows build record
 
+## 0.3.0-beta.13 Protection and start page
+
+Built for Windows x64 on 11 December 2026.
+
+| Artifact | Value |
+| --- | --- |
+| Installer | `Paper-Setup-0.3.0-beta.13-x64.exe` |
+| Bytes | 127,368,088 |
+| SHA-256 | `4d081bd0eb8e0d32b7834140bcb95f74a4fb1cda92115ee555c6b2204f7f9dfa` |
+
+All 25 unit tests and the Chromium smoke suite passed. Browser checks verified the in-window shield switch, the saved blocked-request total and its display setting, private-window exclusion, start-page search suggestions, and Settings hover, keyboard focus, and busy cursors. The 19 changed runtime files matched the packaged app, and the Ed25519 update manifest matched the installer.
+
 ## 0.3.0-beta.12 Windows browsing shortcuts
 
 Built for Windows x64 on 11 December 2026.
