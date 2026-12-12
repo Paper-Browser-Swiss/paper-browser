@@ -2758,11 +2758,10 @@ async function createBrowserWindow(services, options = {}) {
     window, privateMode, browsing, activeTab, toggleSite, settings, publish, updateTheme, updateLanguage, releaseInactiveTabs,
     zoomFromSurface,
     refreshZoom(key) {
-      if (zoomKey(activeTab()) !== key) return;
       if (key === SETTINGS_PAGE_ZOOM && settingsView && !settingsView.webContents.isDestroyed()) {
         settingsView.webContents.setZoomFactor(settings.zoomLevels?.[key] || 1);
       }
-      publish();
+      if (zoomKey(activeTab()) === key) publish();
     },
     zoomFromOverlay(event, steps) {
       if (dialogs.isZoomSender(event)) {

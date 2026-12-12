@@ -507,3 +507,17 @@ checks[31] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
     await until(() => se('document.activeElement.matches("' + selector + '")'), term);
   }
 };
+
+checks[32] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+  const other = await open();
+  await settings('appearance');
+  await settings('settings', other);
+  const id = tab().id;
+  const hidden = settingsPage();
+  act('new');
+  other.perform('zoom-in');
+  await until(() => Math.abs(hidden.getZoomFactor() - 1.1) < .001);
+  act('select', id);
+  assert.equal(hidden.getZoomFactor(), settingsPage(other).getZoomFactor());
+  other.window.close();
+};
