@@ -443,3 +443,14 @@ checks[25] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
   await click(ux, '.bookmark-item:last-child');
   await until(() => tab().committed && tab().url === site + '/44');
 };
+
+checks[26] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+  const { readBookmarks, writeBookmarks } = require('../src/transfer.cjs');
+  const records = ['Work', 'Work', 'Home'].map(folder => ({ url: site + '/', title: 'Example', folder }));
+  const exported = writeBookmarks(records);
+  for (let i = 0; i < 2; i++) {
+    lib.importFavorites(readBookmarks(exported));
+    assert.deepEqual(lib.favorites.map(({ url, title, folder }) => ({ url, title, folder })), records);
+    assert.equal(new Set(lib.favorites.map(x => x.id)).size, 3);
+  }
+};

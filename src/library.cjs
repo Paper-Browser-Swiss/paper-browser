@@ -177,14 +177,22 @@ class Library {
 
   importFavorites(entries) {
     const favorites = [...this.favorites];
-    const known = new Set(favorites.map(({ url }) => url));
+    // Consume one matching existing bookmark per record so repeating an import is idempotent.
+    const key = ({ url, title, folder }) => JSON.stringify([url, title, folder || '']);
+    const remaining = new Map();
+    for (const favorite of favorites) {
+      const id = key(favorite);
+      remaining.set(id, (remaining.get(id) || 0) + 1);
+    }
     for (const item of entries) {
       const url = typeof item.url === 'string' && item.url.length <= ADDRESS_LIMIT && webURL(item.url);
-      if (!url || url.href.length > ADDRESS_LIMIT || known.has(url.href) || favorites.length >= 2000) continue;
-      known.add(url.href);
+      if (!url || url.href.length > ADDRESS_LIMIT || favorites.length >= 2000) continue;
       const folder = typeof item.folder === 'string' ? item.folder.trim().slice(0, 120) : '';
       const title = typeof item.title === 'string' ? item.title.trim().slice(0, 160) : '';
-      favorites.push({ id: randomUUID(), url: url.href, title: title || url.hostname.slice(0, 160), ...(folder && { folder }) });
+      const record = { url: url.href, title: title || url.hostname.slice(0, 160), ...(folder && { folder }) };
+      const id = key(record);
+      if (remaining.get(id)) remaining.set(id, remaining.get(id) - 1);
+      else favorites.push({ id: randomUUID(), ...record });
     }
     if (favorites.length > this.favorites.length) this.#write(favorites, this.history);
   }
