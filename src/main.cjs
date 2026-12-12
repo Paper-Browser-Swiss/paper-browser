@@ -15,6 +15,7 @@ const { Library } = require('./library.cjs');
 const { createBrowserWindow, uiRoot } = require('./browser-window.cjs');
 const { popupOpener } = require('./page-windows.cjs');
 const { SessionState, writeJSON, readWindows } = require('./session-state.cjs');
+const { UpdateSession } = require('./update-session.cjs');
 const { Documents } = require('./documents.cjs');
 const { Downloads } = require('./downloads.cjs');
 const { Permissions } = require('./permissions.cjs');
@@ -119,11 +120,17 @@ async function start() {
   const updates = new Updates(temp, { openProgress: (job) => createUpdateWindow(job, settings) });
   if (updates.supported && !smokeTest) void cleanUpdateWindows(temp);
   const pendingLinks = path.join(directory, 'update-startup-links.json');
+  const updateSession = new UpdateSession(path.join(directory, 'update-session.bin'), safeStorage);
+  const clearHistory = () => settings.clearOnExit && settings.clearExitHistory;
+  const resumed = clearHistory() ? [] : await updateSession.read();
+  // Consume the handoff even on a manual relaunch after an interrupted install.
+  // A crashing page must not create a permanent restart loop.
+  await updateSession.clear().catch(() => console.warn('Paper could not remove the update session.'));
   const recovery = recoverStartupLinks(pendingLinks);
   requestedLinks.unshift(...recovery.tabs);
   // Start network I/O before reading the local library and protection caches.
   const updating = updates.applyAtStartup({
-    enabled: !smokeTest && !launchTask && settings.autoUpdates !== false,
+    enabled: !smokeTest && !launchTask && !resumed.length && settings.autoUpdates !== false,
     restarted: process.argv.includes('--updated'),
     beforeLaunch() {
       preserveStartupLinks = () => {
@@ -169,7 +176,7 @@ async function start() {
     recoverStartupLinks(pendingLinks);
   }
   if (smokeTest && process.env.PAPER_CHECK) require('../scripts/regression-smoke.cjs').prepare({ state, requestedLinks, exitDataTypes });
-  const restored = recovery.windows?.length ? recovery.windows :
+  const restored = resumed.length ? resumed : recovery.windows?.length ? recovery.windows :
     settings.restoreSession !== false ? state.read() : [];
   const wheelZoomPreload = { type: 'frame', filePath: path.join(__dirname, 'page-zoom-preload.cjs') };
   const chromeSession = lockLocalSession('paper-chrome', { wallpaper });
@@ -222,6 +229,8 @@ async function start() {
     documents.attach(browsing);
     downloads.attach(browsing, privateMode);
     browsing.registerPreloadScript({ type: 'frame', filePath: path.join(__dirname, 'site-privacy-preload.cjs') });
+    if (!privateMode) browsing.registerPreloadScript({ type: 'frame', filePath: path.join(__dirname, 'update-page-preload.cjs'),
+      matches: ['http://*/*', 'https://*/*'] });
     if (!privateMode) browsing.registerPreloadScript({ type: 'frame', filePath: path.join(__dirname, 'store-preload.cjs'),
       matches: ['https://chromewebstore.google.com/*'] });
     configureSession(browsing, () => protection.engine, guests, settings, {
@@ -310,15 +319,28 @@ async function start() {
     graphicsStatus: () => ({ status: graphics, restart: (settings.hardwareAcceleration !== false) !== accelerationAtLaunch }),
     restartGraphics() {
       if (quitting || !services.graphicsStatus().restart) return;
-      const rollback = services.prepareUpdateRestart();
+      writeJSON(pendingLinks, { windows: snapshots() });
       try {
         app.relaunch({ args: app.isPackaged ? [] : [app.getAppPath()] });
         app.quit();
-      } catch (error) { rollback(); throw error; }
+      } catch (error) { recoverStartupLinks(pendingLinks); throw error; }
     },
-    prepareUpdateRestart() {
-      writeJSON(pendingLinks, { windows: snapshots() });
-      return () => recoverStartupLinks(pendingLinks);
+    async prepareUpdateRestart() {
+      if (clearHistory()) return;
+      const entries = regularWindows();
+      const keys = entries.map(entry => entry.updateKey());
+      const budget = { remaining: 44 * 1024 * 1024 };
+      const saved = await Promise.all(entries.map(entry => entry.updateSnapshot(budget)));
+      if (clearHistory()) return;
+      const rollback = await updateSession.save(saved);
+      // Abort rather than restore stale tabs if the user changed windows during capture.
+      const current = regularWindows();
+      if (clearHistory() || current.length !== entries.length || entries.some((entry, i) =>
+        current[i] !== entry || entry.updateKey() !== keys[i])) {
+        await rollback?.();
+        throw new Error('Your tabs changed. Please try the update again.');
+      }
+      return rollback;
     },
     publishAll,
     configureOptions,
@@ -439,11 +461,20 @@ async function start() {
     }
   });
 
-  const first = launchTask ? await services.openTask(launchTask) : await services.open(restored.length ? { ...restored[0], restoring: true } : {
+  if (resumed.length && launchTask) {
+    queuedTasks.unshift(launchTask);
+    launchTask = undefined;
+  }
+  const first = launchTask ? await services.openTask(launchTask) : await services.open(restored.length ? { ...restored[0], restoring: true, hidden: smokeTest } : {
     hidden: smokeTest, tabs: requestedLinks.length ? requestedLinks : [settings.startupPage],
     activeIndex: recovery.activeIndex,
   });
   if (!launchTask) for (const entry of restored.slice(1)) await services.open({ ...entry, restoring: true, hidden: smokeTest });
+  if (resumed.length && !smokeTest) {
+    const foreground = regularWindows().filter(entry => !entry.window.isMinimized())
+      .sort((a, b) => b.previousFocus - a.previousFocus)[0];
+    foreground?.window.focus();
+  }
   if (!launchTask && restored.length && requestedLinks.length) {
     for (const url of requestedLinks) first.openInTab(url);
     if (!smokeTest) first.window.focus();

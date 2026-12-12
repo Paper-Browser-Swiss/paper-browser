@@ -553,6 +553,7 @@
     }
     window.paperLibrary.render(state, previous);
     settingsSearch.update(state);
+    if (!previous && state.restoredScroll > 0) byId('settings-content').scrollTop = state.restoredScroll;
   });
   window.paper.onSavedPasswords((result) => {
     if (state?.panel !== 'passwords') return;

@@ -824,6 +824,39 @@ test('the beta updater chooses the latest published compatible tag and verifies 
   assert.deepEqual(await updates.check(), { version: '0.3.0-beta.10' });
 });
 
+test('update snapshots expire, roll back and never fall back to plain text', async t => {
+  const { UpdateSession, visibleBounds } = require('../src/update-session.cjs');
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'paper-update-session-'));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const file = path.join(directory, 'session.bin');
+  const windows = [{ tabs: ['https://paper.test/', 'file:///sensitive'], activeIndex: 0, states: [{}, {}],
+    webPreferences: { nodeIntegration: true } }];
+  const encryption = {
+    isAsyncEncryptionAvailable: async () => false,
+    encryptStringAsync: async input => Buffer.from(input).reverse(),
+    decryptStringAsync: async bytes => ({ result: bytes.reverse().toString() }),
+  };
+  const handoff = new UpdateSession(file, encryption);
+  await assert.rejects(handoff.save(windows), /Secure storage/);
+  assert.ok(!fs.existsSync(file));
+  encryption.isAsyncEncryptionAvailable = async () => true;
+  const rollback = await handoff.save(windows);
+  const [saved] = await handoff.read();
+  assert.deepEqual(saved.tabs, ['https://paper.test/', '']);
+  assert.equal(saved.webPreferences, undefined);
+  await rollback();
+  assert.deepEqual(fs.readdirSync(directory), []);
+  fs.writeFileSync(file, await encryption.encryptStringAsync(JSON.stringify({ version: 1, saved: 1, windows })));
+  assert.deepEqual(await handoff.read(), []);
+  fs.writeFileSync(file, 'broken');
+  assert.deepEqual(await handoff.read(), []);
+  const primary = { workArea: { x: 0, y: 0, width: 1152, height: 870 } };
+  const left = { workArea: { x: -1600, y: -90, width: 1600, height: 1000 } };
+  const bounds = { x: -1400, y: -40, width: 1234, height: 740 };
+  assert.deepEqual(visibleBounds({ ...bounds, transparent: true }, [primary, left], primary), bounds);
+  assert.deepEqual(visibleBounds(bounds, [primary], primary), { x: 0, y: 0, width: 1152, height: 740 });
+});
+
 test('startup installs a verified newer release and opens normally when the update fails or is skipped', async (test) => {
   const { generateKeyPairSync, sign } = require('node:crypto');
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'paper-startup-update-'));
@@ -870,7 +903,7 @@ test('startup installs a verified newer release and opens normally when the upda
     },
   };
   const updater = new Updates(directory, options);
-  const beforeLaunch = () => events.push('handoff');
+  const beforeLaunch = async () => { await new Promise(resolve => setImmediate(resolve)); events.push('handoff'); };
   for (const state of ['offline', 'stalled', 'corrupt', 'short', 'oversize']) {
     network = state;
     assert.equal(await updater.applyAtStartup({ enabled: true, beforeLaunch }), false, state);
@@ -914,9 +947,18 @@ test('startup installs a verified newer release and opens normally when the upda
   assert.deepEqual(await visible.check(), { version: '0.2.4' });
   await assert.rejects(visible.install('0.2.4', {
     idleTimeout: 8000, signal: AbortSignal.timeout(5000),
-    beforeLaunch() { events.push('handoff'); return () => events.push('rollback'); },
+    async beforeLaunch() {
+      events.push('handoff');
+      return async () => { await new Promise(resolve => setImmediate(resolve)); events.push('rollback'); };
+    },
   }), /progress window closed/);
-  assert.deepEqual(events, ['show', 'download', 'verify', 'handoff', 'close', 'rollback']);
+  assert.deepEqual(events, ['show', 'download', 'verify', 'handoff', 'rollback', 'close']);
+  events.length = 0;
+  await assert.rejects(visible.install('0.2.4', {
+    idleTimeout: 8000, signal: AbortSignal.timeout(5000),
+    async beforeLaunch() { throw new Error('Secure storage is unavailable'); },
+  }), /Secure storage/);
+  assert.deepEqual(events, ['show', 'download', 'verify', 'close']);
 });
 
 test('the update request deadline covers a host that accepts a connection but never completes TLS', async () => {

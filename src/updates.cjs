@@ -142,14 +142,17 @@ class Updates {
       await fs.rename(partial, installer);
       partial = undefined;
       signal?.throwIfAborted();
-      rollback = beforeLaunch?.();
+      rollback = await beforeLaunch?.();
+      signal?.throwIfAborted();
       if (progress) await progress.install();
       else await this.launch(installer);
       this.application.quit();
       return true;
     } catch (error) {
+      if (typeof rollback === 'function') {
+        try { await rollback(); } catch { console.warn('Paper could not remove the update session.'); }
+      }
       await progress?.close();
-      if (typeof rollback === 'function') rollback();
       if (partial) await fs.unlink(partial).catch(() => {});
       if (installer) await fs.unlink(installer).catch(() => {});
       if (folder) await fs.rmdir(folder).catch(() => {});

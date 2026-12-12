@@ -22,6 +22,7 @@ const { privateSupport, readContent } = require('./private-extensions.cjs');
 const { Notices } = require('./notices.cjs');
 const { Library } = require('./library.cjs');
 const { PDF_LIMIT } = require('./documents.cjs');
+const { captureFrames, restoreFrames, visibleBounds } = require('./update-session.cjs');
 const { chooseText, saveText, readBookmarks, writeBookmarks, readLogins } = require('./transfer.cjs');
 const { safeSelector } = require('./protection.cjs');
 const { Favicons } = require('./favicons.cjs');
@@ -110,6 +111,9 @@ function windowsMouse() {
 
 async function createBrowserWindow(services, options = {}) {
   const { privateMode = false, tabs: initialTabs = [], activeIndex = 0, hidden = false, bounds, sharedPrivate } = options;
+  const update = !privateMode && options.update;
+  let lastFocus = update?.focused || 0;
+  let maximized = false;
   const browsing = sharedPrivate?.browsing || services.sessionFor(privateMode);
   const settings = sharedPrivate?.settings || (privateMode ? { ...services.settings, permissions: {}, zoomLevels: {}, hiddenElements: {},
     siteExceptions: new Set(services.settings.siteExceptions) } : services.settings);
@@ -335,6 +339,7 @@ async function createBrowserWindow(services, options = {}) {
       const refresh = reset || sentPanel !== panel || sentPanelRevision !== revision;
       sendSettings('paper:state', {
         ...state, tabs: undefined, pinnedExtensions: undefined,
+        restoredScroll: tab.settingsScroll,
         ...(refresh && panel === 'bookmarks' && { bookmarks: library.bookmarks }),
         ...(refresh && panel === 'history' && {
           searchHistory: library.history, visitHistory: library.pages, historyIcons: library.historyIcons(),
@@ -376,11 +381,15 @@ async function createBrowserWindow(services, options = {}) {
     notices?.layout();
     extensionPanels?.layout();
     if (!window || !attached) return;
+    sizePage(attached);
+    if (passwordSuggestion) layoutPasswordSuggestion();
+  }
+
+  function sizePage(view) {
     const [width, height] = window.getContentSize();
     const hideToolbar = (activeTab()?.fullscreen || browserFullscreen) && !find && !showAddressInFullscreen;
     const y = hideToolbar ? 0 : CHROME_HEIGHT + (find ? 42 : 0) + bookmarkBarHeight;
-    attached.setBounds({ x: 0, y, width, height: Math.max(0, height - y) });
-    if (passwordSuggestion) layoutPasswordSuggestion();
+    view.setBounds({ x: 0, y, width, height: Math.max(0, height - y) });
   }
 
   function openHomeView() {
@@ -526,6 +535,82 @@ async function createBrowserWindow(services, options = {}) {
     if (entries?.[index]?.url !== tab.url || entries.some(item => !webURL(item.url))) return;
     // A recently closed tab must not carry form state or a POST body into another renderer.
     return { index, entries: entries.map(({ url, title }) => ({ url, title })), scroll: tab.scroll };
+  }
+
+  function updateKey() {
+    return JSON.stringify([activeId, ...[...tabs.values()].map(tab => [
+      tab.id, tab.navigation, tab.url, tab.sections?.[tab.sectionIndex], tab.muted, tab.source,
+    ])]);
+  }
+
+  async function updateSnapshot(budget) {
+    if (privateMode || closing) throw new Error('This window cannot be saved.');
+    const ordered = [...tabs.values()];
+    const selected = activeTab();
+    const snapshot = { activeIndex: ordered.indexOf(selected),
+      bounds: window.getNormalBounds(), maximized: window.isMaximized() || (window.isMinimized() && maximized),
+      minimized: window.isMinimized(),
+      fullscreen: browserFullscreen, focused: window.isFocused() ? Date.now() : lastFocus,
+      tabs: ordered.map(tab => settingsRoute(tab)?.url || webURL(tab.url)?.href || '') };
+    snapshot.states = await Promise.all(ordered.map(async tab => {
+      if (tab.sections) {
+        const page = settingsView?.webContents;
+        let scroll = 0;
+        if (tab === selected && page && !page.isDestroyed() && !page.isLoading()) {
+          const position = page.executeJavaScript('document.getElementById("settings-content")?.scrollTop');
+          scroll = await Promise.race([position.catch(() => 0), new Promise(resolve => setTimeout(resolve, 850, 0))]);
+        }
+        return { sections: tab.sections, sectionIndex: tab.sectionIndex, scroll,
+          returnTo: ordered.findIndex(item => item.id === tab.returnTo), reusedStartPage: tab.reusedStartPage };
+      }
+      if (tab.documentURL && tab.url === tab.documentURL) {
+        const bytes = services.documents.snapshot(browsing, tab.documentURL);
+        if (!bytes || (budget.remaining -= bytes.length) < 0) {
+          throw new Error('Close large PDF tabs before updating Paper.');
+        }
+        return { document: bytes.toString('base64'), title: tab.documentTitle };
+      }
+      if (!webURL(tab.url)) return {};
+      if (tab.url.length > 16384) throw new Error('The update session is too large.');
+      if (tab.source) return { source: true, title: tab.title };
+      const history = tabNavigation(tab);
+      if (history) delete history.scroll;
+      const frames = tab.updateFrames?.slice() ?? await captureFrames(contents(tab), tab.url);
+      if (!frames.some(frame => frame.main) && tab.scroll && !tab.view) {
+        frames.push({ main: true, address: tab.url, scroll: tab.scroll });
+      }
+      return { title: tab.title, muted: tab.muted, history, frames };
+    }));
+    return snapshot;
+  }
+
+  function restoreUpdateTab(tab, saved, selected) {
+    if (tab.sections) {
+      if (Array.isArray(saved.sections) && saved.sections.every(key => settingsPage(key)) &&
+          saved.sections[saved.sectionIndex] === tab.sections[0]) {
+        tab.sections = saved.sections;
+        tab.sectionIndex = saved.sectionIndex;
+        tab.returnTo = [...tabs.keys()][saved.returnTo];
+        tab.reusedStartPage = saved.reusedStartPage;
+        if (selected && saved.scroll > 0) tab.settingsScroll = saved.scroll;
+      }
+      return;
+    }
+    if (saved.document) {
+      tab.url = tab.documentURL = services.documents.add(browsing, Buffer.from(saved.document, 'base64'));
+      tab.documentTitle = saved.title;
+      tab.deferred = true;
+    }
+    if (!tab.deferred) return;
+    if (saved.title) tab.title = saved.title;
+    tab.source = Boolean(saved.source);
+    tab.muted = Boolean(saved.muted);
+    if (saved.history) tab.history = saved.history;
+    tab.updateFrames = saved.frames;
+    // A playing tab must start even when Settings or another tab was selected.
+    if (selected || saved.frames?.some(frame => frame.players?.some(item => item.playing))) {
+      load(tab, tab.url, false, tab.source);
+    }
   }
 
   function reopenTab() {
@@ -979,6 +1064,12 @@ async function createBrowserWindow(services, options = {}) {
     tab.view ??= createView(tab);
     setNavigation(tab, url);
     const page = contents(tab);
+    if (tab.muted) page.setAudioMuted(true);
+    if (tab.updateFrames) {
+      if (tab.view !== attached) sizePage(tab.view);
+      restoreFrames(page, url, tab.updateFrames);
+      delete tab.updateFrames;
+    }
     const history = tab.history;
     delete tab.history;
     const restore = history && history.entries[history.index].url === url && !source;
@@ -2282,7 +2373,10 @@ async function createBrowserWindow(services, options = {}) {
       const available = await services.updates.check();
       if (!available) { notice('Paper is up to date.'); return; }
       const { response } = await dialogs.show({ title: 'Paper update', message: t('Paper {version} is available.', { version: available.version }),
-        detail: 'Paper will download and verify the installer, then restart.', buttons: ['Later', 'Update Paper'], cancelId: 0 });
+        detail: settings.clearOnExit && settings.clearExitHistory
+          ? 'Paper will restart and clear history. Tabs will close. Save your work first.'
+          : 'Paper will restart and reopen regular tabs. Save your work first. Private windows and unsaved edits won’t return.',
+        buttons: ['Later', 'Update Paper'], cancelId: 0 });
       if (response === 1) await services.updates.install(available.version, { beforeLaunch: services.prepareUpdateRestart });
     } catch (error) {
       notice(error.status === 404 ? 'There is no published public Paper update feed yet.' : error.message);
@@ -2930,6 +3024,7 @@ async function createBrowserWindow(services, options = {}) {
     width: 1260,
     height: 800,
     ...bounds,
+    ...(update && visibleBounds(update.bounds, screen.getAllDisplays(), screen.getPrimaryDisplay())),
     minWidth: 640,
     minHeight: 460,
     show: false,
@@ -2990,6 +3085,10 @@ async function createBrowserWindow(services, options = {}) {
   window.webContents.setZoomMode('manual');
   window.webContents.on('zoom-changed', (_event, direction) => zoomFromSurface(direction === 'in' ? 1 : -1));
   window.on('resize', layout);
+  window.on('focus', () => { lastFocus = Date.now(); });
+  // On Windows isMaximized() returns false while a maximized window is minimized.
+  window.on('maximize', () => { maximized = true; });
+  window.on('unmaximize', () => { maximized = false; });
   window.on('enter-full-screen', layout);
   window.on('leave-full-screen', () => { browserFullscreen = showAddressInFullscreen = false; layout(); });
   window.on('blur', () => { tabCard.hide(); clearSuggestions(); dialogs.dismissMenu(); extensionPanels.close(false); });
@@ -3035,6 +3134,7 @@ async function createBrowserWindow(services, options = {}) {
   }
 
   const api = {
+    updateKey, updateSnapshot, previousFocus: lastFocus,
     refreshStart() {
       if (privateMode || closing || panel || !activeTab() || activeTab().url) return;
       if (homeView && customStart()) homeView.webContents.loadURL(homeURL).catch(() => {
@@ -3157,18 +3257,33 @@ async function createBrowserWindow(services, options = {}) {
   const urls = initialTabs.length ? initialTabs : [''];
   const selected = Math.max(0, Math.min(activeIndex, urls.length - 1));
   for (const [index, url] of urls.entries()) {
-    const tab = addTab(webURL(url)?.href || parseSettingsURL(url)?.url, false, options.restoring && index !== selected);
+    const tab = addTab(webURL(url)?.href || parseSettingsURL(url)?.url, false, update || (options.restoring && index !== selected));
     if (options.restoring && webURL(url)) tab.restored = true;
   }
   activeId = [...tabs.keys()][selected];
+  if (update) {
+    [...tabs.values()].forEach((tab, i) => restoreUpdateTab(tab, update.states[i], i === selected));
+    // Release the serialized copies, especially large base64 document strings.
+    delete update.states;
+  }
   panel = settingsRoute()?.section || '';
   showActivePage();
-  if (!hidden) window.once('ready-to-show', () => {
+  if (!hidden && !update) window.once('ready-to-show', () => {
     window.show();
     if (panel) settingsView.webContents.focus();
     else if (!activeTab()?.url) focusAddress();
   });
   await window.loadFile(uiPath);
+  if (update && !hidden) {
+    window.showInactive();
+    if (update.maximized) window.maximize();
+    if (update.fullscreen) {
+      browserFullscreen = true;
+      window.setFullScreen(true);
+      layout();
+    }
+    if (update.minimized) window.minimize();
+  }
   if (!sentTabs) publish(undefined, true);
   return api;
 }

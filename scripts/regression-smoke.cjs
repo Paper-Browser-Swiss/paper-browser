@@ -15,6 +15,23 @@ async function until(test, name = 'browser state') {
   throw new Error('Timeout waiting for ' + name);
 }
 
+function silentAudio(seconds) {
+  const wav = Buffer.alloc(44 + 16000 * seconds);
+  wav.write('RIFF');
+  wav.writeUInt32LE(wav.length - 8, 4);
+  wav.write('WAVEfmt ', 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(8000, 24);
+  wav.writeUInt32LE(16000, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write('data', 36);
+  wav.writeUInt32LE(wav.length - 44, 40);
+  return wav;
+}
+
 async function checkRegression({ services: s, window: win, activeTab: tab }) {
   const b = s.allWindows()[0], act = b.perform, ui = win.webContents, lib = s.library;
   const { app } = require('electron');
@@ -29,6 +46,24 @@ async function checkRegression({ services: s, window: win, activeTab: tab }) {
     }
     if (req.url.includes('favicon')) { res.writeHead(404); return res.end(); }
     if (req.url === '/204') { res.writeHead(204); return res.end(); }
+    if (req.url === '/clip.wav') {
+      const bytes = silentAudio(50);
+      const offset = Number(/^bytes=(\d+)-/.exec(req.headers.range)?.[1] || 0);
+      res.writeHead(req.headers.range ? 206 : 200, { 'Content-Type': 'audio/wav', 'Accept-Ranges': 'bytes',
+        'Content-Length': bytes.length - offset, 'Content-Range': 'bytes ' + offset + '-' + (bytes.length - 1) + '/' + bytes.length });
+      return res.end(bytes.subarray(offset));
+    }
+    if (req.url === '/player' || req.url === '/embed') {
+      res.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-store' });
+      return res.end(`<!doctype html><title>Media</title><body>
+        <div id="panel" style="overflow:auto;height:50px"><div style="height:1600px"></div></div>
+        ${req.url === '/player' ? '<iframe src="/embed"></iframe>' : ''}
+        <script>setTimeout(() => {
+          const player = document.createElement(location.pathname === '/player' ? 'video' : 'audio');
+          player.id = 'clip'; player.src = '/clip.wav'; player.preload = 'auto';
+          document.body.append(player);
+        }, 350)</script></body>`);
+    }
     if (req.url === '/file') {
       res.writeHead(200, { 'Content-Disposition': 'attachment; filename="demo.txt"', 'Content-Type': 'application/octet-stream' });
       return res.end('example');
@@ -737,19 +772,7 @@ checks[46] = async ({ act, tab, page, ux, js, nav, site, click }) => {
   assert.equal(page().isCurrentlyAudible(), false);
   // An embedded player with decoded, silent PCM should keep the indicator on
   // independently of the main player's pause and resume events.
-  const wav = Buffer.alloc(44 + 8000 * 2);
-  wav.write('RIFF');
-  wav.writeUInt32LE(wav.length - 8, 4);
-  wav.write('WAVEfmt ', 8);
-  wav.writeUInt32LE(16, 16);
-  wav.writeUInt16LE(1, 20);
-  wav.writeUInt16LE(1, 22);
-  wav.writeUInt32LE(8000, 24);
-  wav.writeUInt32LE(16000, 28);
-  wav.writeUInt16LE(2, 32);
-  wav.writeUInt16LE(16, 34);
-  wav.write('data', 36);
-  wav.writeUInt32LE(wav.length - 44, 40);
+  const wav = silentAudio(1);
   await js(`new Promise(resolve => {
     window.frame = document.createElement('iframe');
     frame.onload = () => resolve(true);
@@ -1336,6 +1359,129 @@ checks[59] = async ({ s, lib, settings, click, input, site, nav, open, act, ux }
   await nav(site + '/on');
   lib.flush();
   assert.equal(stored().favoriteVisits[0].count, 1);
+};
+
+checks[60] = async ({ s, b, win, js, site, nav, act, tab, open, profile, settings }) => {
+  const { UpdateSession } = require('../src/update-session.cjs');
+  const file = path.join(profile, 'update-session.bin');
+  const state = new UpdateSession(file, require('electron').safeStorage);
+  s.settings.restoreSession = false;
+  await nav(site + '/before');
+  await nav(site + '/article');
+  await js("scrollTo(0, 1367); draft.value = 'unsaved-secret'");
+  act('mute-tab', tab().id);
+  act('new');
+  await nav(site + '/player');
+  await until(() => js('window.clip?.readyState >= 2 && frames[0]?.clip?.readyState >= 2'), 'late media');
+  await js(`(async () => {
+    panel.scrollTop = 387;
+    clip.currentTime = 17.25; clip.volume = 0.4; clip.playbackRate = 1.25;
+    frames[0].clip.currentTime = 8.5; frames[0].clip.muted = true;
+    await clip.play();
+  })()`);
+  await settings('about');
+  const other = await open({ tabs: ['', site + '/second'], activeIndex: 1 });
+  await open({ privateMode: true, tabs: [site + '/private-secret'] });
+  const expected = [b.snapshot(), other.snapshot()];
+  const rollback = await s.prepareUpdateRestart();
+  assert.ok(!fs.readFileSync(file).includes(site));
+  const saved = await state.read();
+  assert.equal(saved.length, 2);
+  assert.deepEqual(saved[0].update.bounds, win.getNormalBounds());
+  assert.doesNotMatch(JSON.stringify(saved), /unsaved-secret|private-secret|pageState/);
+  assert.equal(saved[0].update.states[1].frames.length, 2);
+  const player = saved[0].update.states[1].frames.find(f => f.main).players[0];
+  assert.ok(player.playing && player.time >= 17);
+  await rollback();
+  assert.deepEqual(await state.read(), []);
+  for (const entry of s.allWindows()) entry.window.close();
+  await until(() => !s.allWindows().length);
+  const [restored, second] = await Promise.all(saved.map(entry => open({ ...entry, restoring: true })));
+  assert.deepEqual([restored.snapshot(), second.snapshot()], expected);
+  assert.equal(restored.activeTab().sections.at(-1), 'about');
+  const media = [...s.guests.values()].find(t => t.url === site + '/player');
+  assert.ok(media?.view, 'playing background tab woke up behind Settings');
+  const run = code => media.view.webContents.executeJavaScript(code);
+  await until(() => run('window.clip?.currentTime > ' + player.time + ' && frames[0]?.clip?.currentTime >= 8.49'), 'resume and seek');
+  assert.deepEqual(await run('[clip.paused, clip.volume, clip.playbackRate, frames[0].clip.paused, frames[0].clip.muted, panel.scrollTop]'),
+    [false, 0.4, 1.25, true, true, 387]);
+  assert.ok(await run('clip.currentTime < ' + (player.time + 6)));
+  assert.equal(restored.snapshot().activeIndex, 2);
+  restored.perform('select', 1);
+  const wc = restored.activeTab().view.webContents;
+  await until(() => wc.executeJavaScript('scrollY === 1367'), 'article scroll');
+  assert.equal(await wc.executeJavaScript('draft.value'), '');
+  assert.equal(wc.isAudioMuted(), true);
+  assert.equal(wc.navigationHistory.canGoBack(), true);
+  wc.navigationHistory.goBack();
+  await until(() => wc.getURL() === site + '/before', 'back after update');
+};
+
+checks[61] = async ({ s, b, act, tab, nav, site, profile, open }) => {
+  const { UpdateSession } = require('../src/update-session.cjs');
+  const file = path.join(profile, 'update-session.bin');
+  await nav(site + '/print');
+  act('view-source');
+  await until(() => tab().source && !tab().loading);
+  act('select', 1);
+  act('print-preview');
+  await until(() => tab().documentTitle === 'Print preview' && tab().committed && !tab().loading);
+  const previous = tab().url;
+  const rollback = await s.prepareUpdateRestart();
+  const [saved] = await new UpdateSession(file, require('electron').safeStorage).read();
+  await rollback();
+  const restored = await open({ ...saved, restoring: true });
+  await until(() => restored.activeTab().committed && !restored.activeTab().loading);
+  assert.equal(restored.activeTab().documentTitle, 'Print preview');
+  assert.notEqual(restored.activeTab().url, previous);
+  restored.perform('select', 2);
+  await until(() => restored.activeTab().view?.webContents.getURL() === 'view-source:' + site + '/print', 'page source');
+  s.settings.clearOnExit = s.settings.clearExitHistory = true;
+  assert.equal(await s.prepareUpdateRestart(), undefined);
+  assert.equal(fs.existsSync(file), false);
+  assert.deepEqual(b.snapshot().tabs, [site + '/print', '', '']);
+};
+
+checks[62] = async ({ s, b, site, nav, act, js, win, profile, open, settings }) => {
+  const { UpdateSession } = require('../src/update-session.cjs');
+  const file = path.join(profile, 'update-session.bin');
+  const state = new UpdateSession(file, require('electron').safeStorage);
+  await nav(site + '/player');
+  await until(() => js('window.clip?.readyState >= 2'));
+  await js('clip.currentTime = 29.125');
+  act('new');
+  await nav(site + '/changed');
+  const stale = s.prepareUpdateRestart();
+  act('new');
+  await assert.rejects(stale, /tabs changed/);
+  assert.equal(fs.existsSync(file), false);
+  const prefs = await settings('settings');
+  win.setSize(780, 500);
+  await wait(200);
+  const scroll = await prefs('(() => { const panel = document.getElementById("settings-content"); panel.scrollTop=123; return panel.scrollTop })()');
+  const rollback = await s.prepareUpdateRestart();
+  const [snapshot] = await state.read();
+  await rollback();
+  assert.ok(scroll > 0 && Math.abs(snapshot.update.states.at(-1).scroll - scroll) < 2);
+  const copy = await s.open({ ...snapshot, restoring: true, hidden: true });
+  assert.ok(![...s.guests.values()].some(t => t.owner() === copy.window), 'paused tabs stay lazy');
+  // A second update before selection must carry over the original deferred state.
+  const again = await copy.updateSnapshot({});
+  const next = await open({ ...copy.snapshot(), update: again, restoring: true });
+  next.perform('select', 1);
+  const page = next.activeTab().view.webContents;
+  await until(() => page.executeJavaScript('window.clip?.paused && Math.abs(window.clip.currentTime - 29.125) < 0.01'), 'paused media');
+  // Chromium suppresses DOM input events for windows parked off screen.
+  next.window.setBounds({ x: 42, y: 55, width: 820, height: 614 });
+  next.window.show();
+  page.focus();
+  await until(() => page.executeJavaScript('document.hasFocus() && document.visibilityState === "visible"'));
+  await page.executeJavaScript('window.used = false; addEventListener("keydown", e => used = e.isTrusted, true)');
+  for (const type of ['keyDown', 'keyUp']) page.sendInputEvent({ type, keyCode: 'A' });
+  await until(() => page.executeJavaScript('window.used'), 'keyboard interaction');
+  await page.executeJavaScript('clip.currentTime=1; clip.volume=0.25; clip.playbackRate=1.5', true);
+  await wait(550);
+  assert.equal(await page.executeJavaScript('clip.currentTime < 5 && clip.volume === 0.25 && clip.playbackRate === 1.5'), true);
 };
 
 // Run in Node. A separate Electron process for each case keeps profiles and windows isolated.
