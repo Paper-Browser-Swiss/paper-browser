@@ -2251,6 +2251,7 @@ async function createBrowserWindow(services, options = {}) {
   function resetSessionTabs() {
     if (closing) return;
     clearing = true;
+    window.webContents.send('paper:clear-inputs');
     closedTabs.length = 0;
     dialogs.dispose();
     extensionPanels.close(false);

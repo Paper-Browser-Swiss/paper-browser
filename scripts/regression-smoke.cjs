@@ -195,3 +195,16 @@ checks[7] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settin
   await b.browsing.clearData({ dataTypes: exitTypes({}) });
   assert.equal(await exists(), false);
 };
+
+checks[8] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+  for (const w of [b, await open({ privateMode: true })]) {
+    const execute = code => w.window.webContents.executeJavaScript(code);
+    await input(execute, 'search', 'private draft');
+    await settings(w.privateMode ? 'settings' : 'privacy', w);
+    w.perform('clear-data');
+    const sheet = dialogChecks(w.window, until);
+    await sheet.waitForDialog('Clear browsing data');
+    await sheet.respond('Clear data');
+    await until(() => execute('!document.getElementById("home").hidden && !document.getElementById("search").value'));
+  }
+};

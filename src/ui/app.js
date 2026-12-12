@@ -456,6 +456,15 @@ address.addEventListener('blur', () => {
   if (!addressEdited) address.scrollLeft = 0;
   tintAddressPrefix();
 });
+window.paper.onClearInputs(() => {
+  addressEdited = false;
+  inlineEdit = undefined;
+  lastSuggestionEdit++;
+  renderSuggestions(null);
+  address.value = search.value = byId('find-text').value = '';
+  byId('favorite-editor')?.close();
+  byId('favorite-form')?.reset();
+});
 window.paper.onBlurAddress(() => {
   // The page and toolbar have separate documents, so page clicks can leave a DOM selection behind.
   if (document.activeElement !== address) return;

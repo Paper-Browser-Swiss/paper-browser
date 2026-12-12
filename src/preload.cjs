@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld('paper', {
   onToolbarPopup: (callback) => subscribe('paper:toolbar-popup', callback),
   onSuggestions: (callback) => subscribe('paper:suggestion-state', callback),
   onFocusAddress: (callback) => subscribe('paper:focus-address', callback),
+  onClearInputs: callback => subscribe('paper:clear-inputs', callback),
   onBlurAddress: (callback) => subscribe('paper:blur-address', callback),
   onFocusFind: (callback) => subscribe('paper:focus-find', callback),
   onTabWindowDragEnded: (callback) => subscribe('paper:tab-window-drag-ended', callback),
