@@ -1484,6 +1484,62 @@ checks[62] = async ({ s, b, site, nav, act, js, win, profile, open, settings }) 
   assert.equal(await page.executeJavaScript('clip.currentTime < 5 && clip.volume === 0.25 && clip.playbackRate === 1.5'), true);
 };
 
+checks[63] = async ({ s, win, ux, click, open, settings, dialogs }) => {
+  const { toolbarMenuChecks } = require('./toolbar-menu-smoke.cjs');
+  const menu = toolbarMenuChecks(win, until, selector => click(ux, selector));
+  const width = 'document.getElementById("menu").offsetWidth';
+  const normalWidth = await ux(width);
+  await menu.open();
+  const normal = await menu.labels();
+  assert.equal(normal[0], 'New tab');
+  await menu.dismiss();
+  const other = await open({});
+  const secret = await open({ privateMode: true });
+  const available = { version: '0.9.1-beta.1' };
+  let checks = 0, installs = 0;
+  const updates = s.updates;
+  updates.supported = true;
+  updates.application = { isPackaged: true };
+  updates.available = available;
+  updates.check = async () => { checks++; return available; };
+  updates.install = async (version, options) => {
+    installs++;
+    assert.equal(version, available.version);
+    assert.equal(options.beforeLaunch, s.prepareUpdateRestart);
+  };
+  s.publishAll();
+  await until(() => ux(width + ' > ' + normalWidth));
+  assert.equal(await other.window.webContents.executeJavaScript(width), await ux(width));
+  assert.equal(await secret.window.webContents.executeJavaScript(width), normalWidth);
+  assert.equal(await ux('document.getElementById("menu-update").innerText'), 'Update');
+  await menu.open();
+  assert.deepEqual(await menu.labels(), ['Update Paper', ...normal]);
+  assert.equal(await menu.execute('document.querySelector("#sheet-actions button").className'), 'menu-update');
+  await menu.select('Update Paper');
+  const prompt = await dialogs.waitForDialog('Paper update');
+  assert.match(prompt.detail, /restart.*Save your work/);
+  assert.match(prompt.message, /0\.9\.1-beta\.1/);
+  assert.equal(checks, 0, 'open the verified offer without waiting for another lookup');
+  await dialogs.respond('Later');
+  assert.equal(installs, 0);
+  const prefs = await settings('about');
+  await click(prefs, '[data-action="update-check"]');
+  assert.deepEqual(await dialogs.waitForDialog('Paper update'), prompt);
+  await dialogs.respond('Update Paper');
+  assert.deepEqual([checks, installs], [1, 1]);
+  if (process.platform === 'win32' && process.arch === 'x64') {
+    await click(prefs, '[data-setting=hourlyUpdates]');
+    await until(() => s.settings.hourlyUpdates === false, 'hourly checks switch');
+    assert.notEqual(s.settings.autoUpdates, false, 'startup preference is independent');
+  }
+  updates.available = null;
+  s.publishAll();
+  await until(() => ux(width + ' === ' + normalWidth));
+  await menu.open();
+  assert.deepEqual(await menu.labels(), normal);
+  await menu.dismiss();
+};
+
 // Run in Node. A separate Electron process for each case keeps profiles and windows isolated.
 if (require.main === module && !process.versions.electron) {
   const { spawnSync } = require('node:child_process');

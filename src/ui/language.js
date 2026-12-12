@@ -68,6 +68,7 @@
     "Certificate information is available once the page connects.": "Zertifikatsinformationen sind nach dem Verbindungsaufbau verfügbar.",
     "Changes apply only in this private session.": "Änderungen gelten nur für diese private Sitzung.",
     "Check for update": "Nach Updates suchen",
+    "Check for updates every hour": "Stündlich nach Updates suchen",
     "Check that secure storage is available and try again.": "Prüfe, ob der sichere Speicher verfügbar ist, und versuche es erneut.",
     "Check your internet connection and try again.": "Prüfe deine Internetverbindung und versuche es erneut.",
     "Checking extension": "Erweiterung wird geprüft",

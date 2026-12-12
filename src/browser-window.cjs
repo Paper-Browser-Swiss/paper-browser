@@ -168,7 +168,6 @@ async function createBrowserWindow(services, options = {}) {
   let bookmarkBarHeight = 0;
   let savingPage = false;
   let pendingFilter = '';
-  let checkingUpdate = false;
   let tabWindowDrag;
   let incomingTabFrame;
   let tabStripRight;
@@ -267,7 +266,8 @@ async function createBrowserWindow(services, options = {}) {
       wallpaperBusy: Boolean(services.wallpaper.busy),
       customStart: customStart(), importingHome: Boolean(services.customHome.busy),
       pendingFilter,
-      checkingUpdate,
+      checkingUpdate: Boolean(services.updates.prompting),
+      updateAvailable: !privateMode && Boolean(services.updates.available),
       blockedRequests: !privateMode && settings.showBlockedRequests !== false ? services.blockedRequests.total : null,
       libraryRevision: library.revision,
       libraryError: library.readError,
@@ -302,7 +302,8 @@ async function createBrowserWindow(services, options = {}) {
         clearExitHistory: Boolean(settings.clearExitHistory), clearExitCookies: settings.clearExitCookies !== false,
         clearExitCache: settings.clearExitCache !== false,
         secureDns: settings.secureDns || 'automatic', customSearch: settings.customSearch || '', searchKeyword: settings.searchKeyword || '',
-        autoUpdates: settings.autoUpdates !== false, autoFilterUpdates: Boolean(settings.autoFilterUpdates),
+        autoUpdates: settings.autoUpdates !== false, hourlyUpdates: settings.hourlyUpdates !== false,
+        autoFilterUpdates: Boolean(settings.autoFilterUpdates),
         offerPasswords: settings.offerPasswords !== false,
         autoSavePasswords: settings.autoSavePasswords === true,
         toolbarBookmarks: Boolean(settings.toolbarBookmarks),
@@ -1794,6 +1795,11 @@ async function createBrowserWindow(services, options = {}) {
     const address = settingsRoute(tab)?.url || (tab?.source ? 'view-source:' + tab.url : tab?.url);
     const favorite = !privateMode && isWebPage(tab) && library.bookmarks.find((entry) => entry.url === tab.url);
     showMenu([
+      ...(!privateMode && services.updates.available ? [
+        { type: 'update', label: 'Update Paper', enabled: !services.updates.prompting,
+          click: () => void checkUpdate(true) },
+        { type: 'separator' },
+      ] : []),
       { label: 'New tab', accelerator: 'Ctrl+T', click: () => perform('new') },
       { label: 'New window', accelerator: 'Ctrl+N', click: () => services.open({ privateMode }) },
       { label: 'New private window', accelerator: 'Ctrl+Shift+N', click: () => services.open({ privateMode: true }) },
@@ -2359,30 +2365,34 @@ async function createBrowserWindow(services, options = {}) {
     }
   }
 
-  async function checkUpdate() {
-    if (privateMode || checkingUpdate) return;
-    if (!services.updates.supported) {
+  async function checkUpdate(fromMenu = false) {
+    const { updates } = services;
+    if (privateMode || updates.prompting || updates.installing) return;
+    if (!updates.supported) {
       await shell.openExternal(repository + '/releases')
         .catch(() => notice('Paper couldn’t open the releases page.'));
       return;
     }
-    if (!app.isPackaged) return;
-    checkingUpdate = true;
-    publish();
+    if (!updates.application.isPackaged) return;
+    updates.prompting = true;
+    services.publishAll();
     try {
-      const available = await services.updates.check();
+      // The menu already has a verified version. Do not change the offer
+      // underneath an open confirmation if an hourly check is in flight.
+      const available = fromMenu && !updates.checking && updates.available ? updates.available : await updates.check();
+      if (closing) return;
       if (!available) { notice('Paper is up to date.'); return; }
       const { response } = await dialogs.show({ title: 'Paper update', message: t('Paper {version} is available.', { version: available.version }),
         detail: settings.clearOnExit && settings.clearExitHistory
           ? 'Paper will restart and clear history. Tabs will close. Save your work first.'
           : 'Paper will restart and reopen regular tabs. Save your work first. Private windows and unsaved edits won’t return.',
         buttons: ['Later', 'Update Paper'], cancelId: 0 });
-      if (response === 1) await services.updates.install(available.version, { beforeLaunch: services.prepareUpdateRestart });
+      if (response === 1) await updates.install(available.version, { beforeLaunch: services.prepareUpdateRestart });
     } catch (error) {
-      notice(error.status === 404 ? 'There is no published public Paper update feed yet.' : error.message);
+      if (!closing) notice(error.status === 404 ? 'There is no published public Paper update feed yet.' : error.message);
     } finally {
-      checkingUpdate = false;
-      publish();
+      updates.prompting = false;
+      services.publishAll();
     }
   }
 

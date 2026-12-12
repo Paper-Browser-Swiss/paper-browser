@@ -442,6 +442,7 @@ async function start() {
   ipcMain.handle('paper:write-autofill-profile', (event, action, value) =>
     settingsCaller(event)?.writeAutofillProfile(action, value) ?? false);
   app.on('before-quit', (event) => {
+    updates.stopMonitoring();
     if (settings.clearOnExit && settings.clearExitHistory) taskbar?.clear();
     else taskbar?.refresh();
     quitting = true;
@@ -483,6 +484,7 @@ async function start() {
   launchTask = undefined;
   for (const task of queuedTasks.splice(0)) await services.openTask(task);
   if (!smokeTest && app.isPackaged) {
+    updates.monitor(() => settings.hourlyUpdates !== false && regularWindows().length > 0, publishAll);
     setTimeout(refreshFilters, 30_000).unref();
     setInterval(refreshFilters, 12 * 60 * 60 * 1000).unref();
   }

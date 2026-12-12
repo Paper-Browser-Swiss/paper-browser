@@ -4,7 +4,7 @@ const { writeJSON } = require('./session-state.cjs');
 const { validPermission } = require('./site-permissions.cjs');
 
 const switches = new Set(['restoreSession', 'httpsOnly', 'blockThirdPartyCookies', 'fingerprintProtection',
-  'clearOnExit', 'clearExitHistory', 'clearExitCookies', 'clearExitCache', 'autoFilterUpdates', 'autoUpdates',
+  'clearOnExit', 'clearExitHistory', 'clearExitCookies', 'clearExitCache', 'autoFilterUpdates', 'autoUpdates', 'hourlyUpdates',
   'offerPasswords', 'autoSavePasswords', 'toolbarBookmarks', 'showFavorites', 'showClock', 'showBlockedRequests', 'hardwareAcceleration', 'memorySaver',
   'energySaver', 'preloadPages', 'autoFavorites']);
 const DEFAULT_THEME = 'blue';

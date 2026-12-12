@@ -297,6 +297,22 @@ html[data-platform="darwin"] .tabbar {
   background-color: color-mix(in srgb, var(--ink) 18%, transparent);
 }
 
+#menu.update-available {
+  display: inline-flex;
+  width: auto;
+  align-items: center;
+  gap: 3px;
+  padding: 0 11px 0 6px;
+  border-radius: 6px;
+  background-color: var(--update-fill);
+  color: var(--update-label);
+}
+#menu.update-available:hover { background-color: color-mix(in srgb, var(--update-fill) 83%, white); }
+#menu.update-available:is(:active, [aria-expanded="true"]) {
+  background-color: color-mix(in srgb, var(--update-fill) 89%, var(--update-label));
+}
+#menu-update { font-size: 12px; font-weight: 640; }
+
 .address {
   display: flex;
   align-items: center;

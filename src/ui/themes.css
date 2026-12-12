@@ -148,6 +148,9 @@
 
 :root {
   color-scheme: light;
+  --update-fill: #ff9b45;
+  --update-label: #451d04;
+  --update-ink: #903800;
   font-family: Inter, "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
   font-optical-sizing: auto;
   --muted: color-mix(in srgb, var(--ink) 72%, var(--canvas));
@@ -201,6 +204,7 @@
 
 :root:is([data-theme="dark"], [data-theme$="-dark"]) {
   color-scheme: dark;
+  --update-ink: #ffaf68;
   --panel: color-mix(in srgb, var(--canvas) 91%, white);
   --shadow: #0006;
   --art-opacity: .36;

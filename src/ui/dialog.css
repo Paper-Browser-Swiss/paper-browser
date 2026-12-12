@@ -184,6 +184,14 @@ dialog.protection-panel { padding: 15px; border-radius: 10px; }
 .menu #sheet-actions button small { display: inline-flex; align-items: center; gap: 6px; flex: none; color: var(--muted); }
 .menu #sheet-actions button:enabled:hover, .menu #sheet-actions button:focus-visible { background: var(--hover); }
 .menu #sheet-actions button:focus-visible { outline-offset: -2px; }
+.menu #sheet-actions button.menu-update {
+  color: var(--update-ink);
+  background: color-mix(in srgb, var(--update-fill) 15%, var(--panel));
+  font-weight: 640;
+}
+.menu #sheet-actions button.menu-update:enabled:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--update-fill) 28%, var(--panel));
+}
 .menu #sheet-actions button:disabled { opacity: .56; cursor: default; }
 .menu #sheet-actions button[role="menuitemcheckbox"] > span { flex: 1; }
 .menu #sheet-actions button[role="menuitemcheckbox"] small .glyph { translate: 0 -.045em; }

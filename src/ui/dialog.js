@@ -126,6 +126,7 @@ function showMenuLevel(focusLabel, focusAction, enterSubmenu = false) {
     const item = document.createElement('button');
     item.type = 'button';
     item.disabled = !enabled;
+    if (type === 'update') item.className = 'menu-update';
     item.dataset.label = label.replaceAll('&&', '&');
     if (Number.isInteger(action)) item.dataset.menuAction = String(action);
     const text = document.createElement('span');

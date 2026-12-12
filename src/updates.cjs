@@ -15,6 +15,7 @@ const versionPattern = /^\d{1,5}\.\d{1,5}\.\d{1,5}(?:-beta\.[1-9]\d{0,4})?$/;
 const startupCheckTimeout = 3000;
 const startupDownloadTimeout = 120_000;
 const startupDownloadIdleTimeout = 8000;
+const checkInterval = 60 * 60_000;
 
 function verifyManifest(bytes, signature, publicKey, installedVersion) {
   if (signature.length !== 64 || !verify(null, bytes, publicKey, signature)) throw new Error('The update signature is invalid.');
@@ -65,15 +66,38 @@ class Updates {
     }
   }
 
+  // One timer for the entire application. Only explicit confirmation or the
+  // existing startup preference may start a download.
+  monitor(enabled, changed) {
+    if (!this.supported || !this.application.isPackaged || this.timer) return;
+    this.timer = setInterval(async () => {
+      if (!enabled() || this.prompting || this.installing || this.checking) return;
+      const previous = this.available?.version;
+      try { await this.check(); } catch { /* A background check must stay silent. */ }
+      if (this.timer && this.available?.version !== previous) changed();
+    }, checkInterval);
+    this.timer.unref();
+  }
+
+  stopMonitoring() {
+    clearInterval(this.timer);
+    this.timer = undefined;
+  }
+
   async check({ signal = AbortSignal.timeout(15_000) } = {}) {
     if (!this.supported || !this.application.isPackaged) return null;
     if (this.checking) return this.checking;
-    this.checking = this.#check(signal).finally(() => { this.checking = undefined; });
+    this.checking = this.#check(signal).then(manifest => {
+      this.available = manifest;
+      return manifest && { version: manifest.version };
+    }).catch(error => {
+      this.available = undefined;
+      throw error;
+    }).finally(() => { this.checking = undefined; });
     return this.checking;
   }
 
   async #check(signal) {
-    this.available = undefined;
     const installed = this.application.getVersion();
     let release = releases + 'latest/download/';
     let expectedVersion;
@@ -98,8 +122,7 @@ class Updates {
     const manifest = verifyManifest(bytes, signature, publicKey, installed);
     if (!manifest) return null;
     if (expectedVersion && manifest.version !== expectedVersion) throw new Error('The signed update does not match its release.');
-    this.available = { ...manifest, release };
-    return { version: manifest.version };
+    return { ...manifest, release };
   }
 
   async install(version, { signal, idleTimeout, beforeLaunch } = {}) {

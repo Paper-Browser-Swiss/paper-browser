@@ -69,6 +69,10 @@ Use inline CSS, inline JavaScript and embedded data images, fonts or media. Choo
 
 ## Windows updates through GitHub Releases
 
+On Windows x64, **Check for updates every hour** in **About Paper** is on by default and independent of automatic installation at startup. One timer serves all open regular windows and skips checks while only private windows are open. Background checks contact GitHub for release metadata and verify the signed manifest. They never download the installer, interrupt browsing or show a message when the feed is offline.
+
+When a newer version verifies, the three-dot button expands into an orange **⋯ Update** button. Choose **Update Paper** at the top of the menu to see the same confirmation as in About. **Later** keeps the offer available. Save any unsaved work before confirming the restart. When there’s no verified update, the original menu and button stay unchanged.
+
 Paper 0.2.8 and later checks `Paper-Browser-Swiss/paper-browser` for a signed update on startup. When a newer release verifies, Paper downloads it, installs it, and opens the updated browser. An unreachable feed, a missing release, an invalid signature, or a failed download lets the current version open normally. The release check has a three-second deadline. An update download has an eight-second idle timeout and a two-minute deadline. **Install browser updates at startup** and the manual update check are at `paper://settings/about`.
 
 Startup and manual updates use the Windows helper shipped with the installed version of Paper. Starting with Beta 55, the helper draws the themed plane as a vector and shows a small activity ring beside the current step. Download progress uses the received byte count and the signed installer size. Verification, installation and reopening have no measurable total, so the percentage disappears and the ring continues. The helper stays open after Paper exits and closes when the updated browser becomes visible. Manual updates save regular tabs for that restart.

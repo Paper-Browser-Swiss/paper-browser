@@ -17,7 +17,12 @@
     byId('private-label').hidden = !state.privateMode;
     byId('private-badge').hidden = !state.privateMode;
     document.documentElement.toggleAttribute('data-private', state.privateMode);
-    byId('menu').title = window.paperLanguage.t(state.privateMode ? 'Paper menu · Private browsing' : 'Paper menu');
+    const menu = byId('menu');
+    const name = window.paperLanguage.t(state.privateMode ? 'Paper menu · Private browsing' : 'Paper menu');
+    menu.classList.toggle('update-available', state.updateAvailable);
+    byId('menu-update').hidden = !state.updateAvailable;
+    menu.title = state.updateAvailable ? name + ' · ' + window.paperLanguage.t('Update Paper') : name;
+    menu.setAttribute('aria-label', menu.title);
     byId('add-favorite').hidden = state.privateMode;
     byId('find-bar').hidden = !state.find;
     if (!state.find) count.textContent = '';

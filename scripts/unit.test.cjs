@@ -824,6 +824,56 @@ test('the beta updater chooses the latest published compatible tag and verifies 
   assert.deepEqual(await updates.check(), { version: '0.3.0-beta.10' });
 });
 
+test('one hourly check verifies releases silently and never installs while browsing', async t => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const { generateKeyPairSync, sign } = require('node:crypto');
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'paper-hourly-'));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+  const publicKeyPath = path.join(directory, 'test-public.pem');
+  fs.writeFileSync(publicKeyPath, publicKey.export({ type: 'spki', format: 'pem' }));
+  const info = { version: '1.0.2', size: 2_000_000, sha256: 'a'.repeat(64) };
+  const manifest = Buffer.from(JSON.stringify(info));
+  let requests = 0, changed = 0, installs = 0, enabled = true, mode = 'current';
+  const updates = new Updates(directory, {
+    platform: 'win32', arch: 'x64', publicKeyPath,
+    application: { isPackaged: true, getVersion: () => mode === 'current' ? '1.0.2' : '1.0.1' },
+    async fetch(url) {
+      if (url.endsWith('.json')) requests++;
+      if (mode === 'offline') throw new Error('offline');
+      if (url.endsWith('.sig')) return mode === 'invalid' ? Buffer.alloc(64) : sign(null, manifest, privateKey);
+      return manifest;
+    },
+  });
+  updates.install = () => { installs++; };
+  const hour = 3_600_000;
+  const advance = async ms => {
+    t.mock.timers.tick(ms);
+    await updates.checking?.catch(() => {});
+    await new Promise(resolve => setImmediate(resolve));
+  };
+  updates.monitor(() => enabled, () => changed++);
+  updates.monitor(() => true, () => changed++);
+  await advance(hour - 1);
+  assert.equal(requests, 0);
+  await advance(1);
+  assert.deepEqual([requests, changed, updates.available], [1, 0, null]);
+  for (mode of ['offline', 'invalid', 'available']) await advance(hour);
+  assert.deepEqual([requests, changed, updates.available.version], [4, 1, '1.0.2']);
+  updates.prompting = true;
+  await advance(hour);
+  updates.prompting = false;
+  enabled = false;
+  await advance(hour);
+  assert.equal(requests, 4);
+  enabled = true;
+  mode = 'current';
+  await advance(hour);
+  updates.stopMonitoring();
+  await advance(hour);
+  assert.deepEqual([requests, changed, updates.available, installs], [5, 2, null, 0]);
+});
+
 test('update snapshots expire, roll back and never fall back to plain text', async t => {
   const { UpdateSession, visibleBounds } = require('../src/update-session.cjs');
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'paper-update-session-'));
