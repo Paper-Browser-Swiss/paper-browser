@@ -330,7 +330,7 @@ async function createBrowserWindow(services, options = {}) {
     const home = !panel && !tab.url;
     if ((home || state.toolbarBookmarks) && (reset || sentFavoritesRevision !== library.favoritesRevision ||
         (home && !sentAllFavorites))) {
-      state.favorites = home ? library.favorites : library.favorites.slice(0, 30);
+      state.favorites = library.favorites;
       sentFavoritesRevision = library.favoritesRevision;
       sentAllFavorites = home;
     }

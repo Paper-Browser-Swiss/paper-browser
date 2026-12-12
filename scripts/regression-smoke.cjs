@@ -431,3 +431,15 @@ checks[24] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
   b.releaseInactiveTabs(Date.now() + 40 * 60_000);
   await until(() => old.deferred);
 };
+
+checks[25] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+  await nav(site + '/start');
+  lib.importFavorites(Array.from({ length: 45 }, (_, i) => ({ title: 'Website ' + i, url: site + '/' + i })));
+  s.settings.toolbarBookmarks = true;
+  s.publishAll();
+  await until(() => ux('document.querySelectorAll(".bookmark-item").length === 45'));
+  await ux('document.getElementById("bookmark-bar").dispatchEvent(new WheelEvent("wheel",{deltaY:120}))');
+  assert.ok(await ux('document.getElementById("bookmark-bar").scrollLeft > 0'));
+  await click(ux, '.bookmark-item:last-child');
+  await until(() => tab().committed && tab().url === site + '/44');
+};

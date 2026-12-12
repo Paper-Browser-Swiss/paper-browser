@@ -4,6 +4,11 @@
   const marker = document.getElementById('bookmark-drop-marker');
   const send = (name, value) => window.paper.action(name, value);
   let bookmarks = [];
+  bar.addEventListener('wheel', (event) => {
+    if (event.ctrlKey || event.shiftKey || event.deltaX || bar.scrollWidth <= bar.clientWidth) return;
+    event.preventDefault();
+    bar.scrollLeft += event.deltaY * (event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 24 : 1);
+  }, { passive: false });
   let drag;
   let frame;
   let suppressClick = false;
@@ -139,7 +144,7 @@
 
   let visibleItems = [];
   window.paper.onState((state) => {
-    if (state.favorites) visibleItems = state.favorites.slice(0, 30);
+    if (state.favorites) visibleItems = state.favorites;
     const shown = Boolean(state.toolbarBookmarks && visibleItems.length);
     if (!shown) finish();
     bar.inert = !shown;

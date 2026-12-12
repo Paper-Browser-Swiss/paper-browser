@@ -70,7 +70,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
-  touch-action: pan-y;
+  touch-action: pan-x;
 }
 .bookmark-item {
   position: relative;
