@@ -88,6 +88,14 @@ The packaged app registers New Window, New Private Window and up to five recentl
 
 Right-click an image to save the original through Chromium. Place the image command directly below **Save webpage**. For PNG and JPEG files show **Save image as…**. For other formats add a full-contrast “Convert image as” label with PNG and JPG buttons. Only the format buttons are interactive. Conversion is local, uses the original image dimensions and saves a single frame. PNG preserves transparency and JPG uses a white background. Conversion is limited to 32 MiB of source data and 32 megapixels. A protected canvas may prevent export.
 
+## Windows updater
+
+Draw the 58 × 52 paper plane directly from the two Compact paths in `assets/PaperUpdateWindow.cs`. Keep the paths and ten palettes in sync with `scripts/make-icon.py`. Apply the shadow to the background alone so the artwork and type remain sharp. Size the card to its contents, with about 20 pixels below the status text at 100% display scaling. Let errors wrap and expand the card for the Close button.
+
+Use the theme accent for the progress bar and a rotating ring next to the current step. Honor Windows high contrast colors and keep the ring still when animations are disabled. Stop and hide both indicators on failure.
+
+To check the window on Windows, run `node scripts/build-update-window.cjs` and then `.\scripts\update-window-smoke.ps1` in Windows PowerShell from the repository root. The test lays out the compiled window offscreen for every theme in English and German, with simulated progress, verification and failure. It never starts an installer.
+
 ## Mark and type
 
 Paper’s Compact mark is an upward-right plane with a broad fold. The larger filled silhouette keeps the two wings distinct at taskbar sizes. The Windows executable, installer, shortcuts and running windows always use the blue body (`#2878F1`) and cyan upper wing (`#80CCFF`), even after a theme change. The start page pairs the themed mark with the upright Paper wordmark. Settings, Paper’s own tabs and notices use the themed plane alone. [Windows app icons](https://learn.microsoft.com/en-us/windows/apps/design/style/iconography/app-icon-design)

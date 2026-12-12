@@ -31,13 +31,10 @@ function waitUntilShown(child) {
 
 async function createUpdateWindow({ folder, version, sha256 }, settings, { parent = process.pid, executable = process.execPath } = {}) {
   const palette = appearanceTheme(settings);
-  const logoFile = palette === 'blue' ? 'logo.png' : `logo-${palette}.png`;
   const helper = path.join(folder, helperName);
   const packaged = await fs.readFile(path.join(__dirname, '..', 'assets', helperName));
   await fs.writeFile(helper, packaged, { flag: 'wx', mode: 0o700 });
-  const logo = await fs.readFile(path.join(__dirname, 'ui', logoFile));
-  await fs.writeFile(path.join(folder, 'logo.png'), logo, { flag: 'wx', mode: 0o600 });
-  const child = spawn(helper, ['apply', String(parent), executable, version, sha256, settings.themeMode || 'light', settings.language || 'en'], {
+  const child = spawn(helper, ['apply', String(parent), executable, version, sha256, palette, settings.language || 'en'], {
     detached: true, stdio: ['pipe', 'pipe', 'ignore'], cwd: folder,
   });
   child.stdin.on('error', () => {});

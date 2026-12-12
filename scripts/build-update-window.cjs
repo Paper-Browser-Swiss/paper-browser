@@ -10,7 +10,7 @@ const libraries = ['System.dll', 'System.Core.dll', 'System.Xaml.dll',
 const asset = (file) => path.join(root, 'assets', file);
 const result = spawnSync(path.join(framework, 'csc.exe'), [
   '/nologo', '/target:winexe', '/platform:x64', '/optimize+', '/out:' + asset('PaperUpdateWindow.exe'),
-  '/win32icon:' + asset('icon.ico'), '/resource:' + path.join(root, 'src', 'ui', 'logo.png') + ',PaperLogo',
+  '/win32icon:' + asset('icon.ico'),
   ...libraries.map((library) => '/reference:' + path.join(framework, library)),
   asset('PaperUpdateWindow.cs'),
 ], { cwd: root, stdio: 'inherit', windowsHide: true });
