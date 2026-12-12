@@ -121,6 +121,21 @@ function createTabMotion(strip, send, restore) {
     for (const { row, offset } of changes) settle(row, offset, row === releasedRow ? velocity : springs.get(row)?.velocity);
   }
 
+  function closeGap(row) {
+    if (reducedMotion.matches) return;
+    const next = row.nextElementSibling;
+    const neighbor = next || row.previousElementSibling;
+    if (!neighbor) return;
+    // Collapse the vacated space in the flex layout so the strip and + move with the tabs.
+    // A second close can remove a tab that is still carrying part of the previous gap.
+    const style = getComputedStyle(row);
+    const width = row.getBoundingClientRect().width + parseFloat(style.marginLeft) + parseFloat(style.marginRight);
+    const margin = next ? 'marginLeft' : 'marginRight';
+    return neighbor.animate([{ [margin]: width + 'px' }, { [margin]: '0px' }], {
+      duration: 190, easing: 'cubic-bezier(.22, .75, .24, 1)', composite: 'add',
+    });
+  }
+
   function settlePreview(current, commit, velocity = 0) {
     const { row, before } = current;
     const previous = capture();
@@ -339,5 +354,5 @@ function createTabMotion(strip, send, restore) {
     }
   });
 
-  return { capture, animateFrom, receiveTab, endExternalDrag, reordering: () => external || (drag?.active && !drag.windowDrag) };
+  return { capture, animateFrom, closeGap, receiveTab, endExternalDrag, reordering: () => external || (drag?.active && !drag.windowDrag) };
 }

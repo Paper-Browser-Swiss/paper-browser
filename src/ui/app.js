@@ -71,15 +71,18 @@ function syncTabs(state) {
   const reconcileOrder = !tabMotion.reordering();
   const changed = tabs.children.length !== state.tabs.length || state.tabs.some(({ id }, index) =>
     !tabElements.has(id) || (reconcileOrder && tabElements.get(id).row !== tabs.children[index]));
-  const previousPositions = changed && tabMotion.capture();
+  const closing = reconcileOrder && !state.tabHandoff && tabs.children.length === state.tabs.length + 1;
+  const previousPositions = changed && !closing && tabMotion.capture();
+  let closeAnimation;
   for (const [id, view] of tabElements) {
     if (!liveIds.has(id)) {
+      if (closing) closeAnimation = tabMotion.closeGap(view.row);
       view.row.remove();
       tabElements.delete(id);
     }
   }
   const scrollToSelected = state.activeId !== currentState?.activeId ||
-    state.tabs.length !== currentState?.tabs.length;
+    (!closing && state.tabs.length !== currentState?.tabs.length);
   for (const [index, tab] of state.tabs.entries()) {
     if (!tabElements.has(tab.id)) tabElements.set(tab.id, makeTab(tab.id));
     const view = tabElements.get(tab.id);
@@ -108,7 +111,15 @@ function syncTabs(state) {
   if (state.tabHandoff) tabMotion.receiveTab(state.tabHandoff, previousPositions);
   else if (previousPositions) tabMotion.animateFrom(previousPositions);
   if (scrollToSelected && reconcileOrder && !state.tabHandoff) {
-    tabElements.get(state.activeId).row.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    const selected = tabElements.get(state.activeId).row;
+    const reveal = () => {
+      if (selected.classList.contains('active') && !tabMotion.reordering()) {
+        selected.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }
+    };
+    // Scrolling to the incoming tab while it is still on the right shifts the entire strip.
+    if (closeAnimation) closeAnimation.onfinish = reveal;
+    else reveal();
   }
 }
 

@@ -3,6 +3,34 @@ const { webContents } = require('electron');
 const { shouldBlock } = require('../src/privacy.cjs');
 const { settingsChecks } = require('./settings-smoke.cjs');
 
+async function checkTabClose(services, until) {
+  const { window } = await services.open({ hidden: true, tabs: ['', '', ''], activeIndex: 1 });
+  const ui = window.webContents;
+  try {
+    await until(() => ui.executeJavaScript('document.querySelectorAll(".tab").length === 3'), 'three tabs ready');
+    const result = await ui.executeJavaScript(`new Promise(resolve => {
+      const strip = document.getElementById('tabs');
+      const [first, middle, last] = strip.children;
+      const left = row => row.getBoundingClientRect().left;
+      const start = [left(first), left(middle), left(last)];
+      const observer = new MutationObserver(() => {
+        observer.disconnect();
+        resolve({ start, first: left(first), last: left(last), scroll: strip.scrollLeft,
+          reduced: matchMedia('(prefers-reduced-motion: reduce)').matches });
+      });
+      observer.observe(strip, { childList: true });
+      middle.querySelector('.tab-close').click();
+    })`);
+    assert.equal(result.scroll, 0, 'closing the middle tab keeps the strip anchored');
+    assert.equal(result.first, result.start[0]);
+    if (!result.reduced) assert.equal(result.last, result.start[2], 'the successor starts on the right');
+    await until(() => ui.executeJavaScript(`Math.abs(document.querySelector('.tab.active').getBoundingClientRect().left -
+      ${result.start[1]}) < 0.5`), 'the successor reaches the closed tab’s position');
+  } finally {
+    window.close();
+  }
+}
+
 async function desktopChecks({ services, site, until, inspect }) {
   const font = "document.fonts.load('16px PaperSymbols').then(faces => faces.length)";
   assert.equal(await inspect(font), 1);
@@ -11,6 +39,7 @@ async function desktopChecks({ services, site, until, inspect }) {
   assert.equal(services.updates.supported, windows);
   const initialPages = services.guests.size;
   const initialViews = webContents.getAllWebContents().length;
+  await checkTabClose(services, until);
   const tabs = Array.from({ length: 100 }, (_, index) => site + '/restored-' + index);
   const browser = await services.open({ hidden: true, restoring: true, tabs, activeIndex: 9 });
   try {
