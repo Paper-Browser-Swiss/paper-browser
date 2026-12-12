@@ -17,6 +17,7 @@ async function runVideoFilterChecks({ activeTab, until, navigate, click, tabCoun
   const firstId = 'AbCdEf01234';
   const nextId = 'AbCdEf01235';
   const cardId = 'AbCdEf01236';
+  const missingId = 'AbCdEf01237';
   const originalTrack = '251;' + Buffer.from('acont\x12\x08original').toString('base64');
   const dubbedTrack = '251;' + Buffer.from('acont\x12\x0bdubbed-auto').toString('base64');
   const server = https.createServer(fixture, (request, response) => {
@@ -27,6 +28,7 @@ async function runVideoFilterChecks({ activeTab, until, navigate, click, tabCoun
       const video = new URL(target.searchParams.get('url')).searchParams.get('v');
       titleRequests.push({ video, cookie: request.headers.cookie, referrer: request.headers.referer });
       response.setHeader('Content-Type', 'application/json');
+      if (video === missingId) { response.writeHead(401); response.end('{}'); return; }
       response.end(JSON.stringify({ title: 'Original title ' + video }));
       return;
     }
@@ -38,13 +40,19 @@ async function runVideoFilterChecks({ activeTab, until, navigate, click, tabCoun
     response.setHeader('Content-Type', 'text/html');
     response.setHeader('Set-Cookie', 'language-fixture=1; Secure');
     response.end(`<!doctype html><title>Translated title</title>
-      <ytd-watch-metadata><h1><yt-formatted-string>Translated title</yt-formatted-string></h1></ytd-watch-metadata>
-      <a id="video-title" href="/watch?v=${cardId}">Translated recommendation</a>
+      <style>yt-formatted-string[is-empty] { display:none }</style>
+      <ytd-watch-flexy video-id="${target.searchParams.get('v') || firstId}">
+        <ytd-watch-metadata><h1><yt-formatted-string>Translated title</yt-formatted-string></h1></ytd-watch-metadata>
+      </ytd-watch-flexy>
+      <a id="video-title" href="/watch?v=${cardId}"><span class="ytAttributedStringHost">Translated recommendation</span></a>
       <div id="movie_player"></div><script>
       window.ytInitialPlayerResponse = { adPlacements: [1], playerAds: [2], adSlots: [3], videoDetails: 'test clip' };
       window.initialPlayer = JSON.stringify(window.ytInitialPlayerResponse);
       window.decodedPlayer = JSON.stringify(JSON.parse('{"adPlacements":[1],"videoDetails":"test clip"}'));
       const player = document.getElementById('movie_player');
+      window.heading = document.querySelector('h1 yt-formatted-string');
+      window.titleNode = heading.firstChild;
+      window.cardNode = document.querySelector('#video-title span');
       const tracks = [{ id: ${JSON.stringify(dubbedTrack)} }, { id: ${JSON.stringify(originalTrack)} }];
       let currentAudio = tracks[0];
       let playingId = ${JSON.stringify(target.searchParams.get('v') || firstId)};
@@ -59,6 +67,11 @@ async function runVideoFilterChecks({ activeTab, until, navigate, click, tabCoun
         window.chooseDub();
         document.title = 'New translated title';
         document.dispatchEvent(new Event('yt-navigate-finish'));
+      };
+      window.finishVideo = () => {
+        document.querySelector('ytd-watch-flexy').setAttribute('video-id', playingId);
+        heading.textContent = 'New translated title';
+        heading.removeAttribute('is-empty');
       };
       </script><script src="/player.js"></script>`);
   });
@@ -90,6 +103,7 @@ async function runVideoFilterChecks({ activeTab, until, navigate, click, tabCoun
       document.querySelector('h1').textContent === 'Original title ${firstId}'`), 'original watch title');
     await until(() => inspect(`document.getElementById('video-title').textContent === 'Original title ${cardId}'`),
       'original visible recommendation');
+    assert.ok(await inspect('titleNode.isConnected && cardNode.isConnected'), 'keep the text and card elements YouTube manages');
     await until(() => inspect(`document.getElementById('movie_player').getAudioTrack().id === ${JSON.stringify(originalTrack)}`),
       'original audio track');
     assert.ok(titleRequests.every(({ cookie, referrer }) => !cookie && !referrer), 'title lookups omit cookies and referrers');
@@ -98,9 +112,22 @@ async function runVideoFilterChecks({ activeTab, until, navigate, click, tabCoun
     await wait(350);
     assert.equal(await inspect("document.querySelector('#movie_player').getAudioTrack().id"), dubbedTrack,
       'a manual audio choice remains available');
-    await inspect('window.changeVideo(' + JSON.stringify(nextId) + ')');
+    // A clicked recommendation already has a cached title. YouTube advances
+    // the URL first, then reuses the previous watch heading for the new video.
+    await inspect('window.changeVideo(' + JSON.stringify(cardId) + ')');
+    await wait(420);
+    assert.equal(await inspect('heading.innerText'), 'Original title ' + firstId, 'leave the outgoing heading alone');
+    await inspect('finishVideo()');
+    await until(() => inspect(`heading.innerText === 'Original title ${cardId}'`), 'cached watch title');
+    await inspect("heading.setAttribute('is-empty','')");
+    await until(() => inspect("heading.getBoundingClientRect().height > 0"), 'populated heading stays visible');
+    await inspect('window.changeVideo(' + JSON.stringify(missingId) + '); finishVideo()');
+    await until(() => titleRequests.some(item => item.video === missingId), 'unavailable title');
+    await wait(350);
+    assert.equal(await inspect('heading.innerText'), 'New translated title', 'keep YouTube fallback on lookup failure');
+    await inspect('window.changeVideo(' + JSON.stringify(nextId) + '); finishVideo()');
     url = watch(nextId);
-    await until(() => inspect(`document.title === 'Original title ${nextId} - YouTube' &&
+    await until(() => inspect(`document.title === 'Original title ${nextId} - YouTube' && heading.innerText === 'Original title ${nextId}' &&
       document.getElementById('movie_player').getAudioTrack().id === ${JSON.stringify(originalTrack)}`),
       'original language after YouTube navigates within its page');
 

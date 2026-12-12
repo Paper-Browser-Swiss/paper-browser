@@ -18,6 +18,8 @@ Use inline CSS, inline JavaScript and embedded data images, fonts or media. Choo
 
 ## Everyday browsing
 
+- Video headings stay visible when you open a recommendation on YouTube. Paper waits for the new video to own the heading and preserves the site’s existing title when it cannot safely update the text.
+
 - **Settings → Appearance → Start page → Automatic favorites** starts on. Turning it off clears automatic tiles and pending counts, leaving saved favorites, bookmarks and history alone. Turn it back on to start fresh. Hiding favorites or using a custom start page pauses counting. You can find the switch through Settings search even when hidden.
 
 - The three-dot menu offers **Show bookmarks bar** when the bar is disabled and **Hide bookmarks bar** when enabled. Both actions use the same setting as **Ctrl+Shift+B** and the Bookmarks manager.

@@ -89,31 +89,52 @@ function useOriginalYouTubeLanguage() {
   ].join(',');
   const watchTitleSelector = 'ytd-watch-metadata h1 yt-formatted-string, #watch-headline-title, ' +
     'ytm-slim-video-metadata-renderer h1, ytd-reel-video-renderer[is-active] #video-title';
+  // YouTube retains references to the nodes it renders. Replacing textContent
+  // on a container detaches those nodes and can break the next video transition.
+  function setTitleText(label, title) {
+    if (label.textContent === title) return true;
+    const text = label.firstChild;
+    if (!text) label.append(document.createTextNode(title));
+    else if (text.nodeType === Node.TEXT_NODE && !text.nextSibling) text.data = title;
+    else return false; // Leave rich titles with links, emoji or badges intact.
+    return true;
+  }
+
+  function updateHeading(heading, id, title) {
+    // The URL often changes a second before the watch page changes videos.
+    // In particular a cached recommendation must not rewrite the outgoing h1.
+    const owner = heading.closest('ytd-watch-flexy, ytd-reel-video-renderer');
+    if (owner && owner.getAttribute('video-id') !== id) return;
+    const label = heading.querySelector('yt-formatted-string, .ytAttributedStringHost') || heading;
+    if (title) setTitleText(label, title);
+    // A late YouTube render can leave a populated formatted string hidden.
+    if (label.localName === 'yt-formatted-string' && label.textContent.trim() &&
+        (label.textContent === title || label.textContent === label.title)) label.removeAttribute('is-empty');
+  }
   const visible = new Set();
   let titleUpdate;
   function scheduleTitles() {
     titleUpdate ??= setTimeout(() => {
       titleUpdate = undefined;
       const url = new URL(location.href);
-      const currentTitle = originalTitle(videoId(url));
+      const id = videoId(url);
+      const currentTitle = originalTitle(id);
       if (currentTitle) {
         const pageTitle = currentTitle + ' - YouTube';
         if (document.title !== pageTitle) document.title = pageTitle;
-        for (const heading of document.querySelectorAll(watchTitleSelector)) {
-          if (heading.textContent !== currentTitle) heading.textContent = currentTitle;
-        }
       }
+      if (id) for (const heading of document.querySelectorAll(watchTitleSelector)) updateHeading(heading, id, currentTitle);
       for (const link of visible) {
         if (!link.isConnected) { visible.delete(link); continue; }
         const target = new URL(link.href, location.href);
         if (target.protocol !== 'https:' || !youtubeHosts.includes(target.hostname)) continue;
-        const label = link.querySelector('yt-formatted-string, .yt-core-attributed-string, .shortsLockupViewModelHostMetadataTitle') || link;
+        const label = link.querySelector('yt-formatted-string, .yt-core-attributed-string, .ytAttributedStringHost, .shortsLockupViewModelHostMetadataTitle') || link;
         if (label === link && link.classList.contains('shortsLockupViewModelHostEndpoint')) continue;
         const title = originalTitle(videoId(target));
         if (!title) continue;
         const translated = label.textContent;
         if (translated !== title) {
-          label.textContent = title;
+          if (!setTitleText(label, title)) continue;
           const accessible = link.getAttribute('aria-label');
           if (translated && accessible?.includes(translated)) link.setAttribute('aria-label', accessible.replace(translated, title));
         }
@@ -156,7 +177,8 @@ function useOriginalYouTubeLanguage() {
       }
     }
     scheduleTitles();
-  }).observe(document, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['href'] });
+  }).observe(document, { subtree: true, childList: true, characterData: true, attributes: true,
+    attributeFilter: ['href', 'video-id', 'is-empty'] });
   document.addEventListener('yt-navigate-finish', scheduleTitles);
   scheduleTitles();
 }
