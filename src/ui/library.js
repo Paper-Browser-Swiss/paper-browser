@@ -5,6 +5,7 @@
     <dialog class="favorite-editor" id="favorite-editor" aria-labelledby="favorite-title" closedby="any">
       <form id="favorite-form">
         <h2 id="favorite-title">Add favorite</h2>
+        <p id="favorite-auto" hidden>Added automatically. Save to keep this favorite permanently.</p>
         <label for="favorite-url">Website address</label>
         <input id="favorite-url" type="text" autocomplete="off" required maxlength="16384">
         <label for="favorite-name">Name <span>(optional)</span></label>
@@ -90,6 +91,7 @@
   function showEditor(entry) {
     window.paper.action('suggest-close');
     editedId = entry?.id;
+    byId('favorite-auto').hidden = !(favorites && entry?.automatic);
     editorLabels();
     byId('remove-favorite').hidden = !entry;
     urlInput.value = entry?.url || '';
@@ -137,7 +139,7 @@
     }
     label.textContent = entry.title;
     open.dataset.bookmarkId = entry.id;
-    open.title = entry.url;
+    open.title = entry.automatic ? t('Automatic favorite') + ' · ' + entry.url : entry.url;
     open.append(icon, label);
     edit.title = t('Edit favorite');
     open.addEventListener('click', () => window.paper.action('open-favorite', entry.id));

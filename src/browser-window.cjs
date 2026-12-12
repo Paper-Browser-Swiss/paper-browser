@@ -746,18 +746,22 @@ async function createBrowserWindow(services, options = {}) {
     const icon = await favicons.load(url, declared);
     if (!icon || tabs.get(tab.id) !== tab || tab.navigation !== navigation || tab.faviconSource !== source || tab.error) return;
     tab.favicon = icon;
+    const revision = library.favoritesRevision;
     try {
       library.rememberIcon(new URL(url).origin, icon);
     } catch {
       // A local favorites write failure does not affect the page icon.
     }
-    publish();
+    if (revision !== library.favoritesRevision) services.publishAll();
+    else publish();
   }
 
   function updateHistory(operation) {
     const revision = library.revision;
+    const favorites = library.favoritesRevision;
     try { operation(); } catch { return; }
-    if (revision !== library.revision) {
+    if (favorites !== library.favoritesRevision) services.publishAll();
+    else if (revision !== library.revision) {
       for (const entry of services.allWindows()) entry.refreshHistory();
     }
   }
@@ -831,6 +835,8 @@ async function createBrowserWindow(services, options = {}) {
       tab.passwordDocument = { frame: page.mainFrame, url, navigation: tab.navigation, seen: Date.now() };
       delete tab.visitId;
       tab.responseStatus = status;
+      const restored = tab.restored;
+      delete tab.restored;
       if (status >= 200 && status < 400 && !privateMode) {
         updateHistory(() => {
           // Keep the first host of a successful same-site redirect, never intermediate tracking hops.
@@ -838,6 +844,7 @@ async function createBrowserWindow(services, options = {}) {
             new URL(requestedOrigin).protocol === new URL(url).protocol &&
             siteKey(requestedOrigin) === tab.siteDomain ? requestedOrigin : undefined;
           tab.visitId = library.visit(url, tab.title, redirectedFrom);
+          library.recordOpening(tab, url, { restored, icon: tab.favicon });
         });
       }
     });
@@ -845,7 +852,12 @@ async function createBrowserWindow(services, options = {}) {
       if (isMainFrame) {
         setNavigation(tab, url, false);
         if (!privateMode && !tab.source && webURL(url)) {
-          updateHistory(() => { tab.visitId = library.visit(url, page.getTitle() || tab.title); });
+          updateHistory(() => {
+            tab.visitId = library.visit(url, page.getTitle() || tab.title);
+            if (tab.responseStatus >= 200 && tab.responseStatus < 400) {
+              library.recordOpening(tab, url, { sameDocument: true });
+            }
+          });
         }
       }
     });
@@ -1956,6 +1968,7 @@ async function createBrowserWindow(services, options = {}) {
       const { response } = await dialogs.show({
         title: 'Clear search history',
         message: 'Clear saved searches and visited-site suggestions?',
+        detail: 'This also clears automatic favorites and their counts. Manual favorites and bookmarks stay saved.',
         buttons: ['Cancel', 'Clear history'],
         defaultId: 0,
         cancelId: 0,
@@ -3139,7 +3152,8 @@ async function createBrowserWindow(services, options = {}) {
   const urls = initialTabs.length ? initialTabs : [''];
   const selected = Math.max(0, Math.min(activeIndex, urls.length - 1));
   for (const [index, url] of urls.entries()) {
-    addTab(webURL(url)?.href || parseSettingsURL(url)?.url, false, options.restoring && index !== selected);
+    const tab = addTab(webURL(url)?.href || parseSettingsURL(url)?.url, false, options.restoring && index !== selected);
+    if (options.restoring && webURL(url)) tab.restored = true;
   }
   activeId = [...tabs.keys()][selected];
   panel = settingsRoute()?.section || '';

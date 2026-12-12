@@ -2,10 +2,31 @@ const fs = require('node:fs');
 const { createHash, randomUUID } = require('node:crypto');
 const { resolveAddress, webURL } = require('./urls.cjs');
 const { isFavicon } = require('./favicon-data.cjs');
+const { getDomain } = require('tldts');
 
 const LIBRARY_LIMIT = 300;
 const PAGE_LIMIT = 2500;
 const ADDRESS_LIMIT = 16_384;
+const AUTO_THRESHOLD = 10;
+
+function domainOf(url) {
+  const host = url.hostname.replace(/\.$/, '');
+  return getDomain(host, { allowPrivateDomains: true }) || host;
+}
+
+function rootDomain(url) {
+  return url.href === url.origin + '/' ? domainOf(url) : '';
+}
+
+function expiresAt(last) {
+  const date = new Date(last);
+  const day = date.getUTCDate();
+  date.setUTCMonth(date.getUTCMonth() + 3, 1);
+  const end = new Date(date);
+  end.setUTCMonth(end.getUTCMonth() + 1, 0);
+  date.setUTCDate(Math.min(day, end.getUTCDate()));
+  return date.getTime();
+}
 // Old builds validated before percent encoding. Keep their expanded links readable and editable.
 const LEGACY_URL_LIMIT = ADDRESS_LIMIT * 9 + 32;
 const YOUTUBE = 'https://www.youtube.com';
@@ -77,6 +98,8 @@ class Library {
   #mapsPageCached;
   #pageIndex;
   #pageFields = new WeakMap();
+  #opened = new WeakMap();
+  #counts = new Map();
 
   constructor(file) {
     this.file = file;
@@ -111,6 +134,13 @@ class Library {
         });
       }
       this.history = contents.history.slice(0, LIBRARY_LIMIT);
+      if (Array.isArray(contents.favoriteVisits)) {
+        for (const item of contents.favoriteVisits.slice(-PAGE_LIMIT)) {
+          if (typeof item?.domain === 'string' && item.domain.length <= 253 &&
+              Number.isInteger(item.count) && item.count > 0 && item.count < AUTO_THRESHOLD &&
+              Number.isFinite(item.last)) this.#counts.set(item.domain, item);
+        }
+      }
       if (Array.isArray(contents.dismissedSuggestions)) {
         this.dismissedSuggestions = new Set(contents.dismissedSuggestions.filter((key) => typeof key === 'string' &&
           key.length <= ADDRESS_LIMIT + 9 && /^(?:(?:search|site|favorite):.+|page:[a-f0-9]{64}$)/.test(key)).slice(0, LIBRARY_LIMIT));
@@ -126,6 +156,7 @@ class Library {
     } catch (error) {
       if (error.code !== 'ENOENT') this.readError = true;
     }
+    this.expireFavorites();
   }
 
   #write(bookmarks, history, visited = this.visited, pages = this.pages, dismissedSuggestions = this.dismissedSuggestions,
@@ -161,6 +192,7 @@ class Library {
     const temporary = this.file + '.tmp';
     fs.writeFileSync(temporary, JSON.stringify({
       version: 1, favorites: bookmarks, homeFavorites, history, visited, pages, dismissedSuggestions: [...dismissedSuggestions],
+      favoriteVisits: [...this.#counts.values()],
     }), { mode: 0o600 });
     fs.renameSync(temporary, this.file);
     clearTimeout(this.flushTimer);
@@ -191,9 +223,63 @@ class Library {
   }
 
   clearHistory() {
-    if (this.history.length || this.visited.length || this.pages.length || this.dismissedSuggestions.size) {
-      this.#write(this.bookmarks, [], [], [], new Set());
+    if (this.history.length || this.visited.length || this.pages.length || this.dismissedSuggestions.size ||
+        this.#counts.size || this.favorites.some(item => item.automatic)) {
+      this.#counts.clear();
+      this.#opened = new WeakMap();
+      this.#write(this.bookmarks, [], [], [], new Set(), false, this.favorites.filter(item => !item.automatic));
     }
+  }
+
+  // Tab objects survive drag transfers and renderer suspension. Never store IDs or paths in counters.
+  recordOpening(tab, address, { restored = false, sameDocument = false, now = Date.now(), icon } = {}) {
+    const url = webURL(address);
+    if (!url || !this.file || this.readError || tab.privateMode) return;
+    const domain = domainOf(url);
+    if (!domain) return;
+    let seen = this.#opened.get(tab);
+    if (!seen) this.#opened.set(tab, seen = new Set());
+    const first = !seen.has(domain);
+    seen.add(domain);
+    if (restored) return;
+    const tile = this.#homeIndex().roots.get(domain);
+    if (tile) {
+      if (!tile.automatic || now <= tile.lastOpened) return;
+      tile.lastOpened = now;
+    } else {
+      if (!first || sameDocument) return;
+      const previous = this.#counts.get(domain);
+      const count = (previous && expiresAt(previous.last) > now ? previous.count : 0) + 1;
+      this.#counts.delete(domain);
+      if (count >= AUTO_THRESHOLD) {
+        url.hostname = domain;
+        const entry = { id: randomUUID(), url: url.origin + '/', title: domain.slice(0, 160), automatic: true, lastOpened: now };
+        if (isFavicon(icon)) entry.icon = icon;
+        this.#write(this.bookmarks, this.history, this.visited, this.pages, this.dismissedSuggestions, true, [...this.favorites, entry]);
+        return;
+      }
+      this.#counts.set(domain, { domain, count, last: now });
+      if (this.#counts.size > PAGE_LIMIT) this.#counts.delete(this.#counts.keys().next().value);
+    }
+    this.flushTimer ??= setTimeout(() => this.flush(), 250);
+  }
+
+  expireFavorites(now = Date.now()) {
+    if (!this.file || this.readError) return false;
+    let dirty = false;
+    for (const [domain, entry] of this.#counts) {
+      if (expiresAt(entry.last) <= now) {
+        this.#counts.delete(domain);
+        dirty = true;
+      }
+    }
+    const keep = this.favorites.filter(item => item.automatic !== true || expiresAt(item.lastOpened) > now);
+    if (keep.length !== this.favorites.length) {
+      this.#write(this.bookmarks, this.history, this.visited, this.pages, this.dismissedSuggestions, true, keep);
+      return true;
+    }
+    if (dirty) this.flushTimer ??= setTimeout(() => this.flush(), 250);
+    return false;
   }
 
   dismissSuggestion(item) {
@@ -296,8 +382,11 @@ class Library {
     if (url.length > ADDRESS_LIMIT) return 'This website address is too long.';
     const id = input.id ?? randomUUID();
     const items = home ? this.favorites : this.bookmarks;
-    const slot = items.findIndex(item => item.id === id);
+    let slot = items.findIndex(item => item.id === id);
     if (input.id != null && slot < 0) return home ? 'This favorite has already been removed.' : 'This bookmark has already been removed.';
+    const domain = home && rootDomain(new URL(url));
+    const root = domain && this.#homeIndex().roots.get(domain);
+    if (slot < 0 && root?.automatic) slot = items.indexOf(root);
     if (items[slot]?.url !== url && items.some(item => item.url === url)) {
       return home ? 'This site is already in favorites.' : 'This page is already bookmarked.';
     }
@@ -316,7 +405,10 @@ class Library {
     else if (previous?.icon && new URL(previous.url).origin === new URL(url).origin) entry.icon = previous.icon;
     if (slot < 0) updated.push(entry);
     else updated[slot] = entry;
-    if (home) this.#saveHome(updated);
+    if (home) {
+      if (domain) this.#counts.delete(domain);
+      this.#saveHome(root?.automatic && previous !== root ? updated.filter(item => item !== root) : updated);
+    }
     else this.#write(updated, this.history);
     return '';
   }
@@ -366,8 +458,10 @@ class Library {
     if (!isFavicon(icon)) return;
     const index = this.#bookmarkIndex();
     const home = this.#homeIndex();
-    const tiles = home.origins.has(origin) ? this.favorites.map((entry, i) =>
-      home.entries[i].origin === origin && entry.icon !== icon ? { ...entry, icon } : entry) : this.favorites;
+    const root = home.roots.get(domainOf(new URL(origin)));
+    const tiles = home.origins.has(origin) || root?.automatic ? this.favorites.map((entry, i) =>
+      (home.entries[i].origin === origin || (entry === root && entry.automatic && !entry.icon)) && entry.icon !== icon ?
+        { ...entry, icon } : entry) : this.favorites;
     const changedTiles = tiles !== this.favorites && tiles.some((entry, i) => entry !== this.favorites[i]);
     const updated = index.origins.has(origin) ? this.bookmarks.map((entry, i) =>
       index.entries[i].origin === origin && entry.icon !== icon ? { ...entry, icon } : entry) : this.bookmarks;
@@ -399,7 +493,15 @@ class Library {
   }
 
   #homeIndex() {
-    return this.homeIndex ??= this.#index(this.favorites);
+    if (!this.homeIndex) {
+      this.homeIndex = this.#index(this.favorites);
+      this.homeIndex.roots = new Map();
+      for (const item of this.favorites) {
+        const root = rootDomain(new URL(item.url));
+        if (root) this.homeIndex.roots.set(root, item);
+      }
+    }
+    return this.homeIndex;
   }
 
   #index(items) {

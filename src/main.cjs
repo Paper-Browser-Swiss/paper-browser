@@ -202,7 +202,14 @@ async function start() {
   }
   powerMonitor.on('on-battery', () => powerChanged(true));
   powerMonitor.on('on-ac', () => powerChanged(false));
-  powerMonitor.on('resume', () => powerChanged(powerMonitor.onBatteryPower));
+  const favoriteTimer = setInterval(() => {
+    if (library.expireFavorites()) publishAll();
+  }, 60 * 60_000);
+  favoriteTimer.unref();
+  powerMonitor.on('resume', () => {
+    library.expireFavorites();
+    powerChanged(powerMonitor.onBatteryPower);
+  });
   const blockedRequests = new BlockedRequests(path.join(directory, 'blocked-requests.json'), () => {
     for (const entry of regularWindows()) entry.publishStartPageStats();
   });
@@ -417,6 +424,7 @@ async function start() {
     preloader.cancel();
     clearInterval(memoryTimer);
     blockedRequests.flush();
+    clearInterval(favoriteTimer);
     library.flush();
     if (regularWindows().length) state.write(snapshots());
     if (settings.clearOnExit && !exitCleaned) {

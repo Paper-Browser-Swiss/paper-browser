@@ -121,6 +121,73 @@ test('search history records query input separately from ordinary navigation', (
   assert.equal(resolveAddress('//example.org/paper').query, null);
 });
 
+test('automatic Home shortcuts count separate tabs per domain, survive restart and expire by calendar month', t => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'paper-automatic-'));
+  const file = path.join(directory, 'library.json');
+  const start = Date.UTC(2030, 9, 31, 17);
+  const later = Date.UTC(2030, 10, 30, 17);
+  const expiry = Date.UTC(2031, 1, 28, 17);
+  let lib = new Library(file);
+  t.after(() => { lib.flush(); fs.unlinkSync(file); fs.rmdirSync(directory); });
+  const url = 'https://www.youtube.com/watch?v=example';
+  const single = {};
+  lib.saveBookmark({ url, title: 'Saved video', folder: 'Watch' });
+  lib.saveFavorite({ url, title: 'My video' });
+  const bookmarks = structuredClone(lib.bookmarks);
+  for (let i = 0; i < 12; i++) {
+    lib.recordOpening(single, url + i, { now: start });
+    lib.recordOpening({ privateMode: true }, url, { now: start });
+    lib.recordOpening({}, url, { now: start, restored: true });
+  }
+  for (let i = 0; i < 8; i++) lib.recordOpening({}, url, { now: start });
+  lib.flush();
+  assert.deepEqual(JSON.parse(fs.readFileSync(file)).favoriteVisits, [{ domain: 'youtube.com', count: 9, last: start }]);
+  lib = new Library(file);
+  assert.equal(lib.favorites.length, 1);
+  const lastTab = {};
+  lib.recordOpening(lastTab, 'https://m.youtube.com/shorts/123?track=1#test', { now: start });
+  assert.equal(lib.favorites[1].url, 'https://youtube.com/');
+  assert.equal(lib.favorites[1].title, 'youtube.com');
+  assert.equal(lib.favorites[1].automatic, true);
+  lib.recordOpening(lastTab, url, { now: later });
+  lib.flush();
+  lib = new Library(file);
+  assert.equal(lib.expireFavorites(expiry - 1), false);
+  assert.equal(lib.expireFavorites(expiry), true);
+  assert.deepEqual(lib.favorites.map(item => item.url), [url]);
+  assert.deepEqual(lib.bookmarks, bookmarks);
+  lib.flush();
+  assert.deepEqual(new Library(file).bookmarks, bookmarks);
+});
+
+test('manual roots and edited tiles survive expiry and clearing history, deleted tiles need ten fresh tabs', t => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'paper-keep-'));
+  const file = path.join(directory, 'library.json');
+  const lib = new Library(file);
+  t.after(() => { lib.flush(); fs.unlinkSync(file); fs.rmdirSync(directory); });
+  const open = (name, count = 10) => {
+    for (let i = 0; i < count; i++) lib.recordOpening({}, 'https://' + name + '.github.io/project');
+  };
+  lib.saveFavorite({ url: 'https://a.github.io/', title: 'Mine' });
+  open('a');
+  open('b');
+  open('c');
+  assert.equal(lib.favorites.length, 3);
+  assert.equal(lib.saveFavorite({ ...lib.favorites[1], title: 'Keep B' }), '');
+  lib.removeFavorite(lib.favorites[2].id);
+  open('c', 9);
+  assert.equal(lib.favorites.length, 2);
+  open('c', 1);
+  assert.equal(lib.favorites.length, 3);
+  open('d', 9);
+  lib.clearHistory();
+  open('d', 1);
+  assert.equal(lib.favorites.length, 2);
+  lib.expireFavorites(Date.now() + 366 * 86400000);
+  assert.deepEqual(lib.favorites.map(item => item.title), ['Mine', 'Keep B']);
+  assert.deepEqual(lib.bookmarks, []);
+});
+
 test('older libraries keep every bookmark and receive exactly one independent copy on Home', t => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'paper-split-'));
   const file = path.join(directory, 'library.json');

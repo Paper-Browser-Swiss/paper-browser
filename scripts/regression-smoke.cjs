@@ -1243,6 +1243,36 @@ checks[56] = async ({ s, lib, act, ux, settings, open, click, input, site, nav }
   assert.equal(lib.favorites.length, 0);
 };
 
+checks[57] = async ({ lib, act, site, nav, js, open, click, ux }) => {
+  const other = await open({});
+  const tiles = () => other.window.webContents.executeJavaScript('document.querySelectorAll(".favorite-link").length');
+  for (let i = 0; i < 11; i++) await nav(site + '/video-' + i);
+  await js('history.pushState({}, "", "/video-12")');
+  await nav(site + '/private', await open({ privateMode: true }));
+  const restored = await open({ restoring: true, tabs: [site + '/restored'] });
+  await until(() => restored.activeTab()?.committed);
+  for (let i = 0; i < 8; i++) {
+    act('new');
+    await nav(site + '/page-' + i);
+  }
+  assert.equal(lib.favorites.length, 0);
+  assert.equal(await tiles(), 0);
+  act('new');
+  await nav(site + '/last?name=private#unrelated');
+  await until(async () => await tiles() === 1, 'promoted on tab ten across windows');
+  assert.equal(lib.favorites[0].url, site.replace('www.', '') + '/');
+  assert.equal(lib.bookmarks.length, 0);
+  assert.equal(await ux('document.getElementById("bookmark").getAttribute("aria-pressed")'), 'false');
+  act('new');
+  await until(() => ux('!!document.querySelector(".favorite-edit")'));
+  await click(ux, '.favorite-edit');
+  assert.ok(await ux('!document.getElementById("favorite-auto").hidden'));
+  await click(ux, '#favorite-form [type=submit]');
+  await until(() => !lib.favorites[0].automatic);
+  assert.equal(lib.expireFavorites(Date.now() + 366 * 86400000), false);
+  assert.equal(lib.favorites.length, 1);
+};
+
 // Run in Node. A separate Electron process for each case keeps profiles and windows isolated.
 if (require.main === module && !process.versions.electron) {
   const { spawnSync } = require('node:child_process');

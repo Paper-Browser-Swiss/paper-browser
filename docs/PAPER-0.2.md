@@ -18,6 +18,9 @@ Use inline CSS, inline JavaScript and embedded data images, fonts or media. Choo
 
 ## Everyday browsing
 
+- Paper adds the domain home page to favorites after ten separate regular tabs open it successfully. A tab counts once per domain, even across reloads, different videos, dragged tabs and history navigation. Restoring a session and private browsing do not count. Paper groups subdomains by registrable domain, keeps separate tenants on shared hosts such as GitHub Pages, and drops paths, queries and fragments. The saved link retains the scheme and explicit port.
+- Counts start after upgrade. Paper stores up to 2,500 pending domain counts and last-opened times locally. Automatic favorites and pending counts expire after three calendar months without a visit. Paper checks at launch, on resume and hourly. Save an automatic tile in its editor to keep it permanently. Removing one restarts the count. Clearing history removes pending counts and automatic tiles. Manual favorites and bookmarks stay intact.
+
 - **Ctrl+F** opens Find in page. Enter and Shift+Enter move through the matches.
 - **Ctrl+Shift+T** (**Cmd+Shift+T** on Mac) and **Reopen closed tab** restore the most recently closed tab to its previous position and focus it. Repeat to undo earlier closes. Each window remembers up to 30 closed tabs in memory, including background tabs, new tabs, Settings and page source. Closed PDFs and print previews share a 150 MiB limit per window. Paper drops the oldest previews first and generates a fresh viewer address when you reopen one.
 - Reopening or duplicating an ordinary web tab restores its back and forward entries and its last reported scroll position when available. Paper keeps just the addresses, titles and position in memory for this purpose. It leaves out form data and POST bodies. Pages that rebuild their layout after loading can change the final scroll position.

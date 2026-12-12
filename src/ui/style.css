@@ -586,6 +586,7 @@ h1 { font-weight: 650; font-size: clamp(48px, 5.4vw, 65px); letter-spacing: -.05
 .favorite-actions .settings-button { min-width: auto; }
 #remove-favorite { margin-right: auto; }
 #favorite-error { margin: 0 0 10px; color: var(--accent); font-size: 13px; }
+#favorite-auto { margin: 0 0 14px; color: var(--muted); font-size: 13px; line-height: 1.4; }
 
 .error-symbol { display: block; width: 1em; margin: 0 0 18px; color: var(--accent); font-size: 38px; }
 .error h2 { font-size: 38px; letter-spacing: -.045em; }
