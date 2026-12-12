@@ -626,3 +626,18 @@ checks[40] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
   await until(() => lib.pages[1]?.title === 'Updated part');
   assert.deepEqual(lib.pages.map(p => p.title), ['Another tab', 'Updated part', 'Late title']);
 };
+
+checks[41] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+  await nav(site + '/print');
+  act('print-preview');
+  await until(() => tab().documentTitle === 'Print preview' && tab().committed && !tab().loading, 'preview');
+  const old = tab().documentURL;
+  act('close');
+  await until(() => !tab().documentURL);
+  assert.equal(s.documents.duplicate(b.browsing, old), undefined);
+  act('reopen');
+  await until(() => tab().documentTitle === 'Print preview' && tab().committed && !tab().loading, 'reopened preview');
+  assert.notEqual(tab().documentURL, old);
+  assert.equal(await address(), 'Print preview');
+  assert.ok(!lib.pages.some(item => item.url.startsWith('paper-document:')));
+};

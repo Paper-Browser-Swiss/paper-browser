@@ -470,10 +470,16 @@ async function createBrowserWindow(services, options = {}) {
 
   function reopenTab() {
     if (clearing || !closedTabs.length) return;
-    const { url, index, source, history } = closedTabs.shift();
+    const { url, index, source, history, document } = closedTabs.shift();
     const before = [...tabs.keys()][index];
     // Insert before loading so the first published frame already has the final order and selection.
-    const tab = addTab(url, false, true);
+    const tab = addTab(document ? undefined : url, false, true);
+    if (document) {
+      tab.documentURL = services.documents.add(browsing, document.bytes);
+      tab.documentTitle = document.title;
+      tab.url = tab.documentURL;
+      tab.deferred = true;
+    }
     if (source) tab.source = true;
     if (history) tab.history = history;
     if (before !== undefined) reorderTabs({ id: tab.id, before }, false);
@@ -525,12 +531,21 @@ async function createBrowserWindow(services, options = {}) {
     }
     const order = id === activeId && replace ? [...tabs.keys()] : null;
     if (order) index = order.indexOf(id);
-    if (replace && !clearing && (!tab.url || webURL(tab.url))) {
+    const pdf = tab.documentURL && tab.documentURL === tab.url;
+    if (replace && !clearing && (!tab.url || webURL(tab.url) || pdf)) {
       index ??= [...tabs.keys()].indexOf(id);
-      if (!privateMode && tab.url && !tab.source) services.taskbar?.remember({ tabs: [tab.url] });
-      closedTabs.unshift({ url: settingsRoute(tab)?.url || tab.url, index, source: tab.source,
-        history: history || tabNavigation(tab) });
+      if (!pdf && !privateMode && tab.url && !tab.source) services.taskbar?.remember({ tabs: [tab.url] });
+      const bytes = pdf && services.documents.take(browsing, tab.documentURL);
+      if (!pdf || bytes) closedTabs.unshift({ url: settingsRoute(tab)?.url || tab.url, index, source: tab.source,
+        history: history || tabNavigation(tab), document: bytes && { bytes, title: tab.documentTitle } });
       closedTabs.length = Math.min(closedTabs.length, 30);
+      // Keep at most one PDF_LIMIT of closed documents. Drop the oldest previews first.
+      let retained = 0;
+      for (const entry of closedTabs.slice()) {
+        if (!entry.document) continue;
+        if (retained + entry.document.bytes.length > PDF_LIMIT) closedTabs.splice(closedTabs.indexOf(entry), 1);
+        else retained += entry.document.bytes.length;
+      }
     }
     tabs.delete(id);
     if (tab.documentURL) services.documents.remove(tab.documentURL);
@@ -2761,6 +2776,7 @@ async function createBrowserWindow(services, options = {}) {
     suggestions.dispose();
     passwords.dispose();
     favicons.dispose();
+    closedTabs.length = 0;
     services.beforeClose(api);
     if (blockUpdate) clearTimeout(blockUpdate);
     if (attached) window.contentView.removeChildView(attached);

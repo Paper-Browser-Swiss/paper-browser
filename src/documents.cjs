@@ -26,6 +26,13 @@ class Documents {
 
   remove(url) { this.#files.delete(url); }
 
+  take(session, url) {
+    const entry = this.#files.get(url);
+    if (entry?.session !== session) return;
+    this.remove(url);
+    return entry.bytes;
+  }
+
   duplicate(session, url) {
     const entry = this.#files.get(url);
     if (entry?.session === session) return this.add(session, entry.bytes);
