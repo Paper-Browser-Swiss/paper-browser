@@ -378,11 +378,19 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
     assert.ok(await inspect('document.querySelector(".tab.active").getBoundingClientRect().right <= ' +
       'document.querySelector("#tabs").getBoundingClientRect().right + 1'));
     const tabShortcut = async (keyCode, position, target = ui) => {
-      for (const type of ['keyDown', 'keyUp']) target.sendInputEvent({ type, keyCode, modifiers: ['control'] });
+      const modifier = ['Left', 'Right'].includes(keyCode) ? 'alt' : 'control';
+      for (const type of ['keyDown', 'keyUp']) target.sendInputEvent({ type, keyCode, modifiers: [modifier] });
       await until(() => inspect(`document.querySelector(".tab:nth-child(${position})").classList.contains("active")`),
-        'Ctrl+' + keyCode + ' selects the expected tab');
+        modifier + '+' + keyCode + ' selects the expected tab');
     };
     await tabShortcut('1', 1);
+    if (process.platform !== 'darwin') {
+      await inspect(`(() => { const field = document.querySelector('#address');
+        field.focus(); field.value = 'one two'; field.setSelectionRange(7, 7); })()`);
+      for (const type of ['keyDown', 'keyUp']) ui.sendInputEvent({ type, keyCode: 'Left', modifiers: ['control'] });
+      await until(() => inspect('document.querySelector("#address").selectionStart === 4'), 'Ctrl+Left moves one word');
+      assert.equal(activeTab().id, initialTab);
+    }
     await tabShortcut('Left', 6);
     await tabShortcut('Right', 1);
     await tabShortcut('3', 3);

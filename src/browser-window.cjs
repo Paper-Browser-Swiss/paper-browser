@@ -2357,7 +2357,8 @@ async function createBrowserWindow(services, options = {}) {
       const shortcut = (input.control || command) && !input.alt;
       const unmodifiedControl = shortcut && !input.shift;
       const numberedTab = unmodifiedControl && /^[1-9]$/.test(key);
-      if (numberedTab || (unmodifiedControl && input.control && ['arrowleft', 'arrowright'].includes(key)) ||
+      const neighborKey = input.alt && !input.control && !input.meta && !input.shift && ['arrowleft', 'arrowright'].includes(key);
+      if (numberedTab || neighborKey ||
           (input.control && !input.alt && key === 'tab')) {
         event.preventDefault();
         const ids = [...tabs.keys()];
@@ -2374,7 +2375,6 @@ async function createBrowserWindow(services, options = {}) {
       else if (shortcut && input.shift) action = { n: 'private-window', t: 'reopen', i: 'devtools',
         b: 'toggle-bookmarks-bar', o: 'books', '+': 'zoom-in', r: 'reload-hard',
         pageup: 'shift-tab-left', pagedown: 'shift-tab-right' }[key];
-      else if (input.alt && !input.control) action = { arrowleft: 'back', arrowright: 'forward' }[key];
       else if (key === 'f5') action = input.shift ? 'reload-hard' : 'reload';
       else if (key === 'f11') action = 'fullscreen';
       else if (key === 'escape' && find) action = 'find-close';

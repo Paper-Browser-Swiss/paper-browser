@@ -43,7 +43,7 @@ Hold **Ctrl** and scroll over a webpage, Settings, or the address bar to change 
 | Ctrl+W | Close the active tab |
 | Ctrl+1 through Ctrl+8 | Select that tab from the left |
 | Ctrl+9 | Select the rightmost tab |
-| Ctrl+Left / Ctrl+Right | Switch to the previous or next tab, wrapping at the ends |
+| Alt+Left / Alt+Right | Switch to the previous or next tab, wrapping at the ends |
 | Ctrl+D | Duplicate the current tab |
 | Ctrl+Shift+Page Up / Page Down | Move the current tab left or right |
 | Ctrl+Shift+B | Toggle the bookmarks bar |
@@ -57,7 +57,6 @@ Hold **Ctrl** and scroll over a webpage, Settings, or the address bar to change 
 | Ctrl+S | Save the current webpage as an MHTML archive |
 | Ctrl+U | Open the current webpage’s HTML source in a new tab |
 | Ctrl+mouse wheel | Zoom the webpage |
-| Alt+Left / Alt+Right | Go back or forward |
 
 ## Develop and build
 
