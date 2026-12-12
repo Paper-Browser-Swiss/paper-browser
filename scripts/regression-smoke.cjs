@@ -44,6 +44,14 @@ async function checkRegression({ services: s, window: win, activeTab: tab }) {
       req.on('end', () => res.end(req.method === 'POST' && body === 'sample=ok' ? '<title>Received</title>OK' : 'failed'));
       return;
     }
+    if (req.url === '/loading-icon') {
+      res.writeHead(200, { 'Content-Type': 'image/png' });
+      return res.end(fs.readFileSync(path.join(__dirname, '../src/ui/logo.png')));
+    }
+    if (req.url === '/loading-tab') {
+      res.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-store' });
+      return res.end('<!doctype html><title>Loading test</title><link rel="icon" href="/loading-icon"><img src="/slow">');
+    }
     if (req.url.includes('favicon')) { res.writeHead(404); return res.end(); }
     if (req.url === '/204') { res.writeHead(204); return res.end(); }
     if (req.url === '/clip.wav') {
@@ -1538,6 +1546,54 @@ checks[63] = async ({ s, win, ux, click, open, settings, dialogs }) => {
   await menu.open();
   assert.deepEqual(await menu.labels(), normal);
   await menu.dismiss();
+};
+
+checks[64] = async ({ win, act, tab, ux, site }) => {
+  win.setBounds({ x: 50, y: 60, width: 810, height: 590 });
+  win.showInactive();
+  const first = tab();
+  const state = () => ux(`(() => {
+    const button = document.querySelector('.tab-select');
+    const slot = button.querySelector('.tab-icon');
+    const icon = slot.querySelector(':not([hidden])');
+    const ring = getComputedStyle(slot, '::after');
+    return { loading: button.ariaBusy, width: icon.getBoundingClientRect().width,
+      cursor: getComputedStyle(button).cursor, left: button.querySelector('.tab-name').getBoundingClientRect().left,
+      spinner: ring.animationName, rotation: ring.rotate, visible: ring.content !== 'none',
+      reduced: matchMedia('(prefers-reduced-motion: reduce)').matches, image: icon.tagName === 'IMG' };
+  })()`);
+  const busy = async () => {
+    await until(async () => {
+      const status = await state();
+      return status.loading === 'true' && status.visible && status.width < 12;
+    }, 'shrunken loading icon');
+    const status = await state();
+    assert.equal(status.cursor, 'pointer');
+    if (!status.reduced) {
+      assert.equal(status.spinner, 'tab-spin');
+      await until(async () => (await state()).rotation !== status.rotation, 'rotating tab ring');
+    }
+    return status;
+  };
+  act('navigate', site + '/loading-tab');
+  const initial = await busy();
+  await until(async () => !first.loading && (await state()).image, 'site favicon after first load');
+  await until(async () => (await state()).width === 14);
+  assert.equal((await state()).left, initial.left);
+  act('reload');
+  const reload = await busy();
+  assert.ok(reload.image, 'use the known favicon on reload');
+  assert.equal(reload.left, initial.left);
+  act('new');
+  await until(() => ux('document.querySelectorAll(".tab").length === 2'));
+  assert.equal((await state()).loading, 'true');
+  assert.equal(await ux('document.querySelector(".tab.active .tab-select").ariaBusy'), 'false');
+  await until(async () => !(await state()).visible && (await state()).width === 14, 'background ring clears');
+  act('select', first.id);
+  act('reload-hard');
+  await busy();
+  act('reload');
+  await until(async () => !first.loading && !(await state()).visible, 'stopping reload clears ring');
 };
 
 // Run in Node. A separate Electron process for each case keeps profiles and windows isolated.

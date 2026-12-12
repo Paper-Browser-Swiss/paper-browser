@@ -65,6 +65,7 @@ function makeTab(id) {
   const mute = document.createElement('button');
   const closeIcon = document.createElement('span');
   const muteIcon = document.createElement('span');
+  const iconSlot = document.createElement('span');
   const symbol = document.createElement('span');
   const favicon = document.createElement('img');
   const name = document.createElement('span');
@@ -88,7 +89,10 @@ function makeTab(id) {
   closeIcon.textContent = '\uE8BB';
   close.append(closeIcon);
   mute.append(muteIcon);
-  select.append(symbol, favicon, name);
+  iconSlot.className = 'tab-icon';
+  iconSlot.setAttribute('aria-hidden', 'true');
+  iconSlot.append(symbol, favicon);
+  select.append(iconSlot, name);
   row.append(select, mute, close);
   row.addEventListener('contextmenu', (event) => { event.preventDefault(); act('tab-menu', id); });
   // An ordinary click completes the focus transfer. Keyboard activation also comes through here.
@@ -128,6 +132,7 @@ function syncTabs(state) {
     if (reconcileOrder && tabs.children[index] !== view.row) tabs.insertBefore(view.row, tabs.children[index] || null);
     view.row.classList.toggle('active', selected);
     view.select.setAttribute('aria-pressed', String(selected));
+    view.select.setAttribute('aria-busy', String(Boolean(tab.loading)));
     if (view.name.textContent !== tab.title || state.language !== currentState?.language) {
       view.close.title = t('Close tab');
       view.name.textContent = tab.title;

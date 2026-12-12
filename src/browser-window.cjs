@@ -284,7 +284,7 @@ async function createBrowserWindow(services, options = {}) {
         'start-clock': !customStart() && settings.showClock !== false } : undefined,
       tabs: [...tabs.values()].map((entry) => ({
         id: entry.id, title: displayTitle(entry), paperPage: !entry.url || Boolean(entry.sections) || entry.source,
-        favicon: entry.favicon, showAudio: entry.audio?.visible, muted: entry.muted,
+        favicon: entry.favicon, loading: entry.loading, showAudio: entry.audio?.visible, muted: entry.muted,
       })),
       find: Boolean(find),
       options: panel ? {
@@ -368,7 +368,8 @@ async function createBrowserWindow(services, options = {}) {
     if (!reset && !tabHandoff && sentTabs?.length === state.tabs.length && state.tabs.every((item, i) => {
       const last = sentTabs[i];
       return last.id === item.id && last.title === item.title && last.paperPage === item.paperPage &&
-        last.favicon === item.favicon && last.showAudio === item.showAudio && last.muted === item.muted;
+        last.favicon === item.favicon && last.loading === item.loading &&
+        last.showAudio === item.showAudio && last.muted === item.muted;
     })) delete state.tabs;
     else sentTabs = state.tabs;
     window.webContents.send('paper:state', state);

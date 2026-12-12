@@ -18,6 +18,8 @@ Use inline CSS, inline JavaScript and embedded data images, fonts or media. Choo
 
 ## Everyday browsing
 
+- During page loads and reloads, each tab shrinks the site icon inside a rotating ring. The globe stands in until Paper has an icon. The title stays in place, and the icon returns to full size when loading finishes, stops or fails. Reduced motion and energy saver leave the ring still.
+
 - Video headings stay visible when you open a recommendation on YouTube. Paper waits for the new video to own the heading and preserves the site’s existing title when it cannot safely update the text.
 
 - **Settings → Appearance → Start page → Automatic favorites** starts on. Turning it off clears automatic tiles and pending counts, leaving saved favorites, bookmarks and history alone. Turn it back on to start fresh. Hiding favorites or using a custom start page pauses counting. You can find the switch through Settings search even when hidden.

@@ -40,7 +40,7 @@ body::after {
 button, input { font: inherit; color: inherit; }
 button { appearance: none; cursor: pointer; }
 :is(button, input, select, textarea):disabled { cursor: not-allowed; }
-button[aria-busy="true"] { cursor: progress; }
+button[aria-busy="true"]:not(.tab-select) { cursor: progress; }
 button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 .chrome {
@@ -225,15 +225,43 @@ html[data-platform="darwin"] .tabbar {
 
 .tab-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tab-select .glyph { font-size: 12px; }
-.tab-favicon, .tab-symbol { width: 14px; height: 14px; flex: 0 0 14px; }
+.tab-icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: 0 0 14px;
+  width: 14px;
+  height: 14px;
+}
+.tab-favicon, .tab-symbol { width: 14px; height: 14px; transition: scale 130ms ease-out; }
 .tab-favicon { object-fit: contain; }
 .tab-symbol { display: grid; place-items: center; }
 .tab-symbol.paper-tab-icon {
-  flex-basis: 16px;
   width: 16px;
   height: 16px;
-  margin-inline: -1px;
+  margin: -1px;
   background: var(--paper-favicon) center / contain no-repeat;
+}
+.tab-select[aria-busy="true"] .tab-icon > * { scale: .76; }
+.tab-select[aria-busy="true"] .tab-icon::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: 50%;
+  background: conic-gradient(from 15deg, transparent 10%, var(--accent) 82%);
+  mask: radial-gradient(closest-side, transparent 74%, #000 82%);
+  animation: tab-spin 850ms linear infinite;
+}
+[data-private] .tab:not(.active) .tab-icon::after { --accent: currentColor; }
+@keyframes tab-spin { to { rotate: 1turn; } }
+@media (forced-colors: active) {
+  .tab-select[aria-busy="true"] .tab-icon::after {
+    background: none;
+    border: 2px solid ButtonText;
+    border-left-color: transparent;
+    mask: none;
+    forced-color-adjust: none;
+  }
 }
 .tab-close, .tab-audio {
   display: grid;
