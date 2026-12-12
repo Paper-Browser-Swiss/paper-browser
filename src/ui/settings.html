@@ -176,7 +176,7 @@
         <section aria-labelledby="saved-logins-heading">
           <div class="saved-logins-heading">
             <h2 class="group-heading" id="saved-logins-heading">Saved logins</h2>
-            <button class="settings-button" type="button" data-action="add-password">Add password</button>
+            <button class="settings-button" type="button" data-settings-search data-action="add-password">Add password</button>
             <input id="password-filter" class="tool-input" type="search" autocomplete="off"
               aria-label="Filter saved logins" placeholder="Filter sites or usernames"
               data-search-terms="manage passwords saved logins view edit remove username" data-settings-search>
@@ -225,7 +225,7 @@
             <h2 class="group-heading" id="payment-heading">Payment card</h2>
             <div class="settings-group">
               <label class="setting-line"><span>Cardholder</span><input name="cc-name" maxlength="200"></label>
-              <label class="setting-line"><span>Card number</span><input name="cc-number" type="password" inputmode="numeric" maxlength="25" autocomplete="off"></label>
+              <label class="setting-line" data-search-terms="credit card debit card Kreditkarte"><span>Card number</span><input name="cc-number" type="password" inputmode="numeric" maxlength="25" autocomplete="off"></label>
               <div class="setting-line" role="group" aria-labelledby="expiration-label">
                 <span id="expiration-label">Expiration date</span>
                 <div class="expiration">
@@ -275,7 +275,7 @@
           <p id="paper-version"></p>
           <p id="paper-beta-note" hidden>Paper is in beta.</p>
           <p>Paper is an open-source project.</p>
-          <p class="project-links"><a id="paper-repository">View on GitHub</a><a id="report-issue">Report issue</a></p>
+          <p class="project-links"><a data-settings-search id="paper-repository">View on GitHub</a><a data-settings-search id="report-issue">Report issue</a></p>
         </header>
         <div data-regular>
           <div class="settings-group" data-windows><label class="setting-line"><span>Install browser updates at startup</span><input type="checkbox" data-setting="autoUpdates"></label></div>

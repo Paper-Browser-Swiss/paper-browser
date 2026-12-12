@@ -497,3 +497,13 @@ checks[30] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
     assert.ok(labels.includes(title), title);
   }
 };
+
+checks[31] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+  const se = await settings('settings');
+  for (const [term, selector] of [['Add password','[data-action=add-password]'], ['Report issue','#report-issue'],
+    ['credit card','[name=cc-number]']]) {
+    await input(se, 'settings-query', term);
+    await click(se, '#settings-result-list button');
+    await until(() => se('document.activeElement.matches("' + selector + '")'), term);
+  }
+};
