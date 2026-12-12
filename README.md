@@ -41,6 +41,7 @@ Hold **Ctrl** and scroll over a webpage, Settings, or the address bar to change 
 | Ctrl+L | Focus the address bar and show recent suggestions if it is empty |
 | Ctrl+T | Open a tab |
 | Ctrl+W | Close the active tab |
+| Ctrl+Shift+T | Reopen the last closed tab in its previous position and focus it |
 | Ctrl+1 through Ctrl+8 | Select that tab from the left |
 | Ctrl+9 | Select the rightmost tab |
 | Alt+Left / Alt+Right | Switch to the previous or next tab, wrapping at the ends |

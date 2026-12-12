@@ -408,7 +408,8 @@ async function createBrowserWindow(services, options = {}) {
   }
 
   function selectTab(id, focus = true, tabHandoff) {
-    if (!tabs.has(id)) return;
+    const tab = tabs.get(id);
+    if (!tab) return;
     extensionPanels?.close(false);
     const previous = activeTab();
     if (previous?.id !== id) closeFind();
@@ -422,7 +423,7 @@ async function createBrowserWindow(services, options = {}) {
     activeId = id;
     panel = settingsRoute()?.section || '';
     clearSuggestions();
-    if (activeTab().deferred) load(activeTab(), activeTab().url, false);
+    if (tab.deferred) load(tab, tab.url, false, tab.source);
     showActivePage();
     publish(tabHandoff);
     if (focus) focusSelectedTab();
@@ -450,7 +451,18 @@ async function createBrowserWindow(services, options = {}) {
     return tab;
   }
 
-  function closeTab(id, { replace = true, redraw = true } = {}) {
+  function reopenTab() {
+    if (clearing || !closedTabs.length) return;
+    const { url, index, source } = closedTabs.shift();
+    const before = [...tabs.keys()][index];
+    // Insert before loading so the first published frame already has the final order and selection.
+    const tab = addTab(url, false, true);
+    if (source) tab.source = true;
+    if (before !== undefined) reorderTabs({ id: tab.id, before }, false);
+    selectTab(tab.id);
+  }
+
+  function closeTab(id, { replace = true, redraw = true, index } = {}) {
     const tab = tabs.get(id);
     if (!tab) return;
     if (tabCard.current?.id === id) tabCard.hide();
@@ -460,16 +472,17 @@ async function createBrowserWindow(services, options = {}) {
       return;
     }
     const order = id === activeId && replace ? [...tabs.keys()] : null;
-    tabs.delete(id);
-    if (tab.documentURL) services.documents.remove(tab.documentURL);
-    if (replace && !tab.source && webURL(tab.url)) {
-      if (!privateMode && !clearing) services.taskbar?.remember({ tabs: [tab.url] });
-      closedTabs.unshift(tab.url);
+    if (order) index = order.indexOf(id);
+    if (replace && !clearing && (!tab.url || webURL(tab.url))) {
+      index ??= [...tabs.keys()].indexOf(id);
+      if (!privateMode && tab.url && !tab.source) services.taskbar?.remember({ tabs: [tab.url] });
+      closedTabs.unshift({ url: settingsRoute(tab)?.url || tab.url, index, source: tab.source });
       closedTabs.length = Math.min(closedTabs.length, 30);
     }
+    tabs.delete(id);
+    if (tab.documentURL) services.documents.remove(tab.documentURL);
 
     if (order) {
-      const index = order.indexOf(id);
       const next = tabs.has(tab.returnTo) ? tab.returnTo : order[index + 1] || order[index - 1];
       selectTab(next);
     }
@@ -531,7 +544,12 @@ async function createBrowserWindow(services, options = {}) {
   }
 
   function closeBackgroundTabs() {
-    for (const id of tabs.keys()) if (id !== activeId) closeTab(id, { redraw: false });
+    // Only the active tab can precede a remaining tab as we close from left to right.
+    let index = 0;
+    for (const id of tabs.keys()) {
+      if (id === activeId) index++;
+      else closeTab(id, { redraw: false, index });
+    }
     publish();
   }
 
@@ -2169,6 +2187,7 @@ async function createBrowserWindow(services, options = {}) {
     if (result.response !== 1 || clearing || !window) return;
     clearing = true;
     try {
+      closedTabs.length = 0;
       addTab();
       closeBackgroundTabs();
       await browsing.clearData();
@@ -2227,7 +2246,7 @@ async function createBrowserWindow(services, options = {}) {
       case 'duplicate': if (tab) duplicateTab(tab); break;
       case 'new-window': services.open({ privateMode }); break;
       case 'private-window': services.open({ privateMode: true }); break;
-      case 'reopen': if (closedTabs.length) addTab(closedTabs.shift()); break;
+      case 'reopen': reopenTab(); break;
       case 'home': addTab(!privateMode && settings.homePage || undefined); break;
       case 'press-tab':
         // Moving focus to the page here blurs the strip and can cancel the held pointer.

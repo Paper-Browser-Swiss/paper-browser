@@ -53,6 +53,73 @@ async function checkTabClose(services, until) {
   }
 }
 
+async function checkReopenTab(services, site, until) {
+  const tabs = ['first', 'middle', 'last'].map(name => site + '/' + name);
+  const browser = await services.open({ hidden: true, tabs, activeIndex: 1 });
+  const { window, activeTab, perform, snapshot } = browser;
+  const ui = window.webContents;
+  const reopen = async (target, expected, index) => {
+    const modifiers = [process.platform === 'darwin' ? 'meta' : 'control', 'shift'];
+    for (const type of ['keyDown', 'keyUp']) target.sendInputEvent({ type, keyCode: 'T', modifiers });
+    await until(() => snapshot().tabs.length === expected.length, 'reopening a closed tab');
+    assert.deepEqual(snapshot(), { tabs: expected, activeIndex: index });
+    await until(() => ui.executeJavaScript('document.querySelector(".tab:nth-child(' + (index + 1) +
+      ')")?.classList.contains("active")'), 'the restored tab is selected in the strip');
+    await until(() => activeTab().committed && activeTab().view.webContents.isFocused(),
+      'the restored webpage has keyboard focus');
+  };
+  try {
+    window.show();
+    window.focus();
+    await until(() => window.isFocused() && activeTab().committed, 'three web tabs ready');
+    perform('close');
+    await reopen(activeTab().view.webContents, tabs, 1);
+
+    // Close the first tab in the background, then close the selected middle tab.
+    await ui.executeJavaScript('document.querySelector(".tab:first-child .tab-close").click()');
+    await until(() => snapshot().tabs.length === 2, 'closed a background tab');
+    assert.equal(activeTab().url, tabs[1]);
+    perform('close');
+    perform('focus');
+    await reopen(ui, tabs.slice(1), 0);
+    await reopen(activeTab().view.webContents, tabs, 0);
+
+    perform('shift-tab-right');
+    perform('close');
+    const moved = [tabs[1], tabs[0], tabs[2]];
+    await reopen(activeTab().view.webContents, moved, 1);
+
+    perform('new');
+    perform('shift-tab-left');
+    perform('close');
+    perform('reopen');
+    assert.deepEqual(snapshot(), { tabs: [tabs[1], tabs[0], '', tabs[2]], activeIndex: 2 });
+    await until(() => ui.isFocused() && ui.executeJavaScript('document.activeElement.id === "address"'),
+      'restored new tab focuses the address bar');
+    perform('settings');
+    perform('close');
+    perform('reopen');
+    const settings = settingsChecks(window, until);
+    await until(() => settings.visible('settings'), 'restored the Settings tab');
+    assert.equal(snapshot().activeIndex, 2);
+    assert.ok(settings.page().isFocused());
+    perform('close');
+    perform('view-source');
+    await until(() => activeTab().view?.webContents.getURL().startsWith('view-source:'), 'source tab loaded');
+    perform('close');
+    perform('reopen');
+    await until(() => activeTab().source && activeTab().view.webContents.getURL() === 'view-source:' + tabs[2],
+      'reopening page source keeps it in source view');
+
+    perform('close');
+    perform('close');
+    perform('new');
+    await reopen(ui, [...moved, ''], 2);
+  } finally {
+    window.close();
+  }
+}
+
 async function checkMemorySaver(services, site, until) {
   const browser = await services.open({ hidden: true, tabs: [site] });
   const first = browser.activeTab();
@@ -157,6 +224,7 @@ async function desktopChecks({ services, site, until, inspect }) {
   const initialPages = services.guests.size;
   const initialViews = webContents.getAllWebContents().length;
   await checkTabClose(services, until);
+  await checkReopenTab(services, site, until);
   await checkMemorySaver(services, site, until);
   await checkImageMenu(services, site, until);
   const tabs = Array.from({ length: 100 }, (_, index) => site + '/restored-' + index);
