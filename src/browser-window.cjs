@@ -1433,6 +1433,7 @@ async function createBrowserWindow(services, options = {}) {
       return;
     }
     load(tab, tab.url, false);
+    services.publishAll();
   }
 
   function protectionMenuState(tab) {

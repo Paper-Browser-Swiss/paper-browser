@@ -388,3 +388,17 @@ checks[21] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
   }
   act('fullscreen');
 };
+
+checks[22] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+  await nav(site + '/a');
+  const other = await open();
+  await nav(site + '/b', other);
+  const paused = () => other.window.webContents.executeJavaScript('document.querySelector("#protection").classList.contains("paused")');
+  assert.equal(await paused(), false);
+  b.toggleSite(tab());
+  await until(paused);
+  await until(() => tab().committed && !tab().loading);
+  b.toggleSite(tab());
+  await until(async () => !await paused());
+  other.window.close();
+};
