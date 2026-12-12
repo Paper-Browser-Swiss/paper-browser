@@ -1788,6 +1788,7 @@ async function createBrowserWindow(services, options = {}) {
         cancelId: 0,
       });
       if (response === 1) {
+        for (const entry of services.allWindows()) if (entry.browsing === browsing) entry.forgetClosed();
         const error = updateLibrary(() => library.clearHistory());
         if (!privateMode) services.taskbar?.clear();
         if (error) notice(error);
@@ -2247,30 +2248,40 @@ async function createBrowserWindow(services, options = {}) {
     }
   }
 
+  function resetSessionTabs() {
+    if (closing) return;
+    clearing = true;
+    closedTabs.length = 0;
+    dialogs.dispose();
+    extensionPanels.close(false);
+    addTab();
+    closeBackgroundTabs();
+  }
+
   async function clearBrowsingData() {
     const result = await dialogs.show({
       title: 'Clear browsing data',
       message: 'Clear Paper’s browsing data?',
-      detail: 'Open tabs will close. Browsing and search history, site data, cached files, and download history will be cleared.',
+      detail: privateMode ? 'All tabs in this private session will close. Its site data will be cleared.' :
+        'All regular tabs will close, including unsaved changes. Paper will clear history, site data, cache and download history.',
       buttons: ['Cancel', 'Clear data'],
       defaultId: 0,
       cancelId: 0,
     });
     if (result.response !== 1 || clearing || !window) return;
-    clearing = true;
+    const affected = services.allWindows().filter(entry => entry.browsing === browsing);
     try {
-      closedTabs.length = 0;
-      addTab();
-      closeBackgroundTabs();
-      await browsing.clearData();
+      for (const entry of affected) entry.resetSessionTabs();
+      services.saveSession();
       library.clearHistory();
       if (!privateMode) services.taskbar?.clear();
-      if (privateMode) publish();
-      else { services.downloads.clear(); services.publishAll(); }
+      if (!privateMode) services.downloads.clear();
+      await browsing.clearData();
     } catch {
       notice('Paper couldn’t clear all browsing data.');
     } finally {
-      clearing = false;
+      for (const entry of affected) entry.finishClearing();
+      services.publishAll();
     }
   }
 
@@ -2709,6 +2720,8 @@ async function createBrowserWindow(services, options = {}) {
   }
 
   const api = {
+    forgetClosed() { closedTabs.length = 0; },
+    resetSessionTabs, finishClearing() { clearing = false; },
     openInTab: url => addTab(url),
     window, privateMode, browsing, activeTab, toggleSite, settings, publish, updateTheme, updateLanguage, releaseInactiveTabs,
     zoomFromSurface,

@@ -285,6 +285,7 @@ async function start() {
     publishAll,
     configureOptions,
     register: (entry) => windows.set(entry.window.webContents.id, entry),
+    saveSession: () => state.write(snapshots()),
     changed: () => { if (!quitting) state.queue(snapshots); },
     beforeClose(entry) {
       if (quitting || entry.privateMode) return;

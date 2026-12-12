@@ -145,3 +145,24 @@ checks[4] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settin
   assert.equal(await address(), site + '/one');
   await js('window.onbeforeunload = null');
 };
+
+checks[5] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+  await nav(site + '/first');
+  const other = await open();
+  await nav(site + '/second', other);
+  other.perform('new');
+  other.perform('close');
+  const priv = await open({ privateMode: true });
+  await nav(site + '/private', priv);
+  await settings('privacy');
+  act('clear-data');
+  await dialogs.waitForDialog('Clear browsing data');
+  await dialogs.respond('Clear data');
+  await until(() => !lib.pages.length);
+  await wait(200);
+  for (const w of [b, other]) {
+    w.perform('reopen');
+    assert.deepEqual(w.snapshot().tabs, ['']);
+  }
+  assert.equal(priv.activeTab().url, site + '/private');
+};
