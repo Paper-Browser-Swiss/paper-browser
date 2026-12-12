@@ -7,6 +7,7 @@ const {
 const { configureSession, siteKey, videoSites } = require('./privacy.cjs');
 const { webURL } = require('./urls.cjs');
 const { readSettings, saveSettings } = require('./settings.cjs');
+const { PagePreloader } = require('./page-preload.cjs');
 const { PasswordVault } = require('./password-vault.cjs');
 const { Library } = require('./library.cjs');
 const { createBrowserWindow, uiRoot } = require('./browser-window.cjs');
@@ -158,6 +159,8 @@ async function start() {
   const publishAll = () => { for (const entry of windows.values()) entry.publish(); };
   let onBattery = powerMonitor.onBatteryPower;
   const savingEnergy = () => Boolean(settings.energySaver && onBattery);
+  const preloader = new PagePreloader(regular, () => settings.preloadPages === true && !savingEnergy(),
+    url => protection.dangerous(url));
   let pendingRefresh = false;
   function refreshFilters() {
     pendingRefresh = Boolean(settings.autoFilterUpdates && savingEnergy());
@@ -165,6 +168,7 @@ async function start() {
   }
   function powerChanged(battery) {
     onBattery = battery;
+    if (savingEnergy()) preloader.cancel();
     if (pendingRefresh && !savingEnergy()) refreshFilters();
     publishAll();
   }
@@ -192,6 +196,7 @@ async function start() {
   }
 
   function configureOptions(name) {
+    if (!settings.preloadPages || savingEnergy()) preloader.cancel();
     if (name === 'energySaver' && pendingRefresh && !savingEnergy()) refreshFilters();
     if (name === 'memorySaver') {
       clearInterval(memoryTimer);
@@ -214,7 +219,7 @@ async function start() {
 
   services = {
     settings, settingsPath, settingsSession, guests, extensionViews, library, vault, documents, downloads, protection,
-    blockedRequests, updates, autofill, savingEnergy,
+    blockedRequests, updates, autofill, savingEnergy, preloader,
     engine: () => protection.engine,
     chromeSession,
     iconSession,
@@ -332,6 +337,7 @@ async function start() {
     settingsCaller(event)?.writeAutofillProfile(action, value) ?? false);
   app.on('before-quit', (event) => {
     quitting = true;
+    preloader.cancel();
     clearInterval(memoryTimer);
     blockedRequests.flush();
     library.flush();

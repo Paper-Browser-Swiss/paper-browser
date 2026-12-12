@@ -70,6 +70,8 @@ Memory Saver is opt-in. Once a minute, Paper checks regular background tabs that
 
 Energy Saver is opt-in. While on battery it skips browser animations and defers automatic filter refreshes. A pending refresh resumes on AC power or when Energy Saver is turned off. Manual refreshes and protection stay available.
 
+Preload pages defaults to off. A 350 ms mouse hover over a bookmark or start-page favorite can fetch its HTTPS document without credentials. This exposes the visit to the destination. Paper skips private windows, Energy Saver, query strings, known harmful destinations and common action links. It allows one request per five seconds, stops after four seconds or 1 MiB, and leaves caching to Chromium. It does not execute the page or follow redirects.
+
 ## Mark and type
 
 Paper’s Compact mark is an upward-right plane with a broad fold. The larger filled silhouette keeps the two wings distinct at taskbar sizes. The Windows executable, installer, shortcuts and running windows always use the blue body (`#2878F1`) and cyan upper wing (`#80CCFF`), even after a theme change. The start page pairs the themed mark with the upright Paper wordmark. Settings, Paper’s own tabs and notices use the themed plane alone. [Windows app icons](https://learn.microsoft.com/en-us/windows/apps/design/style/iconography/app-icon-design)

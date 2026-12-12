@@ -225,6 +225,7 @@ async function createBrowserWindow(services, options = {}) {
         changed: Boolean(settings.permissions?.[route.origin]) },
       version: app.getVersion(),
       savingEnergy: services.savingEnergy(),
+      preloadPages: !privateMode && settings.preloadPages === true && !services.savingEnergy(),
       privateMode,
       theme: appearanceTheme(settings),
       wallpaperURL: services.wallpaper.url || '',
@@ -247,6 +248,7 @@ async function createBrowserWindow(services, options = {}) {
         hardwareAcceleration: settings.hardwareAcceleration !== false,
         memorySaver: Boolean(settings.memorySaver),
         energySaver: Boolean(settings.energySaver),
+        preloadPages: Boolean(settings.preloadPages),
         theme: settings.theme || DEFAULT_THEME,
         themeMode: settings.themeMode || DEFAULT_THEME_MODE,
         websiteTheme: settings.websiteTheme || 'system',
@@ -2287,6 +2289,12 @@ async function createBrowserWindow(services, options = {}) {
       case 'search-engine': if (panel === 'settings') changeSearchEngine(value); break;
       case 'clear-data': if (panel === 'privacy' || (privateMode && panel === 'settings')) clearBrowsingData(); break;
       case 'clear-history': if (panel === 'history') clearSearchHistory(); break;
+      case 'preload-favorite': {
+        if (privateMode || clearing || !settings.preloadPages || !window.isFocused()) break;
+        const item = library.favorites.find(entry => entry.id === value);
+        if (item) void services.preloader.warm(item.url);
+        break;
+      }
       case 'open-favorite': case 'open-favorite-in-tab':
         openLibraryItem({ kind: 'favorite', id: value }, action === 'open-favorite-in-tab');
         break;

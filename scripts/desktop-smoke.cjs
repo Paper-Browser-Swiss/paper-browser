@@ -161,6 +161,12 @@ async function desktopChecks({ services, site, until, inspect }) {
     await settings.click('[data-setting="energySaver"]');
     await until(() => services.settings.energySaver === false, 'energy preference off');
     powerMonitor.emit('resume');
+    const preloading = () => settings.inspect('document.querySelector(\'[data-setting="preloadPages"]\').checked');
+    assert.equal(await preloading(), false);
+    await settings.click('[data-setting="preloadPages"]');
+    await until(() => services.preloader.allowed(), 'opt-in enables preloading');
+    await settings.click('[data-setting="preloadPages"]');
+    await until(() => !services.preloader.allowed(), 'preloading disabled again');
     services.library.importFavorites(Array.from({ length: 145 }, (_, i) => ({
       title: 'Bookmark ' + i, url: 'https://site' + i + '.example/',
     })));

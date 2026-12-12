@@ -123,6 +123,20 @@ function syncTabs(state) {
   }
 }
 
+let preloadTimer;
+document.addEventListener('pointerover', (event) => {
+  if (!currentState?.preloadPages || event.buttons || event.pointerType !== 'mouse') return;
+  const item = event.target.closest('.favorite-link, .bookmark-item');
+  if (!item || item.contains(event.relatedTarget)) return;
+  clearTimeout(preloadTimer);
+  preloadTimer = setTimeout(() => {
+    if (currentState?.preloadPages && item.isConnected && item.matches(':hover')) {
+      act('preload-favorite', item.dataset.bookmarkId);
+    }
+  }, 350);
+});
+document.addEventListener('pointerdown', () => clearTimeout(preloadTimer));
+
 function render(state) {
   document.documentElement.toggleAttribute('data-energy-saver', state.savingEnergy);
   if (document.documentElement.dataset.theme !== state.theme) document.documentElement.dataset.theme = state.theme;

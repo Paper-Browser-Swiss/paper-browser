@@ -10,6 +10,7 @@ const { addressTarget, resolveAddress, searchTarget, webURL } = require('../src/
 const { readSettings, saveSettings } = require('../src/settings.cjs');
 const { passwordOrigin, validLogin } = require('../src/password-vault.cjs');
 const { Library } = require('../src/library.cjs');
+const { PagePreloader, preloadTarget } = require('../src/page-preload.cjs');
 const { parseSettingsURL, settingsPage } = require('../src/settings-pages.cjs');
 const { permissionValue, sitePermissionRows, validPermission } = require('../src/site-permissions.cjs');
 const { storeExtensionId, verifyCRX } = require('../src/web-store.cjs');
@@ -189,6 +190,29 @@ test('extension install requires a real store listing and a signed package', () 
   assert.equal(storeExtensionId(`http://chromewebstore.google.com/detail/${id}`), '');
   assert.equal(storeExtensionId(`https://chromewebstore.google.com:4430/detail/${id}`), '');
   assert.throws(() => verifyCRX(Buffer.from('Cr24\x03\0\0\0\x04\0\0\0\x0a\x15\0\0\0'), id), /Truncated extension header/);
+});
+
+test('page preloading is opt-in, bounded, skips action links and omits credentials', async () => {
+  for (const url of ['http://example.org/', 'https://localhost/', 'https://a.local/', 'https://192.168.0.1/',
+    'https://example.org/profile?token=abc', 'https://example.org/log-out', 'https://example.org/delete/1',
+    'https://example.org:8443/', 'https://user@example.org/', 'https://example.org/%6Cogout']) {
+    assert.equal(preloadTarget(url), undefined, url);
+  }
+  const calls = [];
+  let enabled = false;
+  const loader = new PagePreloader({ fetch: async (url, options) => {
+    calls.push([url, options]);
+    return new Response('Hello', { headers: { 'Content-Type': 'text/html' } });
+  } }, () => enabled, url => url.includes('blocked'));
+  await loader.warm('https://example.org/');
+  enabled = true;
+  await loader.warm('https://blocked.org/');
+  await loader.warm('https://example.org/docs#readme');
+  await loader.warm('https://example.org/second');
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0][0], 'https://example.org/docs');
+  assert.equal(calls[0][1].credentials, 'omit');
+  assert.equal(calls[0][1].redirect, 'manual');
 });
 
 test('legacy site exceptions survive adding or updating the search preference', (test) => {
