@@ -258,3 +258,12 @@ checks[12] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
   await until(() => history('document.getElementById("clear-history").disabled'));
   assert.equal(lib.pages.length, 0);
 };
+
+checks[13] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+  await nav(site + '/initial');
+  await input(ux, 'address', 'unfinished');
+  page().focus();
+  await js('document.querySelector("#link").click()');
+  await until(async () => page().getURL() === site + '/next' && await address() === site + '/next');
+  assert.equal(tab().url, await address());
+};

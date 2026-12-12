@@ -173,6 +173,7 @@ function render(state) {
   state.tabs ??= previous?.tabs || [];
   if (languageChanged || tabsChanged || state.activeId !== previous?.activeId) syncTabs(state);
   if (state.activeId !== previous?.activeId || state.panel !== previous?.panel ||
+      (state.active.url !== previous?.active.url && document.activeElement !== address) ||
       state.active.addressRevision !== previous?.active.addressRevision) {
     addressEdited = false;
     lastSuggestionEdit++;
@@ -469,6 +470,11 @@ window.paper.onBlurAddress(() => {
   // The page and toolbar have separate documents, so page clicks can leave a DOM selection behind.
   if (document.activeElement !== address) return;
   discardCompletion(address);
+  if (addressEdited) {
+    addressEdited = false;
+    address.value = currentState.settingsURL || currentState.active.document || currentState.active.url || '';
+    tintAddressPrefix();
+  }
   address.setSelectionRange(0, 0);
   address.blur();
 });
