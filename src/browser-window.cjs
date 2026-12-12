@@ -768,6 +768,9 @@ async function createBrowserWindow(services, options = {}) {
         restoreDocument(tab, page);
         if (tab.committed) return;
       }
+      if (tab.committed && !tab.source && !tab.documentURL && page.getURL() === tab.url) {
+        tab.title = page.getTitle().trim().slice(0, 256) || tab.title;
+      }
       if (!tab.source && !tab.favicon) refreshTabFavicon(tab);
       if (!privateMode && !tab.source && tab.committed && webURL(tab.url)) {
         try { library.visit(tab.url, tab.title); } catch { /* Continue browsing if history cannot be written. */ }

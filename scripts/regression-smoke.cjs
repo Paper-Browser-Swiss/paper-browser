@@ -402,3 +402,16 @@ checks[22] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
   await until(async () => !await paused());
   other.window.close();
 };
+
+checks[23] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+  s.settings.memorySaver = true;
+  await nav(site + '/first');
+  await nav(site + '/second');
+  const sleeping = tab();
+  act('new');
+  b.releaseInactiveTabs(Date.now() + 40 * 60_000);
+  await until(() => sleeping.deferred);
+  act('select', sleeping.id);
+  await until(() => sleeping.committed && !sleeping.loading && sleeping.title === 'Page second', 'restored title');
+  assert.equal(page().navigationHistory.canGoBack(), true);
+};
