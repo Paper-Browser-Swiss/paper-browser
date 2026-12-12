@@ -70,6 +70,14 @@ async function desktopChecks({ services, site, until, inspect }) {
     assert.deepEqual(browser.snapshot(), { tabs, activeIndex: 9 });
     assert.equal(await browser.activeTab().view.webContents.executeJavaScript(
       'typeof require === "undefined" && typeof window.paper === "undefined"'), true);
+    assert.equal(await browser.activeTab().view.webContents.executeJavaScript(`(() => {
+      const header = document.createElement('button');
+      header.style.cssText = 'position:fixed;top:0;left:0;height:40px;-webkit-app-region:drag!important';
+      document.body.append(header);
+      const region = getComputedStyle(header).getPropertyValue('-webkit-app-region');
+      header.remove();
+      return region;
+    })()`), 'no-drag', 'webpage headers cannot capture clicks to move the browser');
     const select = async (position) => {
       await browser.window.webContents.executeJavaScript(
         'document.querySelector(".tab:nth-child(' + position + ') .tab-select").click()');

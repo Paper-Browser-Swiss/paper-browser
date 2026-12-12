@@ -1,4 +1,7 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webFrame } = require('electron');
+
+// A site's installed-app title bar must never turn part of Paper's page view into a window handle.
+webFrame.insertCSS('*, *::before, *::after { -webkit-app-region: none !important; }', { cssOrigin: 'user' });
 
 if (process.isMainFrame && (location.protocol === 'https:' || location.protocol === 'http:') &&
     ipcRenderer.sendSync('paper:restrict-fingerprinting', location.href)) {
