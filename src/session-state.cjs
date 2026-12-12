@@ -17,21 +17,37 @@ function readWindows(windows) {
 }
 
 class SessionState {
-  constructor(file) { this.file = file; }
+  constructor(file, enabled = () => true) {
+    this.file = file;
+    this.enabled = enabled;
+    if (!enabled()) this.clear();
+  }
+
+  clear() {
+    clearTimeout(this.timer);
+    this.timer = this.saved = undefined;
+    for (const file of [this.file, this.file + '.tmp']) {
+      try { fs.rmSync(file, { force: true }); }
+      catch { console.warn('Paper could not remove a session file.'); }
+    }
+  }
 
   read() {
+    if (!this.enabled()) return [];
     try {
       return readWindows(JSON.parse(fs.readFileSync(this.file, 'utf8')));
     } catch { return []; }
   }
 
   queue(snapshot) {
+    if (!this.enabled()) return;
     this.timer ??= setTimeout(() => this.write(snapshot()), 300);
   }
 
   write(windows) {
     clearTimeout(this.timer);
     this.timer = undefined;
+    if (!this.enabled()) return this.clear();
     if (!windows.length) return;
     const key = JSON.stringify(windows);
     if (key === this.saved) return;

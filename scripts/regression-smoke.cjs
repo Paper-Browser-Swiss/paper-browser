@@ -166,3 +166,20 @@ checks[5] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settin
   }
   assert.equal(priv.activeTab().url, site + '/private');
 };
+
+checks[6] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+  await nav(site + '/test?sample=only');
+  const file = path.join(profile, 'session.json');
+  s.saveSession();
+  assert.ok(fs.existsSync(file));
+  await settings('settings');
+  act('setting', { name: 'restoreSession', value: false });
+  await wait(400);
+  assert.ok(!fs.existsSync(file));
+  act('setting', { name: 'restoreSession', value: true });
+  assert.ok(fs.existsSync(file));
+  act('setting', { name: 'clearOnExit', value: true });
+  act('setting', { name: 'clearExitHistory', value: true });
+  s.saveSession();
+  assert.ok(!fs.existsSync(file));
+};

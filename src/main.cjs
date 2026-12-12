@@ -127,7 +127,8 @@ async function start() {
   const windows = new Map();
   const guests = new Map();
   const extensionViews = new Map();
-  const state = new SessionState(path.join(directory, 'session.json'));
+  const state = new SessionState(path.join(directory, 'session.json'),
+    () => settings.restoreSession !== false && !(settings.clearOnExit && settings.clearExitHistory));
   const documents = new Documents();
   const library = new Library(path.join(directory, 'library.json'));
   const vault = new PasswordVault(path.join(directory, 'passwords.bin'), safeStorage);
@@ -204,6 +205,7 @@ async function start() {
   }
 
   function configureOptions(name) {
+    if (['restoreSession', 'clearOnExit', 'clearExitHistory'].includes(name)) state.write(snapshots());
     if (!settings.preloadPages || savingEnergy()) preloader.cancel();
     if (name === 'energySaver' && pendingRefresh && !savingEnergy()) refreshFilters();
     if (name === 'memorySaver') {
