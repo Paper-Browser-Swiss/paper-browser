@@ -762,7 +762,11 @@ async function createBrowserWindow(services, options = {}) {
       publish();
       if (!tab.source) checkSubmittedLogin(tab);
     });
+    on('will-prevent-unload', () => {
+      if (!tab.closePending && !tab.suspending) restoreDocument(tab, page);
+    });
     on('did-fail-load', (_event, code, description, url, isMainFrame) => {
+      if (isMainFrame && code === -3 && tab.url === url && !page.isLoadingMainFrame()) restoreDocument(tab, page);
       if (isMainFrame && code !== -3) markFailed(tab, url, errorMessage(description));
     });
     on('render-process-gone', () => markFailed(tab, tab.url, 'This tab stopped responding.'));
@@ -830,6 +834,9 @@ async function createBrowserWindow(services, options = {}) {
       ? page.navigationHistory.restore(history) : page.loadURL(source ? 'view-source:' + url : url);
     loading.catch((error) => {
       if (error.code !== 'ERR_ABORTED') markFailed(tab, url, errorMessage(error.code || ''));
+      else if (tab.url === url && tabs.get(tab.id) === tab && !page.isDestroyed() && !page.isLoadingMainFrame()) {
+        restoreDocument(tab, page);
+      }
     });
     if (focus && tab.id === activeId) page.focus();
   }
@@ -2431,7 +2438,10 @@ async function createBrowserWindow(services, options = {}) {
         if (panel) {
           if (hard) settingsView.webContents.reloadIgnoringCache();
           else settingsView.webContents.reload();
-        } else if (tab?.loading && !hard) page?.stop();
+        } else if (tab?.loading && !hard) {
+          page?.stop();
+          if (page) restoreDocument(tab, page);
+        }
         else if (tab?.error) load(tab, tab.url, true, tab.source);
         else if (page) {
           clearLoginAttempt(tab);

@@ -131,3 +131,17 @@ checks[3] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settin
   assert.equal(await address(), site + '/start');
   assert.equal(tab().committed, true);
 };
+
+checks[4] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+  await nav(site + '/one');
+  act('navigate', site + '/slow');
+  await until(() => tab().loading);
+  act('reload');
+  await until(async () => tab().committed && await address() === site + '/one');
+  await js('window.onbeforeunload = e => {e.preventDefault(); e.returnValue = true};true');
+  act('navigate', site + '/two');
+  await wait(300);
+  assert.equal(await address(), page().getURL());
+  assert.equal(await address(), site + '/one');
+  await js('window.onbeforeunload = null');
+};
