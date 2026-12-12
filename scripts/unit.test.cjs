@@ -665,3 +665,12 @@ test('single search operators remain queries and unsupported URL schemes remain 
   assert.equal(resolveAddress('javascript:alert(0)'), null);
   assert.equal(resolveAddress('file:///example'), null);
 });
+
+test('decimal numbers and dates are queries while canonical dotted quads and explicit addresses navigate', () => {
+  for (const query of ['2.5', '15.12.2026', '3.14159', '01.02.03', '300.300.300.300']) {
+    assert.equal(resolveAddress(query).query, query);
+  }
+  assert.equal(addressTarget('127.0.0.1:8080/test'), 'https://127.0.0.1:8080/test');
+  assert.equal(addressTarget('192.168.1.1'), 'https://192.168.1.1/');
+  assert.equal(addressTarget('http://127.1'), 'http://127.0.0.1/');
+});

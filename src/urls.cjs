@@ -43,6 +43,11 @@ function resolveAddress(input, searchEngine = DEFAULT_SEARCH_ENGINE, customSearc
     return { url: searchTarget(value, searchEngine, customSearch), query: value };
   }
   const authority = value.split(/[/?#]/, 1)[0];
+  const numeric = authority.split(':', 1)[0];
+  if (/^[\d.]+$/.test(numeric) && (numeric.split('.').length !== 4 ||
+      numeric.split('.').some(part => !part || Number(part) > 255 || String(Number(part)) !== part))) {
+    return { url: searchTarget(value, searchEngine, customSearch), query: value };
+  }
   const hostLike = /^(?:localhost|[^\s:@]+\.[^\s:@]+|\[[\da-f:.]+\])(?::\d{1,5})?$/i;
   if (!/\s/.test(authority) && hostLike.test(authority)) {
     return website(webURL(`https://${value}`));
