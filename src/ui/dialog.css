@@ -26,7 +26,7 @@ dialog.menu {
 dialog.menu::backdrop { background: transparent; }
 dialog.menu.page-menu { inset: var(--page-y, 8px) auto auto var(--page-x, 8px); max-height: calc(100vh - 16px); }
 .image-formats { display: flex; align-items: center; gap: 3px; padding: 1px 4px 1px 9px; }
-.image-formats > span { flex: 1; color: var(--muted); font-size: 13px; }
+.image-formats > span { flex: 1; color: var(--ink); font-size: 13px; }
 .menu #sheet-actions .image-formats button {
   min-height: 25px;
   padding: 4px 10px;

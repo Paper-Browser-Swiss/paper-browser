@@ -58,7 +58,7 @@ Inspect every new or changed icon by eye at its shipped size, inside its actual 
 
 Menus open with focus on the menu itself. Pointer hover highlights only the row under the pointer. The first Down or Up key selects the first or last enabled command, respectively. Preserve keyboard focus when refreshing a pinned extension.
 
-Use concise command labels and progress messages without trailing ellipses. Keep automatic truncation for long titles and URLs.
+Use concise command labels and progress messages without trailing ellipses. An ellipsis is appropriate for a command that explicitly asks for a destination, such as **Save image as…**. Keep automatic truncation for long titles and URLs.
 
 Only Paper’s own tab strip can initiate a window drag. Override website drag regions even when protection is disabled, including headers directly under the bookmarks bar.
 
@@ -86,7 +86,7 @@ The packaged app registers New Window, New Private Window and up to five recentl
 
 ## Images
 
-Right-click an image to save the original through Chromium. For graphics other than known PNG or JPEG files, Paper places JPG and PNG buttons next to a noninteractive “Download as” label. Conversion is local, uses the original image dimensions and saves a single frame. PNG preserves transparency and JPG uses a white background. Conversion is limited to 32 MiB of source data and 32 megapixels. A protected canvas may prevent export.
+Right-click an image to save the original through Chromium. Place the image command directly below **Save webpage**. For PNG and JPEG files show **Save image as…**. For other formats add a full-contrast “Convert image as” label with PNG and JPG buttons. Only the format buttons are interactive. Conversion is local, uses the original image dimensions and saves a single frame. PNG preserves transparency and JPG uses a white background. Conversion is limited to 32 MiB of source data and 32 megapixels. A protected canvas may prevent export.
 
 ## Mark and type
 

@@ -104,7 +104,13 @@ async function checkImageMenu(services, site, until) {
     };
     for (const format of ['jpg', 'png']) {
       const menu = await show(site + '/site-icon.svg');
-      assert.equal(await menu.executeJavaScript('document.querySelectorAll(".image-formats button").length'), 2);
+      assert.deepEqual(await menu.executeJavaScript(`(() => {
+        const row = document.querySelector('.image-formats');
+        const label = row.querySelector('span');
+        return [row.previousElementSibling.previousElementSibling.dataset.label,
+          row.previousElementSibling.dataset.label, label.textContent, ...Array.from(row.querySelectorAll('button'), b => b.textContent),
+          getComputedStyle(label).color === getComputedStyle(row.previousElementSibling).color];
+      })()`), ['Save webpage', 'Save image as', 'Convert image as', 'PNG', 'JPG', true]);
       await panels.respond(format.toUpperCase());
       const file = pathFor('site-icon.' + format);
       await until(() => fs.existsSync(file) && fs.statSync(file).size > 0, 'converted ' + format);
@@ -127,12 +133,14 @@ async function checkImageMenu(services, site, until) {
       assert.deepEqual(nativeImage.createFromBuffer(fs.readFileSync(file)).getSize(), { width: 27, height: 12 });
       fs.unlinkSync(file);
     }
-    const menu = await show(site + '/photo.JPEG?size=2');
-    assert.equal(await menu.executeJavaScript('document.querySelector(".image-formats") === null'), true);
     let original;
     page.downloadURL = url => { original = url; };
-    await panels.respond('Save image as');
-    assert.equal(original, site + '/photo.JPEG?size=2');
+    for (const path of ['/photo.JPEG?size=2', '/photo.jpg', '/photo.png']) {
+      const menu = await show(site + path);
+      assert.equal(await menu.executeJavaScript('document.querySelector(".image-formats") === null'), true);
+      await panels.respond('Save image as…');
+      assert.equal(original, site + path);
+    }
   } finally {
     dialog.showSaveDialog = saveDialog;
     browser.window.close();

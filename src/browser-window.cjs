@@ -748,11 +748,12 @@ async function createBrowserWindow(services, options = {}) {
     if (focus && tab.id === activeId) page.focus();
   }
 
-  function pageFileActions(tab) {
+  function pageFileActions(tab, imageItems = []) {
     const available = Boolean(!panel && tab?.committed && !tab.error && contents(tab));
     const sameTab = (action) => () => { if (tab === activeTab()) perform(action); };
     return [
       { label: 'Save webpage', accelerator: 'CmdOrCtrl+S', enabled: isWebPage(tab), click: sameTab('save-page') },
+      ...imageItems,
       { label: 'Print', accelerator: 'CmdOrCtrl+P', enabled: available, click: sameTab('print') },
       { label: 'Print preview', enabled: available, click: sameTab('print-preview') },
       { label: 'Save as PDF', enabled: available, click: sameTab('save-pdf') },
@@ -784,6 +785,7 @@ async function createBrowserWindow(services, options = {}) {
     if (tab !== activeTab() || panel || !page || page.isDestroyed() || closing) return;
     const link = webURL(linkURL)?.href;
     const items = [];
+    const imageItems = [];
     const image = imageActions(params);
     if (image) {
       const navigation = tab.navigation;
@@ -796,11 +798,10 @@ async function createBrowserWindow(services, options = {}) {
           if (saved && !closing) notice('Image saved');
         } catch { if (!closing) notice('Paper couldn’t save this image in that format.'); }
       };
-      items.push({ label: 'Save image as', click: () => save() });
-      if (image.convert) items.push({ label: 'Download as', formats: ['jpg', 'png'].map(format => ({
+      imageItems.push({ label: image.convert ? 'Save image as' : 'Save image as…', click: () => save() });
+      if (image.convert) imageItems.push({ label: 'Convert image as', formats: ['png', 'jpg'].map(format => ({
         label: format.toUpperCase(), click: () => save(format),
       })) });
-      items.push({ type: 'separator' });
     }
     if (link) {
       items.push(
@@ -820,7 +821,7 @@ async function createBrowserWindow(services, options = {}) {
       if (formControlType === 'input-password') items.push({ label: 'Generate password', click: () => perform('generate-password') });
       items.push({ label: 'Fill saved details', click: () => perform('fill-profile') });
     }
-    items.push({ type: 'separator' }, ...pageFileActions(tab));
+    items.push({ type: 'separator' }, ...pageFileActions(tab, imageItems));
     const canHide = isWebPage(tab) && !settings.siteExceptions.has(siteKey(tab.url));
     if (canHide || !privateMode) items.push({ type: 'separator' });
     if (canHide) items.push({ label: 'Hide an element', click: () => {
