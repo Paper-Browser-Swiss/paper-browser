@@ -7,6 +7,7 @@ function createSettingsSearch(sections, navigation, navigate) {
   const empty = document.getElementById('settings-results-empty');
   const count = document.getElementById('settings-result-count');
   const dependencies = {
+    'start-clock': 'Enable “Show clock” to use this setting.',
     'custom-search': 'Enable the custom search engine to use this setting.',
     'clear-on-exit': 'Turn on “Clear selected data when Paper quits” to use this setting.',
     'password-saving': 'Enable “Offer to save passwords” to use this setting.',

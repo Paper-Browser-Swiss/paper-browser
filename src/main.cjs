@@ -21,6 +21,7 @@ const { Permissions } = require('./permissions.cjs');
 const { Protection } = require('./protection.cjs');
 const { BlockedRequests } = require('./blocked-requests.cjs');
 const { Updates } = require('./updates.cjs');
+const { systemClockFormat } = require('./system-clock.cjs');
 const { createUpdateWindow, cleanUpdateWindows } = require('./update-window.cjs');
 const { Autofill } = require('./autofill.cjs');
 const { Wallpaper } = require('./wallpaper.cjs');
@@ -233,7 +234,7 @@ async function start() {
         memoryTimer.unref();
       }
     }
-    if (['searchEngine', 'searchKeyword', 'customSearch'].includes(name)) {
+    if (['searchEngine', 'searchKeyword', 'customSearch', 'showClock', 'clockFormat'].includes(name)) {
       for (const entry of windows.values()) {
         if (entry.privateMode) entry.settings[name] = settings[name];
       }
@@ -279,6 +280,7 @@ async function start() {
     chromeSession,
     iconSession,
     wallpaper,
+    systemClockFormat: systemClockFormat(),
     open: (options) => createBrowserWindow(services, options).catch((error) => {
       console.error(error);
       if (!smokeTest) dialog.showErrorBox(translate(settings.language, 'Paper couldn’t open a window'), error.message);

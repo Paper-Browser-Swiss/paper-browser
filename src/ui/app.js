@@ -9,6 +9,22 @@ const tabElements = new Map();
 let formatCount;
 const act = (name, value) => window.paper.action(name, value);
 let currentState;
+const clock = byId('start-clock');
+let clockTimer;
+function updateClock() {
+  clearTimeout(clockTimer);
+  const mode = currentState?.startClock;
+  clock.hidden = !mode || byId('home').hidden;
+  if (clock.hidden) return;
+  const now = new Date();
+  const twelve = mode === '12';
+  clock.textContent = new Intl.DateTimeFormat(currentState.language, {
+    hour: twelve ? 'numeric' : '2-digit', minute: '2-digit', hourCycle: twelve ? 'h12' : 'h23',
+  }).format(now);
+  clock.dateTime = now.toTimeString().slice(0, 5);
+  if (!document.hidden) clockTimer = setTimeout(updateClock, 60_000 - now.getTime() % 60_000);
+}
+document.addEventListener('visibilitychange', updateClock);
 let addressEdited = false;
 let addressEditURL;
 let displayedPrefix;
@@ -270,7 +286,10 @@ function render(state) {
   const badge = byId('blocked-count');
   badge.hidden = !active.blocked || !active.protected;
   badge.textContent = active.blocked > 999 ? '999+' : active.blocked;
-  home.hidden = Boolean(state.panel || active.url);
+  const hideHome = Boolean(state.panel || active.url);
+  const updateTime = home.hidden !== hideHome || state.startClock !== previous?.startClock || languageChanged;
+  home.hidden = hideHome;
+  if (updateTime) updateClock();
   const blockedCount = state.blockedRequests;
   byId('start-blocked').hidden = blockedCount === null;
   if (blockedCount !== null && blockedCount !== previous?.blockedRequests) {

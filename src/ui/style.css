@@ -406,6 +406,24 @@ input::placeholder { color: var(--muted); opacity: 1; }
   user-select: none;
 }
 #home .hero { width: min(100%, 588px); }
+#home { position: relative; }
+#home:has(#start-clock:not([hidden])) { padding-top: max(68px, 6vh); }
+#start-clock {
+  position: absolute;
+  inset: 18px auto auto 24px;
+  font-size: 26px;
+  line-height: 1.2;
+  font-weight: 550;
+  letter-spacing: -.035em;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+#home[style*="--custom-wallpaper"] #start-clock {
+  padding: 6px 12px;
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--canvas) 82%, transparent);
+  backdrop-filter: blur(16px);
+}
 #error .hero { zoom: var(--page-zoom, 1); }
 #home input { user-select: text; }
 #home {

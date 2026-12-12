@@ -5,7 +5,7 @@ const { validPermission } = require('./site-permissions.cjs');
 
 const switches = new Set(['restoreSession', 'httpsOnly', 'blockThirdPartyCookies', 'fingerprintProtection',
   'clearOnExit', 'clearExitHistory', 'clearExitCookies', 'clearExitCache', 'autoFilterUpdates', 'autoUpdates',
-  'offerPasswords', 'autoSavePasswords', 'toolbarBookmarks', 'showFavorites', 'showBlockedRequests', 'hardwareAcceleration', 'memorySaver',
+  'offerPasswords', 'autoSavePasswords', 'toolbarBookmarks', 'showFavorites', 'showClock', 'showBlockedRequests', 'hardwareAcceleration', 'memorySaver',
   'energySaver', 'preloadPages']);
 const DEFAULT_THEME = 'blue';
 const DEFAULT_THEME_MODE = 'light';
@@ -16,6 +16,7 @@ const previousThemes = new Map([['paper', 'blue'], ['linen', 'red'], ['forest', 
 
 function validateSetting(name, value) {
   if (switches.has(name)) return typeof value === 'boolean' ? value : undefined;
+  if (name === 'clockFormat') return ['system', '12', '24'].includes(value) ? value : undefined;
   if (name === 'language') return ['en', 'de'].includes(value) ? value : undefined;
   if (name === 'theme') return themes.has(value) ? value : undefined;
   if (name === 'themeMode') return ['light', 'dark'].includes(value) ? value : undefined;
@@ -41,7 +42,7 @@ function readSettings(file) {
       ? saved.siteExceptions.filter((key) => typeof key === 'string')
       : []),
   };
-  for (const key of [...switches, 'language', 'theme', 'themeMode', 'websiteTheme', 'startupPage', 'homePage', 'customSearch', 'searchKeyword', 'secureDns']) {
+  for (const key of [...switches, 'language', 'theme', 'themeMode', 'websiteTheme', 'clockFormat', 'startupPage', 'homePage', 'customSearch', 'searchKeyword', 'secureDns']) {
     const value = validateSetting(key, saved?.[key]);
     if (value !== undefined) result[key] = value;
   }

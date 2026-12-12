@@ -101,6 +101,18 @@
             <span>Show favorites</span>
             <input type="checkbox" data-setting="showFavorites">
           </label>
+          <label class="setting-line" data-search-terms="time hour new tab homepage Uhrzeit">
+            <span>Show clock</span>
+            <input type="checkbox" data-setting="showClock">
+          </label>
+          <label class="setting-line" data-requires="start-clock" data-search-terms="clock 12 24 hour AM PM system time Uhrzeit" hidden>
+            <span>Time format</span>
+            <select data-setting="clockFormat">
+              <option value="system">Match system</option>
+              <option value="12">12-hour</option>
+              <option value="24">24-hour</option>
+            </select>
+          </label>
           <label class="setting-line" data-search-terms="privacy statistics ads trackers blocked counter new tab homepage">
             <span>Show blocked requests<small>Display the total on the start page.</small></span>
             <input type="checkbox" data-setting="showBlockedRequests">

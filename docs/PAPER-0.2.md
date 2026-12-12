@@ -2,6 +2,8 @@
 
 ## Everyday browsing
 
+- **Appearance → Start page → Show clock** displays local time at the upper left, including in private windows. The default **Match system** uses the system hour cycle at launch. You can choose 12-hour or 24-hour instead. Hiding the clock preserves this choice. The clock updates at minute boundaries and stops when the page is hidden.
+
 - **Settings → Appearance → Start page → Show favorites** hides or restores the whole favorites area, including Add favorite. It starts on in regular windows. Bookmarks, their toolbar and address suggestions stay available.
 
 - **Ctrl+F** opens Find in page. Enter and Shift+Enter move through the matches.

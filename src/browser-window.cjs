@@ -265,10 +265,12 @@ async function createBrowserWindow(services, options = {}) {
       favoritesRevision: library.favoritesRevision,
       toolbarBookmarks: !privateMode && Boolean(settings.toolbarBookmarks),
       showFavorites: !privateMode && settings.showFavorites !== false,
+      startClock: settings.showClock === false ? null :
+        (settings.clockFormat && settings.clockFormat !== 'system' ? settings.clockFormat : services.systemClockFormat),
       searchEngine: settings.searchEngine,
       searchEngines,
       settingAvailability: panel ? { 'custom-search': settings.searchEngine === 'custom', 'clear-on-exit': Boolean(settings.clearOnExit),
-        'password-saving': settings.offerPasswords !== false } : undefined,
+        'password-saving': settings.offerPasswords !== false, 'start-clock': settings.showClock !== false } : undefined,
       tabs: [...tabs.values()].map((entry) => ({
         id: entry.id, title: displayTitle(entry), paperPage: !entry.url || Boolean(entry.sections) || entry.source,
         favicon: entry.favicon, showAudio: entry.audio?.visible, muted: entry.muted,
@@ -294,6 +296,7 @@ async function createBrowserWindow(services, options = {}) {
         autoSavePasswords: settings.autoSavePasswords === true,
         toolbarBookmarks: Boolean(settings.toolbarBookmarks),
         showFavorites: settings.showFavorites !== false,
+        showClock: settings.showClock !== false, clockFormat: settings.clockFormat || 'system',
         showBlockedRequests: settings.showBlockedRequests !== false,
       } : undefined,
       hasExtensions: installedExtensions.length > 0,

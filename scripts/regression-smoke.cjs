@@ -1091,6 +1091,36 @@ checks[53] = async ({ s, ux, lib, settings, click, open, site, act }) => {
   assert.equal(readSettings(s.settingsPath).showFavorites, true);
 };
 
+checks[54] = async ({ s, ux, settings, open, click, input, nav, site }) => {
+  const { readSettings, validateSetting } = require('../src/settings.cjs');
+  assert.equal(validateSetting('clockFormat', 'bad'), undefined);
+  const getTime = 'document.getElementById("start-clock")';
+  const check = format => until(() => ux('!'+ getTime + '.hidden && ' + getTime +
+    '.textContent === new Intl.DateTimeFormat("en",{hour:' + (format === '12' ?
+      '"numeric",hourCycle:"h12"' : '"2-digit",hourCycle:"h23"') + ',minute:"2-digit"}).format(new Date())'), format + '-hour clock');
+  await check(s.systemClockFormat);
+  assert.ok(await ux(getTime + '.getBoundingClientRect().left < 50 && ' + getTime + '.getBoundingClientRect().top > 70'));
+  const execute = await settings('appearance', await open({}));
+  const format = 'document.querySelector("[data-setting=clockFormat]")';
+  assert.equal(await execute(format + '.value'), 'system');
+  const select = value => execute(format + '.value="' + value + '";' + format + '.dispatchEvent(new Event("change"))');
+  await select('12');
+  await check('12');
+  await click(execute, '[data-setting="showClock"]');
+  await until(() => ux(getTime + '.hidden'));
+  await until(() => execute(format + '.closest("label").hidden'));
+  await input(execute, 'settings-query', 'Time format');
+  await click(execute, '#settings-result-list button');
+  assert.equal(await execute(format + '.closest("label").querySelector("small").hidden'), false);
+  await select('24');
+  await until(() => readSettings(s.settingsPath).clockFormat === '24');
+  assert.equal(await ux(getTime + '.hidden'), true);
+  await click(execute, '[data-setting="showClock"]');
+  await check('24');
+  await nav(site + '/one');
+  assert.equal(await ux(getTime + '.hidden'), true);
+};
+
 // Run in Node. A separate Electron process for each case keeps profiles and windows isolated.
 if (require.main === module && !process.versions.electron) {
   const { spawnSync } = require('node:child_process');
