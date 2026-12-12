@@ -20,6 +20,7 @@
   const checkUpdate = document.querySelector('[data-action="update-check"]');
   let savingProfile = false;
   let profileSource;
+  let profileDraft;
   let profileLoad = 0;
   let dateFormat;
   let state;
@@ -227,14 +228,18 @@
   });
   searchEngine.addEventListener('change', () => act('search-engine', searchEngine.value));
   passwordFilter.addEventListener('input', renderPasswords);
+  function profileChanges(values) {
+    return Object.fromEntries(Object.entries(values)
+      .filter(([name, value]) => value !== (profileSource?.[name] || '')));
+  }
+
   async function writeProfile(action) {
     if (savingProfile || (action === 'save' && !profileSource)) return;
     savingProfile = true;
     profile.setAttribute('aria-busy', 'true');
     const generation = profileLoad;
     const values = Object.fromEntries(new FormData(profile));
-    const edits = action === 'save' ? Object.fromEntries(Object.entries(values)
-      .filter(([name, value]) => value !== (profileSource[name] || ''))) : undefined;
+    const edits = action === 'save' ? profileChanges(values) : undefined;
     try {
       const result = await window.paper.writeAutofillProfile(action, edits);
       if (result && generation === profileLoad) {
@@ -262,8 +267,10 @@
     const result = await window.paper.writeAutofillProfile('read');
     if (!result || generation !== profileLoad) return;
     profileSource = result.profile;
+    const edits = profileDraft?.tab === state.activeId ? profileDraft.values : {};
+    profileDraft = undefined;
     for (const input of profile.querySelectorAll('input[name]')) {
-      if (input.value === '') input.value = profileSource[input.name] || '';
+      if (input.value === '') input.value = edits[input.name] ?? profileSource[input.name] ?? '';
     }
   }
 
@@ -280,12 +287,18 @@
   });
 
   window.paper.onProfileCleared(() => {
+    profileDraft = undefined;
     clearProfileFields();
     if (state?.panel === 'autofill') profileSource = {};
   });
 
   window.paper.onHidden(() => {
-    if (state?.panel === 'autofill') clearProfileFields();
+    if (state?.panel === 'autofill') {
+      if (profileSource || !profileDraft) {
+        profileDraft = { tab: state.activeId, values: profileChanges(Object.fromEntries(new FormData(profile))) };
+      }
+      clearProfileFields();
+    }
     if (state?.panel === 'passwords') showPasswords(false);
     if (!state) return;
     state = { ...state, panel: '' };
@@ -335,7 +348,10 @@
       }
       if (state.panel === 'passwords' || previous?.panel === 'passwords') showPasswords(state.panel === 'passwords');
       if (state.panel === 'autofill') void readProfile();
-      else clearProfileFields();
+      else {
+        profileDraft = undefined;
+        clearProfileFields();
+      }
     }
     searchEngine.value = state.searchEngine;
     byId('search-engine-help').textContent = t(state.searchEngine === 'custom' && !state.options?.customSearch

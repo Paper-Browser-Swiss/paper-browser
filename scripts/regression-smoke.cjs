@@ -70,7 +70,8 @@ async function checkRegression({ services: s, window: win, activeTab: tab }) {
     await until(() => settingsPage(w)?.executeJavaScript(
       'document.readyState==="complete" && document.getElementById(' + JSON.stringify(section) + ')?.hidden===false'
     ).catch(() => false), section);
-    return code => settingsPage(w).executeJavaScript(code);
+    const renderer = settingsPage(w);
+    return code => renderer.executeJavaScript(code);
   };
   const key = (wc, keyCode, modifiers = []) => {
     for (const type of ['keyDown', 'keyUp']) wc.sendInputEvent({ type, keyCode, modifiers });
@@ -346,4 +347,20 @@ checks[18] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
     https.close();
     b.browsing.setCertificateVerifyProc(null);
   }
+};
+
+checks[19] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+  await s.autofill.save({ name: 'Original', organization: 'Company' });
+  const se = await settings('autofill');
+  const id = tab().id;
+  const name = 'document.querySelector("[name=name]").value';
+  await until(async () => await se(name) === 'Original');
+  await se(name + ' = "Draft"');
+  act('new');
+  await until(async () => await se(name) === '');
+  await s.autofill.save({ organization: 'Changed' });
+  act('select', id);
+  await until(async () => await se(name) === 'Draft');
+  assert.equal(await se('document.querySelector("[name=organization]").value'), 'Changed');
+  assert.equal((await s.autofill.read()).name, 'Original');
 };
