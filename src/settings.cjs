@@ -5,7 +5,8 @@ const { validPermission } = require('./site-permissions.cjs');
 
 const switches = new Set(['restoreSession', 'httpsOnly', 'blockThirdPartyCookies', 'fingerprintProtection',
   'clearOnExit', 'clearExitHistory', 'clearExitCookies', 'clearExitCache', 'autoFilterUpdates', 'autoUpdates',
-  'offerPasswords', 'autoSavePasswords', 'toolbarBookmarks', 'showBlockedRequests', 'hardwareAcceleration', 'memorySaver']);
+  'offerPasswords', 'autoSavePasswords', 'toolbarBookmarks', 'showBlockedRequests', 'hardwareAcceleration', 'memorySaver',
+  'energySaver']);
 const DEFAULT_THEME = 'blue';
 const DEFAULT_THEME_MODE = 'light';
 const ERROR_PAGE_ZOOM = 'paper://new-tab'; // Error pages previously shared this saved level with New Tab.

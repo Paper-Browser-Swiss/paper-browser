@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const { nativeImage, webContents } = require('electron');
+const { nativeImage, powerMonitor, webContents } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { shouldBlock } = require('../src/privacy.cjs');
@@ -150,6 +150,17 @@ async function desktopChecks({ services, site, until, inspect }) {
     assert.equal(JSON.parse(fs.readFileSync(services.settingsPath)).hardwareAcceleration, false);
     await settings.click(gpu);
     await until(async () => !await restartVisible(), 'undoing the change removes the restart button');
+    const battery = () => inspect('document.documentElement.hasAttribute("data-energy-saver")');
+    powerMonitor.emit('on-battery');
+    assert.equal(services.savingEnergy(), false);
+    await settings.click('[data-setting="energySaver"]');
+    await until(battery, 'Energy Saver on battery');
+    assert.equal(await inspect('getComputedStyle(document.querySelector("#reload")).transitionDuration'), '0s');
+    powerMonitor.emit('on-ac');
+    await until(async () => !await battery(), 'plugging in restores normal movement');
+    await settings.click('[data-setting="energySaver"]');
+    await until(() => services.settings.energySaver === false, 'energy preference off');
+    powerMonitor.emit('resume');
     services.library.importFavorites(Array.from({ length: 145 }, (_, i) => ({
       title: 'Bookmark ' + i, url: 'https://site' + i + '.example/',
     })));

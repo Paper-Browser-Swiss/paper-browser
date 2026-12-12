@@ -11,6 +11,7 @@ function tabDropSlot(x) {
 function createTabMotion(strip, send, restore) {
   const springs = new Map();
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const skipMotion = () => reducedMotion.matches || document.documentElement.hasAttribute('data-energy-saver');
   const tabbar = strip.closest('.tabbar');
   let frame;
   let lastFrame;
@@ -78,14 +79,14 @@ function createTabMotion(strip, send, restore) {
     if (current?.arrival) {
       const arrival = current.arrival;
       arrival.started ??= now;
-      arrival.remaining = reducedMotion.matches ? 0 : Math.max(0, 1 - (now - arrival.started) / TAB_ARRIVAL_MS) ** 3;
+      arrival.remaining = skipMotion() ? 0 : Math.max(0, 1 - (now - arrival.started) / TAB_ARRIVAL_MS) ** 3;
       placePreview(current);
       if (!arrival.remaining) current.arrival = undefined;
     }
     for (const [row, spring] of springs) {
       const horizontalSettled = advance(spring, elapsed);
       const verticalSettled = !spring.vertical || advance(spring.vertical, elapsed);
-      if (!row.isConnected || reducedMotion.matches || (horizontalSettled && verticalSettled)) {
+      if (!row.isConnected || skipMotion() || (horizontalSettled && verticalSettled)) {
         place(row, row.isConnected ? spring.target : 0);
         springs.delete(row);
       } else place(row, spring.offset, spring.vertical?.offset);
@@ -99,7 +100,7 @@ function createTabMotion(strip, send, restore) {
 
   function settle(row, offset, velocity = 0, target = 0) {
     const top = Number.parseFloat(row.style.translate.split(' ')[1]) || 0;
-    if (reducedMotion.matches || (Math.abs(offset - target) <= .2 && Math.abs(velocity) < 4 && Math.abs(top) <= .2)) {
+    if (skipMotion() || (Math.abs(offset - target) <= .2 && Math.abs(velocity) < 4 && Math.abs(top) <= .2)) {
       springs.delete(row);
       place(row, target);
       return;
@@ -122,7 +123,7 @@ function createTabMotion(strip, send, restore) {
   }
 
   function closeGap(row) {
-    if (reducedMotion.matches) return;
+    if (skipMotion()) return;
     const next = row.nextElementSibling;
     const neighbor = next || row.previousElementSibling;
     if (!neighbor) return;
@@ -222,7 +223,7 @@ function createTabMotion(strip, send, restore) {
       if ((spring?.target ?? offset) !== target) settle(other.tab, offset, spring?.velocity, target);
     }
     current.offset = draggedLeft - start - moving.left;
-    if (current.entry && !reducedMotion.matches) {
+    if (current.entry && !skipMotion()) {
       const { left, top } = current.entry;
       current.arrival = { x: Math.max(-width, Math.min(width, left - draggedLeft)),
         y: Math.max(-32, Math.min(32, top - strip.getBoundingClientRect().top)), remaining: 1 };

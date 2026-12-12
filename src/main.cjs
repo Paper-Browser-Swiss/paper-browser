@@ -2,7 +2,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const {
-  app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, protocol, safeStorage, session,
+  app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, powerMonitor, protocol, safeStorage, session,
 } = require('electron');
 const { configureSession, siteKey, videoSites } = require('./privacy.cjs');
 const { webURL } = require('./urls.cjs');
@@ -156,6 +156,21 @@ async function start() {
   let memoryTimer;
   const snapshots = () => regularWindows().map((entry) => entry.snapshot());
   const publishAll = () => { for (const entry of windows.values()) entry.publish(); };
+  let onBattery = powerMonitor.onBatteryPower;
+  const savingEnergy = () => Boolean(settings.energySaver && onBattery);
+  let pendingRefresh = false;
+  function refreshFilters() {
+    pendingRefresh = Boolean(settings.autoFilterUpdates && savingEnergy());
+    if (settings.autoFilterUpdates && !pendingRefresh) void protection.refresh().catch(() => {});
+  }
+  function powerChanged(battery) {
+    onBattery = battery;
+    if (pendingRefresh && !savingEnergy()) refreshFilters();
+    publishAll();
+  }
+  powerMonitor.on('on-battery', () => powerChanged(true));
+  powerMonitor.on('on-ac', () => powerChanged(false));
+  powerMonitor.on('resume', () => powerChanged(powerMonitor.onBatteryPower));
   const blockedRequests = new BlockedRequests(path.join(directory, 'blocked-requests.json'), () => {
     for (const entry of regularWindows()) entry.publishStartPageStats();
   });
@@ -177,6 +192,7 @@ async function start() {
   }
 
   function configureOptions(name) {
+    if (name === 'energySaver' && pendingRefresh && !savingEnergy()) refreshFilters();
     if (name === 'memorySaver') {
       clearInterval(memoryTimer);
       if (settings.memorySaver) {
@@ -198,7 +214,7 @@ async function start() {
 
   services = {
     settings, settingsPath, settingsSession, guests, extensionViews, library, vault, documents, downloads, protection,
-    blockedRequests, updates, autofill,
+    blockedRequests, updates, autofill, savingEnergy,
     engine: () => protection.engine,
     chromeSession,
     iconSession,
@@ -340,11 +356,8 @@ async function start() {
   requestedLinks = [];
   for (const entry of restored.slice(1)) await services.open({ ...entry, restoring: true });
   if (!smokeTest && app.isPackaged) {
-    const refresh = () => {
-      if (settings.autoFilterUpdates) void protection.refresh().catch(() => {});
-    };
-    setTimeout(refresh, 30_000).unref();
-    setInterval(refresh, 12 * 60 * 60 * 1000).unref();
+    setTimeout(refreshFilters, 30_000).unref();
+    setInterval(refreshFilters, 12 * 60 * 60 * 1000).unref();
   }
   if (smokeTest) {
     const { runSmokeTest } = require('../scripts/smoke.cjs');

@@ -224,6 +224,7 @@ async function createBrowserWindow(services, options = {}) {
       site: route?.origin && { origin: route.origin, rules: sitePermissionRows(settings, route.origin),
         changed: Boolean(settings.permissions?.[route.origin]) },
       version: app.getVersion(),
+      savingEnergy: services.savingEnergy(),
       privateMode,
       theme: appearanceTheme(settings),
       wallpaperURL: services.wallpaper.url || '',
@@ -245,6 +246,7 @@ async function createBrowserWindow(services, options = {}) {
       options: panel ? {
         hardwareAcceleration: settings.hardwareAcceleration !== false,
         memorySaver: Boolean(settings.memorySaver),
+        energySaver: Boolean(settings.energySaver),
         theme: settings.theme || DEFAULT_THEME,
         themeMode: settings.themeMode || DEFAULT_THEME_MODE,
         websiteTheme: settings.websiteTheme || 'system',

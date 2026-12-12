@@ -124,6 +124,7 @@ function syncTabs(state) {
 }
 
 function render(state) {
+  document.documentElement.toggleAttribute('data-energy-saver', state.savingEnergy);
   if (document.documentElement.dataset.theme !== state.theme) document.documentElement.dataset.theme = state.theme;
   const previous = currentState;
   if (!previous && !state.tabs) return;

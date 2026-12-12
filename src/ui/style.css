@@ -627,6 +627,12 @@ h1 { font-weight: 650; font-size: clamp(48px, 5.4vw, 65px); letter-spacing: -.05
   .favorite-link, .favorite-add { background: var(--panel); }
 }
 
+:root[data-energy-saver] *, :root[data-energy-saver] *::before, :root[data-energy-saver] *::after {
+  transition: none !important;
+  animation: none !important;
+}
+:root[data-energy-saver] .loading-bar::after { animation: none; width: 100%; opacity: .45; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
   .loading-bar::after { width: 100%; opacity: .45; }

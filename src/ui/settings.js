@@ -290,6 +290,7 @@
       return;
     }
     document.documentElement.dataset.theme = state.theme;
+    document.documentElement.toggleAttribute('data-energy-saver', state.savingEnergy);
     if (!previous) {
       searchEngine.replaceChildren(...state.searchEngines.map(({ id, label }) => new Option(label, id)));
       searchEngine.disabled = state.privateMode;
@@ -331,6 +332,8 @@
       else if (document.activeElement !== control) control.value = value || '';
     }
     if (state.panel === 'performance') {
+      byId('energy-status').textContent = state.savingEnergy ? 'Active on battery. Animations and background activity are reduced.' :
+        'Reduce animations and background activity while on battery.';
       byId('graphics-status').textContent = state.graphics.status;
       byId('graphics-restart').hidden = !state.graphics.restart;
     }
