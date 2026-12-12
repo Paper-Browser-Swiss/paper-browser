@@ -681,9 +681,9 @@ async function createBrowserWindow(services, options = {}) {
     publish();
   }
 
-  function recordVisit(url, title, redirectedFrom) {
+  function updateHistory(operation) {
     const revision = library.revision;
-    library.visit(url, title, redirectedFrom);
+    try { operation(); } catch { return; }
     if (revision !== library.revision) {
       for (const entry of services.allWindows()) entry.refreshHistory();
     }
@@ -755,24 +755,23 @@ async function createBrowserWindow(services, options = {}) {
       if (tab.source) return;
       tab.previousPasswordDocument = tab.passwordDocument;
       tab.passwordDocument = { frame: page.mainFrame, url, navigation: tab.navigation, seen: Date.now() };
+      delete tab.visitId;
       tab.responseStatus = status;
       if (status >= 200 && status < 400 && !privateMode) {
-        try {
+        updateHistory(() => {
           // Keep the first host of a successful same-site redirect, never intermediate tracking hops.
           const redirectedFrom = requestedOrigin && requestedOrigin !== tab.siteOrigin &&
             new URL(requestedOrigin).protocol === new URL(url).protocol &&
             siteKey(requestedOrigin) === tab.siteDomain ? requestedOrigin : undefined;
-          recordVisit(url, tab.title, redirectedFrom);
-        } catch {
-          // Search and navigation continue when the local history is unavailable.
-        }
+          tab.visitId = library.visit(url, tab.title, redirectedFrom);
+        });
       }
     });
     on('did-navigate-in-page', (_event, url, isMainFrame) => {
       if (isMainFrame) {
         setNavigation(tab, url, false);
         if (!privateMode && !tab.source && webURL(url)) {
-          try { recordVisit(url, tab.title); } catch { /* A profile error must leave the page usable. */ }
+          updateHistory(() => { tab.visitId = library.visit(url, page.getTitle() || tab.title); });
         }
       }
     });
@@ -799,7 +798,7 @@ async function createBrowserWindow(services, options = {}) {
       }
       if (!tab.source && !tab.favicon) refreshTabFavicon(tab);
       if (!privateMode && !tab.source && tab.committed && webURL(tab.url)) {
-        try { recordVisit(tab.url, tab.title); } catch { /* Continue browsing if history cannot be written. */ }
+        updateHistory(() => library.updateTitle(tab.visitId, tab.url, tab.title));
       }
       publish();
       if (!tab.source) checkSubmittedLogin(tab);
@@ -816,6 +815,7 @@ async function createBrowserWindow(services, options = {}) {
       const name = title?.trim().slice(0, 256);
       if (tab.source || !name || name === tab.title) return;
       tab.title = name;
+      if (tab.committed && !privateMode) updateHistory(() => library.updateTitle(tab.visitId, tab.url, name));
       publish();
     });
     on('page-favicon-updated', (_event, icons) => { if (!tab.source) refreshTabFavicon(tab, icons); });

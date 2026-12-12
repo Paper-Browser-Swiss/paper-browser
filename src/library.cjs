@@ -169,10 +169,20 @@ class Library {
     const previous = this.pages[0];
     const repeat = previous?.url === url.href && used - previous.used < 60_000;
     const name = title.trim().slice(0, 256) || url.hostname;
-    if (repeat && name === previous.title && visited === this.visited) return;
+    if (repeat && name === previous.title && visited === this.visited) return previous.id;
     const entry = { id: repeat ? previous.id : randomUUID(), url: url.href, title: name, used: repeat ? previous.used : used };
     const pages = [entry, ...(repeat ? this.pages.slice(1) : this.pages)].slice(0, PAGE_LIMIT);
     this.#write(this.favorites, this.history, visited, pages, this.dismissedSuggestions, true);
+    return entry.id;
+  }
+
+  updateTitle(id, url, title) {
+    if (!id || !title) return;
+    const index = this.pages.findIndex(entry => entry.id === id && entry.url === url);
+    if (index === -1 || this.pages[index].title === title) return;
+    const pages = this.pages.slice();
+    pages[index] = { ...pages[index], title };
+    this.#write(this.favorites, this.history, this.visited, pages, this.dismissedSuggestions, true);
   }
 
   importFavorites(entries) {

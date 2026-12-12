@@ -614,3 +614,15 @@ checks[39] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
   await ux(strip + '.dispatchEvent(new WheelEvent("wheel",{deltaY:120}))');
   assert.ok(await ux(strip + '.scrollLeft > 0'));
 };
+
+checks[40] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+  await nav(site + '/article');
+  await js('document.title="Late title"');
+  await until(() => lib.pages[0]?.title === 'Late title');
+  await js('history.pushState({}, "", "/part2");document.title="Second part"');
+  await until(() => lib.pages[0]?.url === site + '/part2' && lib.pages[0].title === 'Second part');
+  lib.visit(site + '/other', 'Another tab');
+  await js('document.title="Updated part"');
+  await until(() => lib.pages[1]?.title === 'Updated part');
+  assert.deepEqual(lib.pages.map(p => p.title), ['Another tab', 'Updated part', 'Late title']);
+};
