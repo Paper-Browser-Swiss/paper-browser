@@ -55,7 +55,7 @@
   }
 
   const expandedExtensions = new Set();
-  function extensionDetails({ id, name, access, fromStore, busy }) {
+  function extensionDetails({ id, name, access, fromStore, busy, privateAllowed, privateSupport }) {
     const details = document.createElement('div');
     details.className = 'extension-details';
     details.id = 'extension-' + id;
@@ -101,7 +101,28 @@
     update.setAttribute('aria-busy', String(busy));
     update.disabled = busy;
     actions.append(update);
-    details.append(permissions, note, actions);
+    const privacy = document.createElement('label');
+    privacy.className = 'setting-line extension-private';
+    const caption = document.createElement('span');
+    caption.textContent = t('Allow in private tabs');
+    const hint = document.createElement('small');
+    hint.textContent = t(privateSupport === 'forbidden' ? 'This extension does not allow private browsing.' :
+      privateSupport !== 'content' ? 'This extension has no compatible page scripts or styles.' :
+        'Only page scripts and styles run. Background features and extension APIs are unavailable. Reload open pages after changes.');
+    caption.append(hint);
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.setAttribute('role', 'switch');
+    input.setAttribute('aria-label', t('Allow in private tabs') + ' · ' + name);
+    input.dataset.extensionAction = id + '-private';
+    input.disabled = busy || privateSupport !== 'content';
+    input.checked = privateAllowed;
+    input.addEventListener('change', () => {
+      input.checked = privateAllowed;
+      act('private-extension', id);
+    });
+    privacy.append(caption, input);
+    details.append(permissions, note, privacy, actions);
     return { toggle, details };
   }
 
@@ -511,7 +532,7 @@
         item.append(details);
         return item;
       }));
-      if (focusedAction) [...list.querySelectorAll('button')].find((control) =>
+      if (focusedAction) [...list.querySelectorAll('[data-extension-action]')].find((control) =>
         control.dataset.extensionAction === focusedAction)?.focus();
     }
     if (state.panel === 'about') {

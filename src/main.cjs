@@ -26,6 +26,7 @@ const { Autofill } = require('./autofill.cjs');
 const { Wallpaper } = require('./wallpaper.cjs');
 const { isExtensionPage } = require('./extension-panels.cjs');
 const { stageStoreExtension } = require('./web-store.cjs');
+const { PrivateExtensions } = require('./private-extensions.cjs');
 const { parseSettingsURL, registerSettingsPages } = require('./settings-pages.cjs');
 const smokeTest = !app.isPackaged && process.argv.includes('--paper-smoke-test');
 
@@ -176,6 +177,8 @@ async function start() {
   let quitting = false;
   let exitCleaned = false;
   const regularWindows = () => [...windows.values()].filter((entry) => !entry.privateMode);
+  const privateExtensions = new PrivateExtensions(() => new Set([...windows.values()]
+    .filter(entry => entry.privateMode).map(entry => entry.browsing)));
   let memoryTimer;
   const snapshots = () => regularWindows().map((entry) => entry.snapshot());
   const publishAll = () => { for (const entry of windows.values()) entry.publish(); };
@@ -257,7 +260,7 @@ async function start() {
 
   services = {
     settings, settingsPath, settingsSession, guests, extensionViews, library, vault, documents, downloads, protection,
-    blockedRequests, updates, autofill, savingEnergy, preloader, taskbar, stageStoreExtension,
+    blockedRequests, updates, autofill, savingEnergy, preloader, taskbar, stageStoreExtension, privateExtensions,
     openTask(command) {
       const saved = command.startsWith('--paper-reopen=') ? services.taskbar?.take(command) : undefined;
       if (saved?.tabs.length === 1) {
@@ -286,6 +289,7 @@ async function start() {
       if (!privateMode) return regular;
       const volatile = session.fromPartition('paper-private-' + ++privateSerial, { cache: false });
       configure(volatile, true);
+      privateExtensions.configure(volatile);
       return volatile;
     },
     savePreferences(value) { saveSettings(settingsPath, value); },
@@ -318,6 +322,7 @@ async function start() {
   configure(regular, false);
   regular.extensions.on('extension-loaded', publishAll);
   regular.extensions.on('extension-unloaded', (_event, { id }) => {
+    privateExtensions.set(id, null);
     for (const entry of regularWindows()) entry.extensionUnloaded(id);
     publishAll();
   });
@@ -325,8 +330,10 @@ async function start() {
   configureOptions('memorySaver');
   if (settings.secureDns) configureOptions('secureDns');
   for (const directory of settings.extensions || []) {
-    try { await regular.extensions.loadExtension(directory, { allowFileAccess: false }); }
-    catch (error) { console.warn('Paper could not load an extension:', error.message); }
+    try {
+      const extension = await regular.extensions.loadExtension(directory, { allowFileAccess: false });
+      await privateExtensions.restore(extension, settings.privateExtensions?.[extension.id]);
+    } catch (error) { console.warn('Paper could not load an extension:', error.message); }
   }
 
   const caller = (event) => {
@@ -360,6 +367,9 @@ async function start() {
       return;
     }
     for (const entry of windows.values()) if (entry.zoomFromOverlay(event, steps)) break;
+  });
+  ipcMain.on('paper:private-content', (event) => {
+    event.returnValue = privateExtensions.forFrame(event, guests.get(event.sender.id));
   });
   ipcMain.on('paper:store-install', (event) => {
     const tab = guests.get(event.sender.id);

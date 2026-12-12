@@ -11,6 +11,7 @@ const { readSettings, saveSettings } = require('../src/settings.cjs');
 const { passwordOrigin, validLogin } = require('../src/password-vault.cjs');
 const { Library } = require('../src/library.cjs');
 const { TabAudio } = require('../src/tab-audio.cjs');
+const { PrivateExtensions, privateSupport, scriptsFor, readContent } = require('../src/private-extensions.cjs');
 const { PagePreloader, preloadTarget } = require('../src/page-preload.cjs');
 const { Taskbar, taskbarCommand } = require('../src/taskbar.cjs');
 const { parseSettingsURL, settingsPage } = require('../src/settings-pages.cjs');
@@ -311,6 +312,53 @@ test('site permission grants use the exact origin and keep screen sharing intera
   assert.equal(validPermission('http://example.org:8443', 'popups', 'allow'), true);
   assert.equal(sitePermissionRows(settings, origin).find(({ id }) => id === 'cookies').fallback, 'block');
   assert.equal(sitePermissionRows(settings, origin).find(({ id }) => id === 'notifications').value, 'block');
+});
+
+test('private extension content respects host, path, exclusions, frame scope and protected pages', () => {
+  const script = { matches: ['*://*.example.com/news/*/read*'], exclude_matches: ['*://*.example.com/news/private/*'],
+    js: ['content.js'] };
+  const count = (url, top = true) => scriptsFor([{ world: 2000, scripts: [script] }], url, top).length;
+  assert.equal(count('https://example.com/news/latest/read?tag=foo#title'), 1);
+  assert.equal(count('http://a.b.example.com:8080/news/latest/read'), 1);
+  assert.equal(count('https://notexample.com/news/latest/read'), 0);
+  assert.equal(count('https://example.com.evil.test/news/latest/read'), 0);
+  assert.equal(count('https://example.com/news/private/read'), 0);
+  assert.equal(count('https://example.com/news/latest/read', false), 0);
+  script.matches = ['<all_urls>'];
+  script.all_frames = true;
+  assert.equal(count('https://sample.test', false), 1);
+  for (const page of ['file:///local.txt', 'paper://settings/', 'chrome-extension://abc/', 'about:blank',
+    'https://chromewebstore.google.com/detail/test', 'https://chrome.google.com./webstore']) assert.equal(count(page), 0);
+  const support = extra => privateSupport({ manifest: { content_scripts: [script], ...extra } });
+  assert.equal(support({}), 'content');
+  assert.equal(support({ incognito: 'not_allowed' }), 'forbidden');
+  assert.equal(support({ content_scripts: [] }), 'unsupported');
+  for (const value of [{ world: 'MAIN' }, { exclude_globs: ['*'] }, { matches: ['file:///*'] }, { matches: 'broken' }]) {
+    assert.equal(support({ content_scripts: [{ ...script, ...value }] }), 'unsupported');
+  }
+});
+
+test('private access binds to approved extension files and refuses paths outside the package', async (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'paper-private-extension-'));
+  const file = path.join(directory, 'content.js');
+  t.after(() => { fs.unlinkSync(file); fs.rmdirSync(directory); });
+  const script = { matches: ['https://example.org/*'], js: ['content.js'] };
+  const extension = { manifest: { content_scripts: [script] }, path: directory, version: '1', id: 'a'.repeat(32) };
+  fs.writeFileSync(file, 'window.test=1');
+  const { digest } = await readContent(extension);
+  const host = new PrivateExtensions(() => []);
+  await host.restore(extension, digest);
+  assert.ok(host.has(extension.id));
+  host.set(extension.id, null);
+  fs.writeFileSync(file, 'window.test=2');
+  await host.restore(extension, digest);
+  assert.ok(!host.has(extension.id));
+  fs.writeFileSync(file, 'window.test=1');
+  script.matches = ['<all_urls>'];
+  await host.restore(extension, digest);
+  assert.ok(!host.has(extension.id));
+  script.js = ['../outside.js'];
+  await assert.rejects(readContent(extension), /Invalid extension path/);
 });
 
 test('extension updates use numeric version components and never downgrade', () => {

@@ -17,6 +17,7 @@ const { Passwords } = require('./passwords.cjs');
 const { Suggestions } = require('./suggestions.cjs');
 const { Dialogs } = require('./dialogs.cjs');
 const { ExtensionPanels, extensionPage } = require('./extension-panels.cjs');
+const { privateSupport, readContent } = require('./private-extensions.cjs');
 const { Notices } = require('./notices.cjs');
 const { Library } = require('./library.cjs');
 const { PDF_LIMIT } = require('./documents.cjs');
@@ -44,7 +45,8 @@ const settingsActions = new Set(['settings-section', 'close-panel', 'setting', '
   'clear-history', 'repeat-search', 'remove-search', 'history-page', 'open-favorite', 'open-favorite-in-tab', 'toggle-bookmarks-bar',
   'import-bookmarks', 'export-bookmarks', 'import-passwords', 'export-passwords', 'passkeys', 'autofill-settings',
   'show-passwords', 'add-password', 'edit-password', 'remove-password', 'open-web-store', 'add-extension',
-  'remove-extension', 'open-extension', 'extension-options', 'pin-extension', 'extension-listing', 'update-extension', 'download-action',
+  'remove-extension', 'open-extension', 'extension-options', 'pin-extension', 'extension-listing', 'update-extension',
+  'private-extension', 'download-action',
   'choose-wallpaper', 'reset-wallpaper', 'site-settings', 'site-permission', 'site-reset', 'site-clear',
   'default-browser', 'update-check', 'open-repository', 'report-issue', 'restart-graphics',
   'filter-import', 'filter-update', 'suggest-close']);
@@ -327,7 +329,8 @@ async function createBrowserWindow(services, options = {}) {
         downloads: panel === 'downloads' && !privateMode ? services.downloads.list() : [],
         extensions: panel === 'extensions' ? installedExtensions.map((extension) => ({
           ...describeExtension(extension), access: extensionAccess(extension.manifest), fromStore: fromStore(extension),
-          busy: storeInstalls.has(extension.id),
+          busy: storeInstalls.has(extension.id), privateSupport: privateSupport(extension),
+          privateAllowed: services.privateExtensions.has(extension.id),
         })) : [],
       });
       sentPanelRevision = revision;
@@ -1940,6 +1943,42 @@ async function createBrowserWindow(services, options = {}) {
     }
   }
 
+  function withoutPrivateAccess(id) {
+    const approvals = { ...settings.privateExtensions };
+    delete approvals[id];
+    return approvals;
+  }
+
+  async function togglePrivateExtension(extension) {
+    const { id } = extension;
+    const host = services.privateExtensions;
+    if (!host.has(id) && privateSupport(extension) !== 'content') return;
+    storeInstalls.add(id);
+    services.publishAll();
+    try {
+      let content;
+      if (!host.has(id)) {
+        const { response } = await dialogs.show({ title: 'Allow in private tabs', message: extension.name,
+          literalMessage: true, detail: 'This extension can read, change or send data from matching private pages. Only allow extensions you trust.',
+          buttons: ['Cancel', 'Allow'], cancelId: 0 });
+        if (response !== 1 || closing || panel !== 'extensions') return;
+        try { content = await readContent(extension); }
+        catch { return notice('Paper could not load the private page scripts.'); }
+        const current = browsing.extensions.getExtension(id);
+        if (closing || panel !== 'extensions' || current?.path !== extension.path || current.version !== extension.version) return;
+      }
+      const privateExtensions = withoutPrivateAccess(id);
+      if (content) privateExtensions[id] = content.digest;
+      saveSettings(settingsPath, { ...settings, privateExtensions });
+      settings.privateExtensions = privateExtensions;
+      host.set(id, content);
+      if (services.allWindows().some(entry => entry.privateMode)) notice('Reload open private pages to apply this change.');
+    } finally {
+      storeInstalls.delete(id);
+      services.publishAll();
+    }
+  }
+
   async function manageExtension(action, id) {
     if (privateMode || panel !== 'extensions') return;
     if (action === 'add-extension') {
@@ -1956,9 +1995,12 @@ async function createBrowserWindow(services, options = {}) {
       const extension = typeof id === 'string' && browsing.extensions.getExtension(id);
       if (!extension || storeInstalls.has(id)) return;
       if (action === 'update-extension') return updateExtension(extension);
+      if (action === 'private-extension') return togglePrivateExtension(extension);
       const paths = (settings.extensions || []).filter((directory) => directory !== extension.path);
       const pinnedExtensions = (settings.pinnedExtensions || []).filter((key) => key !== id);
-      saveSettings(settingsPath, { ...settings, extensions: paths, pinnedExtensions });
+      const privateExtensions = withoutPrivateAccess(id);
+      saveSettings(settingsPath, { ...settings, extensions: paths, pinnedExtensions, privateExtensions });
+      settings.privateExtensions = privateExtensions;
       browsing.extensions.removeExtension(id);
       settings.extensions = paths;
       settings.pinnedExtensions = pinnedExtensions;
@@ -2001,6 +2043,11 @@ async function createBrowserWindow(services, options = {}) {
           extensions.removeExtension(local.id);
           throw new Error('The extension ID changed. Load it as a new extension.');
         }
+        if (settings.privateExtensions?.[id]) {
+          const privateExtensions = withoutPrivateAccess(id);
+          saveSettings(settingsPath, { ...settings, privateExtensions });
+          settings.privateExtensions = privateExtensions;
+        }
         notice('Extension reloaded.');
         return;
       }
@@ -2016,10 +2063,15 @@ async function createBrowserWindow(services, options = {}) {
           throw new Error('The extension or active listing changed.');
         }
         const paths = settings.extensions.map(directory => directory === previous ? updated.path : directory);
-        saveSettings(settingsPath, { ...settings, extensions: paths });
+        const privateExtensions = withoutPrivateAccess(id);
+        saveSettings(settingsPath, { ...settings, extensions: paths, privateExtensions });
+        settings.privateExtensions = privateExtensions;
         settings.extensions = paths;
       } catch (error) {
-        if (extensions.getExtension(id)?.path !== previous) await load(previous);
+        if (extensions.getExtension(id)?.path !== previous) {
+          const original = await load(previous);
+          await services.privateExtensions.restore(original, settings.privateExtensions?.[id]);
+        }
         throw error;
       }
       staged = undefined;
@@ -2580,7 +2632,7 @@ async function createBrowserWindow(services, options = {}) {
       case 'autofill-settings': if (!privateMode) showPanel('autofill'); break;
       case 'import-bookmarks': case 'export-bookmarks': case 'import-passwords': case 'export-passwords':
         void transfer(action).catch((error) => notice(error.message)); break;
-      case 'add-extension': case 'remove-extension': case 'update-extension':
+      case 'add-extension': case 'remove-extension': case 'update-extension': case 'private-extension':
         void manageExtension(action, value).catch((error) => notice(error.message)); break;
       case 'default-browser':
         if (process.platform === 'win32') void shell.openExternal('ms-settings:defaultapps?registeredAppUser=Paper').catch(() => {});

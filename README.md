@@ -36,6 +36,7 @@ Paper is a browser for Windows, macOS and Linux built on Chromium via Electron. 
 - After you visit Google Maps, type `maps` in the address bar to complete `maps.google.com`. Press Enter to open Maps or keep typing to replace the highlighted suffix. This also works after visiting `google.com/maps`.
 - Open **⋯ → Extensions → Open Chrome Web Store**. On an extension listing, select **Add to Paper** and review the requested access. The installed extension uses the Chrome extension APIs Electron supports. [Electron extension compatibility](https://www.electronjs.org/docs/latest/api/extensions)
 - Use the pin at the right of each row in the toolbar’s **Extensions** menu. The same control unpins it, and the menu stays open so you can adjust several extensions at once.
+- Open **Settings → Extensions → Details** to inspect requested permissions, visit the store listing, check for updates or reload an unpacked extension. You can [allow compatible page scripts and styles in private tabs](docs/PAPER-0.2.md#passwords-autofill-and-extensions). Private access is off by default.
 - Open **⋯ → Search history** to repeat or remove a search. **Clear search history** also clears the visited sites used for suggestions.
 - Double-click a video player that supports fullscreen. Press Esc to return to the browser.
 - Select **Clear browsing data** in Settings to close open tabs and erase search history, visited-site suggestions, cookies, site storage, and cached data.

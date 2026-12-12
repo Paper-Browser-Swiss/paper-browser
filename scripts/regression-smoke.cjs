@@ -929,6 +929,73 @@ checks[50] = async ({ b, settings, profile, click }) => {
   assert.ok(fs.existsSync(dir));
 };
 
+checks[51] = async ({ b, s, profile, settings, click, open, nav, site, dialogs, act }) => {
+  const { readSettings } = require('../src/settings.cjs');
+  const directory = path.join(profile, 'private-fixture');
+  fs.mkdirSync(directory);
+  fs.writeFileSync(path.join(directory, 'manifest.json'), JSON.stringify({
+    manifest_version: 3, name: 'Private fixture', version: '1.0',
+    content_scripts: [{ matches: ['http://*.paper.test/*'], exclude_matches: ['http://www.paper.test/exclude*'],
+      js: ['test.js'], css: ['test.css'], run_at: 'document_end' }],
+  }));
+  fs.writeFileSync(path.join(directory, 'test.js'), `
+    window.privateFixture = true;
+    document.body.dataset.fixture = [typeof require, typeof process, typeof window.paper, typeof ipcRenderer].join(',');
+  `);
+  fs.writeFileSync(path.join(directory, 'test.css'), 'body { --fixture: available; }');
+  const extension = await b.browsing.extensions.loadExtension(directory, { allowFileAccess: false });
+  s.settings.extensions = [directory];
+  const se = await settings('extensions');
+  const toggle = '.extension-private input';
+  await until(() => se('document.querySelector(".extension-private input")?.disabled === false'));
+  await click(se, '#extension-list [aria-expanded]');
+  const checked = () => se('document.querySelector(".extension-private input")?.checked');
+  assert.equal(await checked(), false);
+  const existing = await open({ privateMode: true });
+  const check = async (w, suffix, allowed) => {
+    assert.equal(w.browsing.storagePath, null);
+    assert.equal(w.browsing.extensions.getAllExtensions().length, 0);
+    await nav(site + '/' + suffix, w);
+    const page = w.activeTab().view.webContents;
+    assert.equal(await page.executeJavaScript('document.body.dataset.fixture'),
+      allowed ? 'undefined,undefined,undefined,undefined' : undefined);
+    assert.equal(await page.executeJavaScript('typeof window.privateFixture'), 'undefined');
+    assert.equal(await page.executeJavaScript('getComputedStyle(document.body).getPropertyValue("--fixture").trim()'),
+      allowed ? 'available' : '');
+  };
+  await check(existing, 'before', false);
+  const approve = async answer => {
+    await click(se, toggle);
+    await dialogs.waitForDialog('Allow in private tabs');
+    await dialogs.respond(answer);
+    await until(() => se('document.querySelector(".extension-private input")?.disabled === false'));
+  };
+  await approve('Cancel');
+  assert.equal(await checked(), false);
+  await approve('Allow');
+  await until(checked);
+  assert.match(readSettings(s.settingsPath).privateExtensions[extension.id], /^[a-f0-9]{64}$/);
+  await check(existing, 'after', true);
+  await check(existing, 'excluded', false);
+  const fresh = await open({ privateMode: true });
+  await check(fresh, 'fresh', true);
+  await click(se, toggle);
+  await until(async () => !(await checked()));
+  await check(fresh, 'disabled', false);
+  await approve('Allow');
+  await click(se, '.extension-actions button');
+  await until(() => !s.privateExtensions.has(extension.id), 'reload resets approval');
+  await until(() => se('document.querySelector(".extension-private input")?.disabled === false'));
+  await check(fresh, 'reloaded', false);
+  await approve('Allow');
+  act('remove-extension', extension.id);
+  await until(() => !s.privateExtensions.has(extension.id));
+  assert.deepEqual(readSettings(s.settingsPath).privateExtensions, {});
+  await check(existing, 'removed', false);
+  existing.window.close();
+  fresh.window.close();
+};
+
 // Run in Node. A separate Electron process for each case keeps profiles and windows isolated.
 if (require.main === module && !process.versions.electron) {
   const { spawnSync } = require('node:child_process');
