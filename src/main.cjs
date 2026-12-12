@@ -25,6 +25,7 @@ const { systemClockFormat } = require('./system-clock.cjs');
 const { createUpdateWindow, cleanUpdateWindows } = require('./update-window.cjs');
 const { Autofill } = require('./autofill.cjs');
 const { Wallpaper } = require('./wallpaper.cjs');
+const { CustomHome } = require('./custom-home.cjs');
 const { isExtensionPage } = require('./extension-panels.cjs');
 const { stageStoreExtension } = require('./web-store.cjs');
 const { PrivateExtensions } = require('./private-extensions.cjs');
@@ -159,7 +160,8 @@ async function start() {
   const wallpaper = new Wallpaper(path.join(directory, 'wallpaper.webp'), {
     session: iconSession, sandbox: true, contextIsolation: true, nodeIntegration: false, devTools: false,
   });
-  await wallpaper.load();
+  const customHome = new CustomHome(path.join(directory, 'start-page.html'));
+  await Promise.all([wallpaper.load(), customHome.load()]);
   if (await updating) return;
   if (preserveStartupLinks) {
     preserveStartupLinks = undefined;
@@ -280,6 +282,7 @@ async function start() {
     chromeSession,
     iconSession,
     wallpaper,
+    customHome,
     systemClockFormat: systemClockFormat(),
     open: (options) => createBrowserWindow(services, options).catch((error) => {
       console.error(error);

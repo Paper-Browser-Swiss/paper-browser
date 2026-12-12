@@ -1,10 +1,20 @@
 # Paper desktop features and release guide
 
-## Everyday browsing
+## Customize the start page
 
 - **Appearance → Start page → Show clock** displays local time at the upper left, including in private windows. The default **Match system** uses the system hour cycle at launch. You can choose 12-hour or 24-hour instead. Hiding the clock preserves this choice. The clock updates at minute boundaries and stops when the page is hidden.
 
 - **Settings → Appearance → Start page → Show favorites** hides or restores the whole favorites area, including Add favorite. It starts on in regular windows. Bookmarks, their toolbar and address suggestions stay available.
+
+### Import a local page
+
+Open **Settings → Appearance → Start page → Import HTML**. Choose a self-contained UTF-8 `.html` or `.htm` file up to 5 MiB. Paper copies it to `start-page.html` in the profile. Import again to replace it. Canceling or choosing an invalid file keeps the last working copy.
+
+The page replaces Home and new tabs in regular windows, including the default blank tab at launch. Session restore and an explicit startup URL still take precedence at launch. Private windows keep the built-in page. **Restore Paper start page** deletes the imported copy and brings back the saved Home URL, wallpaper, clock, favorites and counter choices. You can still find and edit those settings through Settings search while the page is active.
+
+Use inline CSS, inline JavaScript and embedded data images, fonts or media. Choose files you trust. A sandboxed view serves the copy at `paper://start/` in a separate in-memory session. It has no Paper API, Node access, extensions or regular browsing cookies. Its content policy blocks remote assets, neighboring files, frames and form submissions. Clicks on HTTP and HTTPS links open ordinary web pages with the usual browser protections. Leaving the start page closes its view, so keep any changes in your original file.
+
+## Everyday browsing
 
 - **Ctrl+F** opens Find in page. Enter and Shift+Enter move through the matches.
 - **Ctrl+Shift+T** (**Cmd+Shift+T** on Mac) and **Reopen closed tab** restore the most recently closed tab to its previous position and focus it. Repeat to undo earlier closes. Each window remembers up to 30 closed tabs in memory, including background tabs, new tabs, Settings and page source. Closed PDFs and print previews share a 150 MiB limit per window. Paper drops the oldest previews first and generates a fresh viewer address when you reopen one.

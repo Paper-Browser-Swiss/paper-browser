@@ -483,6 +483,15 @@
         input.nextElementSibling.dataset.swatch = input.value === 'default' ? themeMode :
           input.value + (themeMode === 'dark' ? '-dark' : '');
       }
+      const chooseHTML = byId('import-home');
+      const restoreHome = byId('reset-home');
+      restoreHome.hidden = !state.customStart;
+      chooseHTML.disabled = restoreHome.disabled = state.importingHome;
+      chooseHTML.setAttribute('aria-busy', String(state.importingHome));
+      restoreHome.setAttribute('aria-busy', String(state.importingHome));
+      const homeStatus = t(state.customStart ? 'Using a local copy. External resources are blocked.' :
+        'Use a self-contained HTML file for Home and new tabs.');
+      if (byId('home-status').textContent !== homeStatus) byId('home-status').textContent = homeStatus;
       const preview = byId('wallpaper-preview');
       const choose = byId('choose-wallpaper');
       const reset = byId('reset-wallpaper');

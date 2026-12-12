@@ -286,7 +286,7 @@ function render(state) {
   const badge = byId('blocked-count');
   badge.hidden = !active.blocked || !active.protected;
   badge.textContent = active.blocked > 999 ? '999+' : active.blocked;
-  const hideHome = Boolean(state.panel || active.url);
+  const hideHome = Boolean(state.panel || active.url || state.customStart);
   const updateTime = home.hidden !== hideHome || state.startClock !== previous?.startClock || languageChanged;
   home.hidden = hideHome;
   if (updateTime) updateClock();

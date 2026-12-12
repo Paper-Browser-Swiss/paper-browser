@@ -7,6 +7,7 @@ function createSettingsSearch(sections, navigation, navigate) {
   const empty = document.getElementById('settings-results-empty');
   const count = document.getElementById('settings-result-count');
   const dependencies = {
+    'paper-start': 'Restore the Paper start page to use this setting.',
     'start-clock': 'Enable “Show clock” to use this setting.',
     'custom-search': 'Enable the custom search engine to use this setting.',
     'clear-on-exit': 'Turn on “Clear selected data when Paper quits” to use this setting.',
@@ -32,12 +33,11 @@ function createSettingsSearch(sections, navigation, navigate) {
   });
 
   for (const entry of entries.filter(({ dependency }) => dependency)) {
-    entry.control = entry.element.querySelector('[data-setting]');
-    entry.control.setAttribute('aria-label', entry.title);
+    entry.control = entry.element.querySelector('[data-setting]') || entry.element.querySelector('button');
+    if (entry.control.matches('[data-setting]')) entry.control.setAttribute('aria-label', entry.title);
     const hint = document.createElement('small');
     hint.className = 'setting-dependency';
-    hint.id = `requires-${entry.control.dataset.setting}`;
-    hint.textContent = dependencies[entry.dependency];
+    hint.id = `requires-${entry.control.dataset.setting || entry.control.id}`;
     hint.hidden = true;
     entry.element.querySelector('span').append(hint);
     entry.hint = hint;
@@ -45,6 +45,11 @@ function createSettingsSearch(sections, navigation, navigate) {
 
   function available({ access }) {
     return access === 'all' || (state.privateMode ? access === 'private' : access === 'regular');
+  }
+
+  function prerequisite(entry) {
+    if (entry.dependency === 'start-clock' && state.customStart) return dependencies['paper-start'];
+    return dependencies[entry.dependency];
   }
 
   function render() {
@@ -59,6 +64,7 @@ function createSettingsSearch(sections, navigation, navigate) {
         const locked = !state.settingAvailability[entry.dependency];
         entry.element.hidden = !available(entry) || (locked && !selected);
         entry.hint.hidden = !locked || !selected;
+        if (!entry.hint.hidden) entry.hint.textContent = t(prerequisite(entry));
         if (locked && selected) entry.control.setAttribute('aria-describedby', entry.hint.id);
         else entry.control.removeAttribute('aria-describedby');
       }
@@ -79,7 +85,7 @@ function createSettingsSearch(sections, navigation, navigate) {
       open.dataset.result = String(entries.indexOf(entry));
       title.textContent = t(entry.title);
       const locked = entry.dependency && !state.settingAvailability[entry.dependency];
-      detail.textContent = [t(entry.group), locked && t(dependencies[entry.dependency])].filter(Boolean).join(' · ');
+      detail.textContent = [t(entry.group), locked && t(prerequisite(entry))].filter(Boolean).join(' · ');
       detail.hidden = !detail.textContent;
       open.append(title, detail);
       open.addEventListener('click', () => {

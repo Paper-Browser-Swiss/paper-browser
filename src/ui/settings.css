@@ -193,6 +193,8 @@ label.setting-line:has(:is(input, select):disabled):not(:has(:is(input, select):
 }
 .wallpaper-sample img { position: relative; display: block; width: 100%; height: 100%; object-fit: cover; }
 .wallpaper-actions { display: flex; flex-wrap: wrap; justify-content: end; gap: 6px; }
+.custom-home .wallpaper-actions { flex: none; max-width: 55%; }
+.custom-home button[aria-busy="true"] { cursor: progress; }
 .pane-actions { display: flex; flex-wrap: wrap; gap: 7px; margin: 14px 0; }
 .settings-document .settings-button { min-width: 0; min-height: 32px; border: 1px solid var(--settings-line); border-radius: 7px; background: var(--panel); }
 .settings-document .settings-button:hover:enabled { background: var(--hover); }
@@ -285,6 +287,8 @@ label.setting-line:has(:is(input, select):disabled):not(:has(:is(input, select):
 #password-list .login-controls .settings-button:last-child:hover { background: var(--hover); color: var(--ink); }
 
 @media (max-width: 800px) {
+  .custom-home { align-items: start; flex-direction: column; }
+  .custom-home .wallpaper-actions { max-width: 100%; }
   .wallpaper-setting { grid-template-columns: 88px minmax(0, 1fr); }
   .wallpaper-actions { grid-column: 2; justify-content: start; }
   #extension-list .tool-row, #password-list .tool-row { grid-template-columns: 34px minmax(0, 1fr); }

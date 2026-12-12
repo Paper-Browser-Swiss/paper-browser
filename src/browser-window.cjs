@@ -7,6 +7,7 @@ const {
 } = require('electron');
 const { getPageFilters, siteKey } = require('./privacy.cjs');
 const { imageActions, saveImage } = require('./image-save.cjs');
+const { homeURL } = require('./custom-home.cjs');
 const { TabHoverCard, tabMemory } = require('./tab-hover-card.cjs');
 const { TabAudio } = require('./tab-audio.cjs');
 const { resolveAddress, searchTarget, webURL, SEARCH_ENGINES, isSearchEngine } = require('./urls.cjs');
@@ -47,6 +48,7 @@ const settingsActions = new Set(['settings-section', 'close-panel', 'setting', '
   'show-passwords', 'add-password', 'edit-password', 'remove-password', 'open-web-store', 'add-extension',
   'remove-extension', 'open-extension', 'extension-options', 'pin-extension', 'extension-listing', 'update-extension',
   'private-extension', 'download-action',
+  'import-home', 'reset-home',
   'choose-wallpaper', 'reset-wallpaper', 'site-settings', 'site-permission', 'site-reset', 'site-clear',
   'default-browser', 'update-check', 'open-repository', 'report-issue', 'restart-graphics',
   'filter-import', 'filter-update', 'suggest-close']);
@@ -142,6 +144,8 @@ async function createBrowserWindow(services, options = {}) {
   let favicons;
   let panel = '';
   let settingsView;
+  let homeView;
+  const customStart = () => !privateMode && services.customHome.enabled;
   let connectionDialogOpen = false;
   let activeId;
   let attached;
@@ -257,6 +261,7 @@ async function createBrowserWindow(services, options = {}) {
       theme: appearanceTheme(settings),
       wallpaperURL: services.wallpaper.url || '',
       wallpaperBusy: Boolean(services.wallpaper.busy),
+      customStart: customStart(), importingHome: Boolean(services.customHome.busy),
       pendingFilter,
       checkingUpdate,
       blockedRequests: !privateMode && settings.showBlockedRequests !== false ? services.blockedRequests.total : null,
@@ -264,13 +269,14 @@ async function createBrowserWindow(services, options = {}) {
       libraryError: library.readError,
       favoritesRevision: library.favoritesRevision,
       toolbarBookmarks: !privateMode && Boolean(settings.toolbarBookmarks),
-      showFavorites: !privateMode && settings.showFavorites !== false,
+      showFavorites: !privateMode && !customStart() && settings.showFavorites !== false,
       startClock: settings.showClock === false ? null :
         (settings.clockFormat && settings.clockFormat !== 'system' ? settings.clockFormat : services.systemClockFormat),
       searchEngine: settings.searchEngine,
       searchEngines,
       settingAvailability: panel ? { 'custom-search': settings.searchEngine === 'custom', 'clear-on-exit': Boolean(settings.clearOnExit),
-        'password-saving': settings.offerPasswords !== false, 'start-clock': settings.showClock !== false } : undefined,
+        'password-saving': settings.offerPasswords !== false, 'paper-start': !customStart(),
+        'start-clock': !customStart() && settings.showClock !== false } : undefined,
       tabs: [...tabs.values()].map((entry) => ({
         id: entry.id, title: displayTitle(entry), paperPage: !entry.url || Boolean(entry.sections) || entry.source,
         favicon: entry.favicon, showAudio: entry.audio?.visible, muted: entry.muted,
@@ -373,13 +379,48 @@ async function createBrowserWindow(services, options = {}) {
     if (passwordSuggestion) layoutPasswordSuggestion();
   }
 
+  function openHomeView() {
+    if (homeView) return homeView;
+    const view = new WebContentsView({ webPreferences: { ...tabSettings, session: services.customHome.session,
+      preload: path.join(__dirname, 'custom-home-preload.cjs'), disableDialogs: true, navigateOnDragDrop: false } });
+    homeView = view;
+    const page = view.webContents;
+    view.setBackgroundColor(settings.themeMode === 'dark' ? '#191b20' : '#ffffff');
+    page.setWindowOpenHandler(() => ({ action: 'deny' }));
+    page.on('will-frame-navigate', event => event.preventDefault());
+    page.on('focus', dismissSearchSuggestions);
+    page.on('before-mouse-event', (_event, mouse) => {
+      if (mouse.type === 'mouseDown') dismissSearchSuggestions();
+    });
+    page.ipc.on('paper:home-link', (event, url, disposition) => {
+      if (view !== attached || event.senderFrame !== page.mainFrame || page.getURL().split('#')[0] !== homeURL ||
+          typeof url !== 'string' || url.length > 16384 || !webURL(url)) return;
+      if (disposition === 'current') load(activeTab(), url);
+      else addTab(url, disposition !== 'background');
+    });
+    installShortcuts(page);
+    page.loadURL(homeURL).catch(() => {
+      if (homeView === view && !closing) notice('Paper couldn’t open this start page.');
+    });
+    return view;
+  }
+
+  function closeHomeView() {
+    if (!homeView) return;
+    const page = homeView.webContents;
+    homeView = undefined;
+    if (!page.isDestroyed()) page.close();
+  }
+
   function showActivePage() {
     if (!window || window.isDestroyed()) return;
     const tab = activeTab();
-    const view = panel ? openSettingsView() : tab?.error ? undefined : tab?.view;
+    const view = panel ? openSettingsView() : tab?.error ? undefined :
+      tab && !tab.url && customStart() ? openHomeView() : tab?.view;
     if (attached === view) return;
     if (attached && attached === settingsView) sendSettings('paper:settings-hidden');
     if (attached) window.contentView.removeChildView(attached);
+    if (homeView && view !== homeView) closeHomeView();
     attached = view;
     if (view) {
       window.contentView.addChildView(view);
@@ -1741,6 +1782,31 @@ async function createBrowserWindow(services, options = {}) {
     if (!closing) notices.show(t(message));
   }
 
+  async function changeHome(action) {
+    const home = services.customHome;
+    if (privateMode || panel !== 'appearance' || home.busy || closing) return;
+    home.busy = true;
+    services.publishAll();
+    try {
+      if (action === 'reset-home') await home.reset();
+      else {
+        const result = await dialog.showOpenDialog(window, {
+          title: t('Choose an HTML start page'), properties: ['openFile'],
+          filters: [{ name: 'HTML', extensions: ['html', 'htm'] }],
+        });
+        if (closing || result.canceled || !result.filePaths[0]) return;
+        await home.import(result.filePaths[0]);
+      }
+      for (const entry of services.allWindows()) entry.refreshStart();
+    } catch {
+      notice(action === 'reset-home' ? 'Paper couldn’t restore the start page.' :
+        'Choose a UTF-8 HTML file up to 5 MB.');
+    } finally {
+      home.busy = false;
+      services.publishAll();
+    }
+  }
+
   async function changeWallpaper(action) {
     const wallpaper = services.wallpaper;
     if (privateMode || panel !== 'appearance' || wallpaper.busy || closing) return;
@@ -2549,7 +2615,7 @@ async function createBrowserWindow(services, options = {}) {
       case 'new-window': services.open({ privateMode }); break;
       case 'private-window': services.open({ privateMode: true }); break;
       case 'reopen': reopenTab(); break;
-      case 'home': addTab(!privateMode && settings.homePage || undefined); break;
+      case 'home': addTab(!privateMode && !customStart() && settings.homePage || undefined); break;
       case 'press-tab':
         // Moving focus to the page here blurs the strip and can cancel the held pointer.
         selectTab(value, false);
@@ -2620,6 +2686,7 @@ async function createBrowserWindow(services, options = {}) {
       case 'close-panel': if (panel === value) showPanel(''); break;
       case 'settings-section': if (panel) showPanel(value, true); break;
       case 'choose-wallpaper': case 'reset-wallpaper': void changeWallpaper(action); break;
+      case 'import-home': case 'reset-home': void changeHome(action); break;
       case 'setting': changeOption(value); break;
       case 'restart-graphics':
         if (!privateMode && panel === 'performance' && services.graphicsStatus().restart) {
@@ -2670,7 +2737,8 @@ async function createBrowserWindow(services, options = {}) {
         if (panel) {
           if (hard) settingsView.webContents.reloadIgnoringCache();
           else settingsView.webContents.reload();
-        } else if (tab?.loading && !hard) {
+        } else if (homeView) homeView.webContents.reload();
+        else if (tab?.loading && !hard) {
           page?.stop();
           if (page) restoreDocument(tab, page);
         }
@@ -2928,6 +2996,7 @@ async function createBrowserWindow(services, options = {}) {
     if (blockUpdate) clearTimeout(blockUpdate);
     if (attached) window.contentView.removeChildView(attached);
     attached = undefined;
+    closeHomeView();
     if (settingsView && !settingsView.webContents.isDestroyed()) settingsView.webContents.close();
     for (const id of tabs.keys()) closeTab(id, { replace: false, redraw: false });
     activeId = undefined;
@@ -2945,6 +3014,13 @@ async function createBrowserWindow(services, options = {}) {
   }
 
   const api = {
+    refreshStart() {
+      if (privateMode || closing || panel || !activeTab() || activeTab().url) return;
+      if (homeView && customStart()) homeView.webContents.loadURL(homeURL).catch(() => {
+        if (!closing && homeView) notice('Paper couldn’t open this start page.');
+      });
+      else showActivePage();
+    },
     refreshHistory() { if (!privateMode && panel === 'history') publish(); },
     refreshPasswords() { void passwords.showSaved(); },
     clearProfile() { sendSettings('paper:profile-cleared'); },

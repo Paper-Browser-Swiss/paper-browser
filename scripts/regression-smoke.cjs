@@ -1121,6 +1121,89 @@ checks[54] = async ({ s, ux, settings, open, click, input, nav, site }) => {
   assert.equal(await ux(getTime + '.hidden'), true);
 };
 
+checks[55] = async ({ s, b, win, profile, act, ux, site, open, settings, click, input }) => {
+  const { dialog } = require('electron');
+  const { CustomHome, homeURL } = require('../src/custom-home.cjs');
+  const file = path.join(profile, 'fixture.htm');
+  const url = site + '/link';
+  const html = '<!doctype html><meta charset="utf-8"><title>Local</title><style>body{color:red}</style>' +
+    '<a href="' + url + '">Open</a><img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==">' +
+    '<script>document.title="Dashboard";fetch("' + site + '/one").then(()=>document.title="Network",()=>document.title="Offline");</script>';
+  fs.writeFileSync(file, html);
+  const prefs = await settings('appearance', await open({}));
+  const view = (w = win) => w.contentView.children.find(v => v.webContents?.getURL() === homeURL)?.webContents;
+  const original = dialog.showOpenDialog;
+  let count = 0;
+  let selected;
+  dialog.showOpenDialog = async () => {
+    count++;
+    return { canceled: !selected, filePaths: selected ? [selected] : [] };
+  };
+  const choose = async file => {
+    selected = file;
+    const before = count;
+    await click(prefs, '#import-home');
+    await until(() => count > before && !s.customHome.busy, 'file picker closed');
+    await until(() => prefs('!document.getElementById("import-home").disabled'));
+  };
+  try {
+    await choose();
+    assert.equal(s.customHome.enabled, false);
+    await choose(file);
+    await until(() => view()?.getTitle() === 'Offline', 'inline script runs with remote fetch blocked');
+    assert.equal(await ux('document.getElementById("home").hidden'), true);
+    assert.equal(await prefs('document.querySelector("[data-setting=showFavorites]").closest("label").hidden'), true);
+    const page = view();
+    assert.notEqual(page.session, b.browsing);
+    assert.notEqual(page.session, win.webContents.session);
+    assert.deepEqual(await page.executeJavaScript('[typeof window.paper, typeof require, window.origin,' +
+      'getComputedStyle(document.body).color,document.images[0].naturalWidth]'),
+    ['undefined', 'undefined', 'null', 'rgb(255, 0, 0)', 1]);
+    await page.executeJavaScript('document.querySelector("a").click()');
+    await wait(100);
+    assert.equal(page.getURL(), homeURL);
+    assert.equal(b.activeTab().url, '');
+    const privateWindow = await open({ privateMode: true });
+    await until(() => privateWindow.window.webContents.executeJavaScript('!document.getElementById("home").hidden'));
+    assert.equal(view(privateWindow.window), undefined);
+    await choose();
+    fs.writeFileSync(file, 'invalid');
+    await choose(file);
+    assert.equal(fs.readFileSync(s.customHome.file, 'utf8'), html);
+    fs.writeFileSync(file, '<h1>Replacement</h1>');
+    await choose(file);
+    await until(() => view()?.executeJavaScript('document.querySelector("h1")?.textContent === "Replacement"').catch(() => false));
+    fs.writeFileSync(file, html);
+    await choose(file);
+    fs.unlinkSync(file);
+    const restart = new CustomHome(s.customHome.file);
+    await restart.load();
+    assert.equal(restart.enabled, true);
+    const other = await open({});
+    await until(() => view(other.window)?.getTitle() === 'Offline', 'new regular window shows local copy');
+    await until(() => view()?.getTitle() === 'Offline');
+    const point = await view().executeJavaScript('document.querySelector("a").getBoundingClientRect().toJSON()');
+    for (const type of ['mouseDown', 'mouseUp']) view().sendInputEvent({
+      type, button: 'left', clickCount: 1, x: Math.round(point.x) + 4, y: Math.round(point.y) + 4,
+    });
+    await until(() => b.activeTab()?.committed && b.activeTab().url === url, 'trusted link opens as a web tab');
+    assert.ok(page.isDestroyed());
+    act('home');
+    await until(() => view()?.getTitle() === 'Offline');
+    await input(prefs, 'settings-query', 'Show favorites');
+    await click(prefs, '#settings-result-list button');
+    await click(prefs, '[data-setting="showFavorites"]');
+    await until(() => s.settings.showFavorites === false);
+    await click(prefs, '#reset-home');
+    await until(async () => !view() && await ux('!document.getElementById("home").hidden'));
+    assert.equal(view(other.window), undefined);
+    assert.equal(fs.existsSync(s.customHome.file), false);
+    assert.ok(await ux('document.querySelector(".favorites").hidden'));
+  } finally {
+    dialog.showOpenDialog = original;
+  }
+};
+
 // Run in Node. A separate Electron process for each case keeps profiles and windows isolated.
 if (require.main === module && !process.versions.electron) {
   const { spawnSync } = require('node:child_process');

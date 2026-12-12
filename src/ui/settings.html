@@ -64,7 +64,7 @@
           <div class="settings-group">
             <label class="setting-line"><span>Restore open tabs at startup</span><input type="checkbox" data-setting="restoreSession"></label>
             <label class="setting-line"><span>Startup page</span><input data-setting="startupPage" placeholder="Start page"></label>
-            <label class="setting-line"><span>Home page</span><input data-setting="homePage" placeholder="Start page"></label>
+            <label class="setting-line" data-requires="paper-start"><span>Home page</span><input data-setting="homePage" placeholder="Start page"></label>
           </div>
           <div class="pane-actions" data-windows><button class="settings-button" type="button" data-action="default-browser">Make Paper the default browser</button></div>
         </div>
@@ -88,7 +88,14 @@
         </section>
         <h2 class="group-heading">Start page</h2>
         <div class="settings-group">
-          <div class="setting-line wallpaper-setting" aria-label="Start page wallpaper"
+          <div class="setting-line custom-home" data-search-terms="homepage custom html htm import file new tab restore reset">
+            <span>Custom HTML page<small id="home-status" role="status">Use a self-contained HTML file for Home and new tabs.</small></span>
+            <div class="wallpaper-actions">
+              <button id="import-home" class="settings-button" type="button" data-action="import-home">Import HTML</button>
+              <button id="reset-home" class="settings-button" type="button" data-action="reset-home" hidden>Restore Paper start page</button>
+            </div>
+          </div>
+          <div class="setting-line wallpaper-setting" aria-label="Start page wallpaper" data-requires="paper-start"
             data-search-terms="new tab background image photo picture custom wallpaper">
             <div class="wallpaper-sample" aria-hidden="true"><img id="wallpaper-preview" alt="" hidden></div>
             <span>Start page wallpaper<small id="wallpaper-status" role="status">Theme background</small></span>
@@ -97,11 +104,11 @@
               <button id="reset-wallpaper" class="settings-button" type="button" data-action="reset-wallpaper" hidden>Use theme background</button>
             </div>
           </div>
-          <label class="setting-line" data-search-terms="favourites bookmarks shortcuts new tab homepage">
+          <label class="setting-line" data-requires="paper-start" data-search-terms="favourites bookmarks shortcuts new tab homepage">
             <span>Show favorites</span>
             <input type="checkbox" data-setting="showFavorites">
           </label>
-          <label class="setting-line" data-search-terms="time hour new tab homepage Uhrzeit">
+          <label class="setting-line" data-requires="paper-start" data-search-terms="time hour new tab homepage Uhrzeit">
             <span>Show clock</span>
             <input type="checkbox" data-setting="showClock">
           </label>
@@ -113,7 +120,7 @@
               <option value="24">24-hour</option>
             </select>
           </label>
-          <label class="setting-line" data-search-terms="privacy statistics ads trackers blocked counter new tab homepage">
+          <label class="setting-line" data-requires="paper-start" data-search-terms="privacy statistics ads trackers blocked counter new tab homepage">
             <span>Show blocked requests<small>Display the total on the start page.</small></span>
             <input type="checkbox" data-setting="showBlockedRequests">
           </label>
