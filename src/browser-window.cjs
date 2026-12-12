@@ -425,7 +425,10 @@ async function createBrowserWindow(services, options = {}) {
     if (activeTab().deferred) load(activeTab(), activeTab().url, false);
     showActivePage();
     publish(tabHandoff);
-    if (!focus) return;
+    if (focus) focusSelectedTab();
+  }
+
+  function focusSelectedTab() {
     const tab = activeTab();
     if (panel) settingsView.webContents.focus();
     else if (tab.view && !tab.error) contents(tab).focus();
@@ -2226,7 +2229,15 @@ async function createBrowserWindow(services, options = {}) {
       case 'private-window': services.open({ privateMode: true }); break;
       case 'reopen': if (closedTabs.length) addTab(closedTabs.shift()); break;
       case 'home': addTab(!privateMode && settings.homePage || undefined); break;
-      case 'reorder': reorderTabs(value); break;
+      case 'press-tab':
+        // Moving focus to the page here blurs the strip and can cancel the held pointer.
+        selectTab(value, false);
+        window.webContents.focus();
+        break;
+      case 'reorder':
+        reorderTabs(value);
+        if (value?.id === activeId && window.isFocused()) focusSelectedTab();
+        break;
       case 'shift-tab-left': shiftTab(-1); break;
       case 'shift-tab-right': shiftTab(1); break;
       case 'tab-window-drag': void beginTabWindowDrag(value); break;

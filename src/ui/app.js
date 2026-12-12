@@ -74,10 +74,8 @@ function makeTab(id) {
   select.append(symbol, favicon, name);
   row.append(select, mute, close);
   row.addEventListener('contextmenu', (event) => { event.preventDefault(); act('tab-menu', id); });
-  select.addEventListener('click', (event) => {
-    // Keyboard and accessibility activation do not send a pointer press.
-    if (!event.detail || currentState?.activeId !== id) act('select', id);
-  });
+  // An ordinary click completes the focus transfer. Keyboard activation also comes through here.
+  select.addEventListener('click', () => act('select', id));
   mute.addEventListener('click', () => act('mute-tab', id));
   close.addEventListener('click', () => act('close', id));
   row.addEventListener('auxclick', (event) => {

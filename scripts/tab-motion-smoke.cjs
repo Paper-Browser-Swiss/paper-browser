@@ -233,6 +233,9 @@ async function checkTabSwapOverlap({ services, site, until }) {
     assert.equal(source.activeTab().id, second.id);
     mouse('mouseDown', Math.round(first.left + grab));
     await until(() => source.activeTab().id === first.id, 'press activates a background tab before movement');
+    await until(() => inspect('document.querySelector(".tab.active").dataset.tabId === "' + first.id + '"'),
+      'the tab strip shows the pressed tab before a drag');
+    assert.ok(chrome.isFocused(), 'the strip keeps focus while holding a tab');
     await dragTo(forwardThreshold - 4);
     assert.equal(await neighborLeft(), second.left, 'just under 55% overlap keeps the right tab in place');
     assert.equal(await plusVisibility(), 'hidden');
@@ -254,6 +257,7 @@ async function checkTabSwapOverlap({ services, site, until }) {
     assert.equal(await inspect(`document.querySelector('[data-tab-id="${first.id}"]').style.translate`), '');
     await until(() => source.snapshot().tabs.at(-1) === site + '/', 'overlap-based order persists');
     assert.equal(source.activeTab().id, first.id, 'the reordered tab stays selected');
+    await until(() => source.activeTab().view.webContents.isFocused(), 'releasing the drag focuses the visible page');
     const other = { x: Math.round(first.left + grab), y, button: 'middle', clickCount: 1 };
     chrome.sendInputEvent({ type: 'mouseDown', ...other });
     assert.equal(source.activeTab().id, first.id);
