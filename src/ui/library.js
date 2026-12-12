@@ -200,7 +200,11 @@
         dateFormat = new Intl.DateTimeFormat(state.language, { dateStyle: 'medium', timeStyle: 'short' });
         if (editor.open) byId('favorite-title').textContent = t(editedId ? 'Edit favorite' : 'Add favorite');
       }
-      if (favorites && !state.panel && !state.active.url && state.favorites) renderFavorites(state.favorites);
+      if (favorites) {
+        favorites.closest('.favorites').hidden = !state.showFavorites;
+        if (!state.showFavorites && previous?.showFavorites) renderFavorites([]);
+        if (state.showFavorites && !state.panel && !state.active.url && state.favorites) renderFavorites(state.favorites);
+      }
       if (history && state.panel === 'history' && (previous?.panel !== 'history' ||
           state.language !== previous.language || state.libraryRevision !== previous.libraryRevision)) {
         renderHistory(state.searchHistory, state.libraryError, state.visitHistory);

@@ -456,6 +456,7 @@
     "Shared browser RAM": "Gemeinsamer Arbeitsspeicher",
     "Shift": "Umschalt",
     "Show blocked requests": "Blockierte Anfragen anzeigen",
+    "Show favorites": "Favoriten anzeigen",
     "Show bookmarks bar": "Lesezeichenleiste anzeigen",
     "Show in folder": "Im Ordner anzeigen",
     "Show password": "Passwort anzeigen",

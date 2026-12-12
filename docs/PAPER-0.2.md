@@ -2,6 +2,8 @@
 
 ## Everyday browsing
 
+- **Settings → Appearance → Start page → Show favorites** hides or restores the whole favorites area, including Add favorite. It starts on in regular windows. Bookmarks, their toolbar and address suggestions stay available.
+
 - **Ctrl+F** opens Find in page. Enter and Shift+Enter move through the matches.
 - **Ctrl+Shift+T** (**Cmd+Shift+T** on Mac) and **Reopen closed tab** restore the most recently closed tab to its previous position and focus it. Repeat to undo earlier closes. Each window remembers up to 30 closed tabs in memory, including background tabs, new tabs, Settings and page source. Closed PDFs and print previews share a 150 MiB limit per window. Paper drops the oldest previews first and generates a fresh viewer address when you reopen one.
 - Reopening or duplicating an ordinary web tab restores its back and forward entries and its last reported scroll position when available. Paper keeps just the addresses, titles and position in memory for this purpose. It leaves out form data and POST bodies. Pages that rebuild their layout after loading can change the final scroll position.

@@ -264,6 +264,7 @@ async function createBrowserWindow(services, options = {}) {
       libraryError: library.readError,
       favoritesRevision: library.favoritesRevision,
       toolbarBookmarks: !privateMode && Boolean(settings.toolbarBookmarks),
+      showFavorites: !privateMode && settings.showFavorites !== false,
       searchEngine: settings.searchEngine,
       searchEngines,
       settingAvailability: panel ? { 'custom-search': settings.searchEngine === 'custom', 'clear-on-exit': Boolean(settings.clearOnExit),
@@ -292,6 +293,7 @@ async function createBrowserWindow(services, options = {}) {
         offerPasswords: settings.offerPasswords !== false,
         autoSavePasswords: settings.autoSavePasswords === true,
         toolbarBookmarks: Boolean(settings.toolbarBookmarks),
+        showFavorites: settings.showFavorites !== false,
         showBlockedRequests: settings.showBlockedRequests !== false,
       } : undefined,
       hasExtensions: installedExtensions.length > 0,
@@ -336,7 +338,8 @@ async function createBrowserWindow(services, options = {}) {
       sentPanelRevision = revision;
     }
     sentPanel = panel;
-    const home = !panel && !tab.url;
+    const home = !panel && !tab.url && state.showFavorites;
+    if (!state.showFavorites) sentAllFavorites = false;
     if ((home || state.toolbarBookmarks) && (reset || sentFavoritesRevision !== library.favoritesRevision ||
         (home && !sentAllFavorites))) {
       state.favorites = library.favorites;

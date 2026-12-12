@@ -1068,6 +1068,29 @@ checks[52] = async ({ b, win, act, tab, nav, lib, ux, input, js, site, address, 
   assert.deepEqual(lib.history.map(item => item.query), ['quarterly']);
 };
 
+checks[53] = async ({ s, ux, lib, settings, click, open, site, act }) => {
+  const { readSettings } = require('../src/settings.cjs');
+  assert.equal(lib.saveFavorite({ title: 'Example', url: site }), '');
+  s.publishAll();
+  const tiles = 'document.querySelectorAll("#favorite-list li").length';
+  const visible = '!!document.querySelector(".favorites").getClientRects().length';
+  await until(() => ux(visible + ' && ' + tiles + ' === 1'), 'default favorites');
+  const execute = await settings('appearance', await open({}));
+  const toggle = () => click(execute, '[data-setting="showFavorites"]');
+  await toggle();
+  await until(async () => !await ux(visible) && !await ux(tiles), 'hide favorites');
+  assert.equal(readSettings(s.settingsPath).showFavorites, false);
+  act('toggle-bookmarks-bar');
+  await until(() => ux('!!document.querySelector(".bookmark-item")'), 'independent bookmarks bar');
+  assert.equal(lib.saveFavorite({ title: 'Another', url: site + '/two' }), '');
+  s.publishAll();
+  await until(() => ux('document.querySelectorAll(".bookmark-item").length === 2'));
+  assert.equal(await ux(tiles), 0);
+  await toggle();
+  await until(() => ux(visible + ' && ' + tiles + ' === 2'), 'restore current favorites');
+  assert.equal(readSettings(s.settingsPath).showFavorites, true);
+};
+
 // Run in Node. A separate Electron process for each case keeps profiles and windows isolated.
 if (require.main === module && !process.versions.electron) {
   const { spawnSync } = require('node:child_process');
