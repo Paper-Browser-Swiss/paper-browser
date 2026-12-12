@@ -564,3 +564,19 @@ checks[34] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
   act('back');
   await until(() => tab().committed && tab().url === site + '/first');
 };
+
+checks[35] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+  await nav(site + '/one');
+  await nav(site + '/two');
+  const original = tab();
+  page().setBackgroundThrottling(false);
+  await js('window.scrollTo(0, 1400)');
+  await until(() => tab().scroll?.y === 1400);
+  key(page(), 'D', ['control']);
+  await until(() => tab() !== original && tab().committed && !tab().loading);
+  assert.equal(page().navigationHistory.canGoBack(), true);
+  await until(async () => await js('scrollY') === 1400);
+  act('back');
+  await until(() => tab().committed && tab().url === site + '/one');
+  assert.equal(original.url, site + '/two');
+};

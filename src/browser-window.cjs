@@ -1107,7 +1107,10 @@ async function createBrowserWindow(services, options = {}) {
       const copy = services.documents.duplicate(browsing, tab.documentURL);
       if (copy) return openDocumentTab(copy, tab.documentTitle);
     }
-    return addTab(settingsPage(tab.sections?.[tab.sectionIndex])?.url || webURL(tab.url)?.href);
+    const copy = addTab(settingsRoute(tab)?.url || webURL(tab.url)?.href, false, true);
+    copy.history = tabNavigation(tab);
+    selectTab(copy.id);
+    return copy;
   }
 
   function tabMenu(id) {
