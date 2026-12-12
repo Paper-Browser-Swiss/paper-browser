@@ -1,0 +1,101 @@
+// Run one isolated browser regression with PAPER_CHECK=<number> and --paper-smoke-test.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const http = require('node:http');
+const { app } = require('electron');
+const { setTimeout: wait } = require('node:timers/promises');
+const { dialogChecks } = require('./dialog-smoke.cjs');
+const checks = {};
+
+async function until(test, name = 'browser state') {
+  for (let i = 0; i < 150; i++) {
+    if (await test()) return;
+    await wait(40);
+  }
+  throw new Error('Timeout waiting for ' + name);
+}
+
+async function checkRegression({ services: s, window: win, activeTab: tab }) {
+  const b = s.allWindows()[0], act = b.perform, ui = win.webContents, lib = s.library;
+  const profile = app.getPath('userData');
+  assert.ok(!app.isPackaged && profile.includes('paper-smoke-') && lib.file.startsWith(profile));
+  const server = http.createServer((req, res) => {
+    if (req.url.includes('favicon')) { res.writeHead(404); return res.end(); }
+    if (req.url === '/204') { res.writeHead(204); return res.end(); }
+    if (req.url === '/file') {
+      res.writeHead(200, { 'Content-Disposition': 'attachment; filename="demo.txt"', 'Content-Type': 'application/octet-stream' });
+      return res.end('example');
+    }
+    if (req.url === '/slow') return setTimeout(() => res.end('slow'), 2000).unref();
+    const label = new URL(req.url, 'http://www.paper.test').pathname.slice(1).replace(/[^a-z0-9-]/gi, '');
+    res.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-store' });
+    res.end('<!doctype html><title>Page ' + label + '</title><body><textarea id="draft"></textarea>' +
+      '<a id="link" href="/next">next</a><div style="height:4000px">test</div></body>');
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const site = 'http://www.paper.test:' + server.address().port;
+  const park = w => {
+    w.setSkipTaskbar(true);
+    w.setBounds({ x: -4400, y: -4600, width: 1050, height: 760 });
+    w.showInactive();
+  };
+  park(win);
+  const open = async options => {
+    const next = await s.open({ hidden: true, ...options });
+    park(next.window);
+    return next;
+  };
+  const ux = code => ui.executeJavaScript(code);
+  const page = () => tab().view.webContents;
+  const js = code => page().executeJavaScript(code, true);
+  const address = () => ux('document.getElementById("address").value');
+  const nav = async (url, w = b) => {
+    w.perform('navigate', url);
+    await until(() => w.activeTab()?.committed && !w.activeTab().loading &&
+      w.activeTab().view.webContents.getURL() === url, 'page load');
+    await wait(70);
+  };
+  const settingsPage = (w = b) => w.window.contentView.children.find(v =>
+    v.webContents?.getURL().startsWith('paper://settings'))?.webContents;
+  const settings = async (section, w = b) => {
+    w.perform('settings');
+    if (section !== 'settings') w.perform('settings-section', section);
+    await until(() => settingsPage(w)?.executeJavaScript(
+      'document.readyState==="complete" && document.getElementById(' + JSON.stringify(section) + ')?.hidden===false'
+    ).catch(() => false), section);
+    return code => settingsPage(w).executeJavaScript(code);
+  };
+  const key = (wc, keyCode, modifiers = []) => {
+    for (const type of ['keyDown', 'keyUp']) wc.sendInputEvent({ type, keyCode, modifiers });
+  };
+  const input = (execute, id, value) => execute('(() => {const field = document.getElementById(' +
+    JSON.stringify(id) + '); field.focus();field.value=' + JSON.stringify(value) +
+    ';field.dispatchEvent(new InputEvent("input",{bubbles:true,inputType:"insertFromPaste"}))})()');
+  const click = (execute, selector) => execute('document.querySelector(' + JSON.stringify(selector) + ').click()');
+  const dialogs = dialogChecks(win, until);
+  try {
+    const id = process.env.PAPER_CHECK;
+    await checks[id]({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs,
+      open, key, input, click, settingsPage });
+    console.log('Passed browser regression ' + id);
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+}
+
+function prepare({ state, requestedLinks }) {
+  if (process.env.PAPER_CHECK === '1') {
+    state.write([{ tabs: ['paper://settings/appearance', ''], activeIndex: 1 }, { tabs: ['paper://settings/about'] }]);
+    requestedLinks.push('http://www.paper.test:1/from-mail');
+  }
+}
+
+module.exports = { checkRegression, prepare };
+
+checks[1] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+  assert.equal(s.allWindows().length, 2);
+  assert.deepEqual(b.snapshot(), { tabs: ['paper://settings/appearance', '', 'http://www.paper.test:1/from-mail'], activeIndex: 2 });
+  assert.equal(s.allWindows()[1].snapshot().tabs[0], 'paper://settings/about');
+};

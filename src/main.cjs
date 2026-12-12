@@ -149,8 +149,9 @@ async function start() {
     preserveStartupLinks = undefined;
     recoverStartupLinks(pendingLinks);
   }
+  if (smokeTest && process.env.PAPER_CHECK) require('../scripts/regression-smoke.cjs').prepare({ state, requestedLinks });
   const restored = recovery.windows?.length ? recovery.windows :
-    settings.restoreSession !== false && !requestedLinks.length ? state.read() : [];
+    settings.restoreSession !== false ? state.read() : [];
   const wheelZoomPreload = { type: 'frame', filePath: path.join(__dirname, 'page-zoom-preload.cjs') };
   const chromeSession = lockLocalSession('paper-chrome', { wallpaper });
   chromeSession.registerPreloadScript({ ...wheelZoomPreload,
@@ -392,9 +393,12 @@ async function start() {
     hidden: smokeTest, tabs: requestedLinks.length ? requestedLinks : [settings.startupPage],
     activeIndex: recovery.activeIndex,
   });
-  if (!launchTask && restored.length) for (const url of requestedLinks) first.open(url);
+  if (!launchTask) for (const entry of restored.slice(1)) await services.open({ ...entry, restoring: true, hidden: smokeTest });
+  if (!launchTask && restored.length && requestedLinks.length) {
+    for (const url of requestedLinks) first.openInTab(url);
+    if (!smokeTest) first.window.focus();
+  }
   requestedLinks = [];
-  if (!launchTask) for (const entry of restored.slice(1)) await services.open({ ...entry, restoring: true });
   launchTask = undefined;
   for (const task of queuedTasks.splice(0)) await services.openTask(task);
   if (!smokeTest && app.isPackaged) {

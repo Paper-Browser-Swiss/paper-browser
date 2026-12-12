@@ -19,6 +19,7 @@ async function until(check, label) {
 }
 
 async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, services }) {
+  if (process.env.PAPER_CHECK) return require('./regression-smoke.cjs').checkRegression({ window, activeTab, services });
   const received = [];
   const ui = window.webContents;
   let port;
