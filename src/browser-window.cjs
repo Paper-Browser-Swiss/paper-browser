@@ -646,8 +646,11 @@ async function createBrowserWindow(services, options = {}) {
     on('will-redirect', (event) => {
       if (event.isMainFrame && !canNavigate(tab, event.url)) event.preventDefault();
     });
+    let requestedOrigin;
     on('did-start-navigation', (event) => {
-      if (event.isMainFrame && !event.isSameDocument) setNavigation(tab, event.url);
+      if (!event.isMainFrame || event.isSameDocument) return;
+      setNavigation(tab, event.url);
+      requestedOrigin = !privateMode && !tab.source ? webURL(event.url)?.origin : undefined;
     });
     on('did-redirect-navigation', (event) => {
       if (event.isMainFrame) setNavigation(tab, event.url);
@@ -664,7 +667,11 @@ async function createBrowserWindow(services, options = {}) {
       tab.responseStatus = status;
       if (status >= 200 && status < 400 && !privateMode) {
         try {
-          library.visit(url, tab.title);
+          // Keep the first host of a successful same-site redirect, never intermediate tracking hops.
+          const redirectedFrom = requestedOrigin && requestedOrigin !== tab.siteOrigin &&
+            new URL(requestedOrigin).protocol === new URL(url).protocol &&
+            siteKey(requestedOrigin) === tab.siteDomain ? requestedOrigin : undefined;
+          library.visit(url, tab.title, redirectedFrom);
         } catch {
           // Search and navigation continue when the local history is unavailable.
         }

@@ -156,6 +156,73 @@ test('local site completions keep only the origin and support a previous YouTube
   assert.deepEqual(new Library(null).recentSuggestions(), []);
 });
 
+test('visited host labels outrank repeated searches in the address bar only', (test) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'paper-host-completion-'));
+  const file = path.join(directory, 'library.json');
+  const library = new Library(file);
+  test.after(() => {
+    library.flush();
+    fs.unlinkSync(file);
+    fs.rmdirSync(directory);
+  });
+  library.search('maps');
+  library.visit('https://www.google.com/search?q=maps', 'Google Maps');
+  assert.deepEqual(library.suggest('maps').map(item => item.kind), ['search']);
+  library.visit('https://maps.google.com/?q=private#here');
+  library.visit('https://mapsplus.example/');
+  assert.deepEqual(library.suggest('maps').map(item => item.label), ['maps.google.com', 'maps', 'mapsplus.example']);
+  assert.equal(library.suggest('Maps')[0].inline, 'Maps.google.com');
+  assert.equal(library.suggest('maps.')[0].inline, 'maps.google.com');
+  assert.deepEqual(library.suggest('maps', { includeWebsites: false }).map(item => item.label), ['maps']);
+  library.search('docs');
+  library.visit('https://docs.example.org/a-document');
+  assert.equal(library.suggest('docs')[0].inline, 'docs.example.org');
+  library.importFavorites(Array.from({ length: 6 }, (_, i) => ({
+    title: 'Docs', url: 'https://example.org/file-' + i,
+  })));
+  assert.equal(library.suggest('docs')[0].inline, 'docs.example.org');
+  library.clearHistory();
+  assert.deepEqual(library.suggest('maps'), []);
+});
+
+test('Google Maps paths from existing history offer one removable site without location details', (test) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'paper-maps-'));
+  const file = path.join(directory, 'library.json');
+  const library = new Library(file);
+  test.after(() => {
+    library.flush();
+    fs.unlinkSync(file);
+    fs.rmdirSync(directory);
+  });
+  library.search('maps');
+  for (const url of ['https://www.google.com/mapsomething', 'https://www.google.com.example.org/maps',
+    'https://example.org/maps', 'https://www.google.com/search?q=maps.google.com']) {
+    library.visit(url, 'Google Maps');
+  }
+  const origin = 'https://maps.google.com';
+  assert.equal(library.resolveSite(origin), null);
+  library.visit('https://www.google.com/maps/place/Test/@47,8,10z?query=private#location');
+  library.flush();
+  const reopened = new Library(file);
+  const [site, search] = reopened.suggest('maps');
+  assert.deepEqual(site, { kind: 'site', id: origin, label: 'maps.google.com', hint: 'Website', inline: 'maps.google.com' });
+  assert.equal(search.kind, 'search');
+  assert.equal(reopened.resolveSite(site.id), origin + '/');
+  assert.equal(reopened.suggest('ma')[0].inline, 'maps.google.com');
+  assert.deepEqual(reopened.suggest('ma', { includeWebsites: false }).map(item => item.label), ['maps']);
+  reopened.visit('https://www.google.ch/maps');
+  reopened.visit(origin + '/maps');
+  assert.equal(reopened.suggest('maps').filter(item => item.kind === 'site').length, 1);
+  reopened.dismissSuggestion(site);
+  assert.deepEqual(new Library(file).suggest('maps').map(item => item.kind), ['search']);
+  reopened.clearHistory();
+  assert.equal(reopened.resolveSite(origin), null);
+  assert.deepEqual(reopened.suggest('maps'), []);
+  reopened.visit('https://www.google.ch/maps');
+  assert.equal(reopened.suggest('maps')[0].inline, 'maps.google.com');
+  reopened.clearHistory();
+});
+
 test('Paper settings routes are canonical and explicitly allowlisted', () => {
   assert.deepEqual(parseSettingsURL('paper://settings'), settingsPage('settings'));
   assert.deepEqual(parseSettingsURL('paper://settings/bookmarks/'), settingsPage('bookmarks'));

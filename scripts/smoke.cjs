@@ -40,6 +40,15 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
     } else if (request.url === '/redirect') {
       response.writeHead(302, { Location: '/next' });
       response.end();
+    } else if (request.url === '/search?q=maps') {
+      response.setHeader('Content-Type', 'text/html');
+      response.end('<a href="http://maps.paper.test:' + port + '/lookup?location=hidden" id="result">Maps</a>');
+    } else if (request.url === '/lookup?location=hidden') {
+      response.writeHead(302, { Location: 'http://redirect.paper.test:' + port + '/hop' });
+      response.end();
+    } else if (request.url === '/hop') {
+      response.writeHead(302, { Location: 'http://www.paper.test:' + port + '/map-view' });
+      response.end();
     } else {
       response.setHeader('Content-Type', 'text/html');
       response.setHeader('Set-Cookie', 'paper-fixture=not-a-secret; Path=/');

@@ -22,6 +22,7 @@ Paper is a browser for Windows, macOS and Linux built on Chromium via Electron. 
 - Click the empty address bar to see recent searches, visited sites, and favorites from this device. Use the arrow keys and Enter to open a suggestion, or click it.
 - Click the empty start-page search field to see your recent searches. Typing narrows the list. Favorites are available below the field.
 - As you type in the address bar, Paper can complete a visited website, favorite, or previous search. The start-page field completes past searches. Paper selects the suggested text in blue so you can type over it. Press Enter to accept, or use the arrow keys to choose another match.
+- After you visit Google Maps, type `maps` in the address bar to complete `maps.google.com`. Press Enter to open Maps or keep typing to replace the highlighted suffix. This also works after visiting `google.com/maps`.
 - Open **⋯ → Extensions → Open Chrome Web Store**. On an extension listing, select **Add to Paper** and review the requested access. The installed extension uses the Chrome extension APIs Electron supports. [Electron extension compatibility](https://www.electronjs.org/docs/latest/api/extensions)
 - Use the pin at the right of each row in the toolbar’s **Extensions** menu. The same control unpins it, and the menu stays open so you can adjust several extensions at once.
 - Open **⋯ → Search history** to repeat or remove a search. **Clear search history** also clears the visited sites used for suggestions.

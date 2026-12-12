@@ -57,11 +57,13 @@ async function runLibraryChecks({ window, activeTab, site, until, click, inspect
   const pageSession = activeTab().view.webContents.session;
   const submissions = [];
   const videoNavigations = [];
+  const mapNavigations = [];
   // This is the final feature check. Keep synthetic searches in the test process.
-  const urls = ['https://duckduckgo.com/*', 'https://www.youtube.com/*', 'https://youtube.com/*'];
+  const urls = ['https://duckduckgo.com/*', 'https://www.youtube.com/*', 'https://youtube.com/*', 'https://maps.google.com/*'];
   pageSession.webRequest.onBeforeRequest({ urls }, ({ url }, respond) => {
     const target = new URL(url);
     if (target.hostname === 'duckduckgo.com') submissions.push(target.searchParams.get('q'));
+    else if (target.hostname === 'maps.google.com') mapNavigations.push(target.href);
     else videoNavigations.push(target.href);
     respond({ cancel: true });
   });
@@ -490,12 +492,21 @@ async function runLibraryChecks({ window, activeTab, site, until, click, inspect
     if (!wasVisible) window.hide();
   }
 
+  services.library.search('maps');
+  services.library.visit('https://www.google.com/maps/place/Test/@47,8,10z?location=hidden');
+  await type('address', 'maps', true);
+  const mapsPopup = await popupContaining('maps.google.com');
+  assert.deepEqual(await selection('address'), ['maps.google.com', 4, 15]);
+  assert.equal(await mapsPopup.webContents.executeJavaScript('document.querySelector(".label").textContent'), 'maps.google.com');
+  await key('address', 'Enter');
+  await until(() => mapNavigations[0] === 'https://maps.google.com/', 'Enter opens Maps without location data');
+
   await menuItem('Search history');
   await until(() => settings.visible('history'), 'reopened search history');
   await settings.click('#clear-history');
   await panels.waitForDialog('Clear search history');
   await panels.respond('Cancel');
-  assert.equal((await readLibrary()).history.length, 2);
+  assert.equal((await readLibrary()).history.length, 3);
   await settings.click('#clear-history');
   await panels.waitForDialog('Clear search history');
   await panels.respond('Clear history');

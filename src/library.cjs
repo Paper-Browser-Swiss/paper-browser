@@ -7,6 +7,9 @@ const LIBRARY_LIMIT = 300;
 const PAGE_LIMIT = 2500;
 const ADDRESS_LIMIT = 16_384;
 const YOUTUBE = 'https://www.youtube.com';
+const GOOGLE_MAPS = 'https://maps.google.com';
+// Google also serves Maps under /maps on its main and regional search hosts.
+const mapsPage = /^https:\/\/(?:www\.)?google\.(?:com|(?:co\.|com\.)?[a-z]{2})\/maps(?:[/?#]|$)/;
 
 const fold = (text) => text.normalize('NFKC').toLowerCase();
 const words = (text) => text.split(/[^\p{L}\p{N}]+/u);
@@ -40,6 +43,8 @@ function completion(text, typed) {
 }
 
 class Library {
+  #mapsPageCached;
+
   constructor(file) {
     this.file = file;
     this.favorites = [];
@@ -90,6 +95,7 @@ class Library {
     this.favorites = favorites;
     this.history = history;
     this.visited = visited;
+    if (this.pages !== pages) this.#mapsPageCached = undefined;
     this.pages = pages;
     this.dismissedSuggestions = dismissedSuggestions;
     this.revision++;
@@ -141,15 +147,23 @@ class Library {
     this.#write(this.favorites, this.history, this.visited, this.pages, dismissed);
   }
 
-  visit(address, title = '') {
+  visit(address, title = '', redirectedFrom) {
     const url = webURL(address);
     if (!url || url.href.length > ADDRESS_LIMIT) return;
     const { origin } = url;
     const used = Date.now();
-    const latest = this.visited[0];
-    const known = this.visited.find((entry) => entry.origin === origin);
-    const visited = latest?.origin === origin && used - latest.used < 60_000 ? this.visited :
-      [{ ...known, origin, used }, ...this.visited.filter((entry) => entry !== known)].slice(0, LIBRARY_LIMIT);
+    let visited = this.visited;
+    const remember = (origin) => {
+      const latest = visited[0];
+      if (latest?.origin === origin && used - latest.used < 60_000) return;
+      const known = visited.find(entry => entry.origin === origin);
+      visited = [{ ...known, origin, used }, ...visited.filter(entry => entry !== known)].slice(0, LIBRARY_LIMIT);
+    };
+    // Keep the original host available for completion without creating a second history page.
+    if (redirectedFrom && redirectedFrom !== origin && webURL(redirectedFrom)?.origin === redirectedFrom) {
+      remember(redirectedFrom);
+    }
+    remember(origin);
     const previous = this.pages[0];
     const repeat = previous?.url === url.href && used - previous.used < 60_000;
     const name = title.trim().slice(0, 256) || url.hostname;
@@ -177,8 +191,13 @@ class Library {
     return this.history.some(({ query }) => /^youtube$/i.test(query.trim()));
   }
 
+  #hasMapsPage() {
+    return this.#mapsPageCached ??= this.pages.some(({ url }) => mapsPage.test(url));
+  }
+
   resolveSite(origin) {
     if (this.visited.some((item) => item.origin === origin) ||
+        (origin === GOOGLE_MAPS && this.#hasMapsPage()) ||
         (origin === YOUTUBE && this.#hasYouTubeSearch())) return new URL('/', origin).href;
     return null;
   }
@@ -319,9 +338,12 @@ class Library {
     };
     const withoutPadding = term === term.trim();
     // Only the first six matches at any rank can reach the dropdown. Preserve source order within each rank.
+    const hostMatches = [];
     const ranked = [[], [], [], []];
     const offer = (rank, kind, id, label, hint, text) => {
-      const matches = ranked[rank];
+      // Keep exact host labels visible even when six bookmark titles match the same search.
+      const matches = kind !== 'search' && !query.includes('.') && text.startsWith(query + '.')
+        ? hostMatches : ranked[rank];
       if (!matches || matches.length === 6 || this.dismissedSuggestions.has(suggestionKey({ kind, id }))) return;
       matches.push({ id, kind, label, hint, inline: withoutPadding ? completion(text, term) : '' });
     };
@@ -334,6 +356,7 @@ class Library {
         offer(rank, 'favorite', entry.id, entry.title, site, site);
       }
       const origins = this.visited.map(({ origin }) => origin);
+      if (!origins.includes(GOOGLE_MAPS) && this.#hasMapsPage()) origins.push(GOOGLE_MAPS);
       if (this.#hasYouTubeSearch() && !origins.some((origin) => displaySite(origin, '') === 'youtube.com')) {
         origins.push(YOUTUBE);
       }
@@ -346,7 +369,7 @@ class Library {
     for (const { id, query: text } of this.history) {
       offer(score(searchField(text)), 'search', id, text, 'Search history', text);
     }
-    return ranked.flat().slice(0, 6);
+    return hostMatches.concat(...ranked).slice(0, 6);
   }
 }
 

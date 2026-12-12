@@ -120,6 +120,58 @@ async function checkReopenTab(services, site, until) {
   }
 }
 
+async function checkDestinationSuggestions(services, site, until) {
+  const maps = site.replace('www.', 'maps.');
+  const browser = await services.open({ hidden: true, tabs: [site + '/search?q=maps'] });
+  const { activeTab, window } = browser;
+  const ui = window.webContents;
+  const { library } = services;
+  try {
+    const privateBrowser = await services.open({ hidden: true, privateMode: true,
+      tabs: [maps + '/lookup?location=hidden'] });
+    try {
+      await until(() => privateBrowser.activeTab().url === site + '/map-view' &&
+        privateBrowser.activeTab().committed, 'private redirect');
+      assert.equal(library.resolveSite(maps), null, 'private destinations stay private');
+    } finally {
+      privateBrowser.window.close();
+    }
+    const unrelated = site.replace('www.paper.test', '127.0.0.1');
+    await activeTab().view.webContents.loadURL(unrelated + '/lookup?location=hidden');
+    assert.equal(library.resolveSite(unrelated), null, 'skip cross-site redirect origins');
+    library.search('maps');
+    await activeTab().view.webContents.loadURL(site + '/search?q=maps');
+    await activeTab().view.webContents.executeJavaScript('document.getElementById("result").click()', true);
+    await until(() => activeTab().url === site + '/map-view' && activeTab().committed && !activeTab().loading,
+      'redirected search result');
+    assert.equal(library.resolveSite(maps), maps + '/');
+    library.flush();
+    assert.ok(JSON.parse(fs.readFileSync(library.file, 'utf8')).visited.some(entry => entry.origin === maps));
+    assert.equal(library.resolveSite(site.replace('www.', 'redirect.')), null, 'skip intermediate hosts');
+    assert.ok(!library.pages.some(entry => entry.url.includes('location=hidden')));
+    browser.perform('new');
+    await ui.executeJavaScript(`(() => {
+      const input = document.getElementById('address');
+      input.focus();
+      input.value = 'maps';
+      input.setSelectionRange(4, 4);
+      input.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText' }));
+    })()`);
+    const host = new URL(maps).host;
+    await until(async () => await ui.executeJavaScript('document.getElementById("address").value') === host,
+      'inline completion for a redirected site');
+    assert.deepEqual(await ui.executeJavaScript(`(() => {
+      const input = document.getElementById('address');
+      return [input.selectionStart, input.selectionEnd];
+    })()`), [4, host.length]);
+    await ui.executeJavaScript(`document.getElementById('address').dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))`);
+    await until(() => activeTab().url === maps + '/' && activeTab().committed, 'Enter opens the completed origin');
+  } finally {
+    window.close();
+  }
+}
+
 async function checkMemorySaver(services, site, until) {
   const browser = await services.open({ hidden: true, tabs: [site] });
   const first = browser.activeTab();
@@ -225,6 +277,7 @@ async function desktopChecks({ services, site, until, inspect }) {
   const initialViews = webContents.getAllWebContents().length;
   await checkTabClose(services, until);
   await checkReopenTab(services, site, until);
+  await checkDestinationSuggestions(services, site, until);
   await checkMemorySaver(services, site, until);
   await checkImageMenu(services, site, until);
   const tabs = Array.from({ length: 100 }, (_, index) => site + '/restored-' + index);
