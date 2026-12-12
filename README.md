@@ -2,9 +2,20 @@
 
 Paper is a browser for Windows, macOS and Linux built on Chromium via Electron. It has visible tabs, a compact address row, and a themed local start page. Paper is in beta.
 
+**[Download the latest beta](https://github.com/Paper-Browser-Swiss/paper-browser/releases)** · [Installation details](docs/DESKTOP.md#build-and-run)
+
+## Screenshots
+
+![Paper on Windows with the blue theme, three tabs and five sample favorites on the start page](docs/screenshots/start-page.png)
+
+<p align="center">
+  <a href="docs/screenshots/appearance.png"><img src="docs/screenshots/appearance.png" width="49%" alt="Appearance settings in dark mode with the green theme selected"></a>
+  <a href="docs/screenshots/private-window.png"><img src="docs/screenshots/private-window.png" width="49%" alt="A pink private browsing window with the Private badge beside the address bar"></a>
+</p>
+
 ## Use Paper
 
-- Download the Windows x64 installer, the macOS disk image for Apple silicon or Intel, or the Linux x64 AppImage. Choose the latest beta for your platform. [Paper releases](https://github.com/Paper-Browser-Swiss/paper-browser/releases) · [Installation details](docs/DESKTOP.md#build-and-run)
+- Choose the Windows x64 installer, the macOS disk image for Apple silicon or Intel, or the Linux x64 AppImage.
 - Type a website or search into either address field. Google is the default. Change it in **Paper menu → Settings** to DuckDuckGo, Brave Search, or Bing.
 - Open `paper://settings/` from the address bar or press **Ctrl+,**. The sidebar brings together browser preferences, bookmarks, history, downloads, and extensions. You can open any section directly, such as `paper://settings/bookmarks`.
 - Use **Search settings** to find controls across sections, including settings for features that are turned off. Paper keeps those values for the next time you enable the feature.
