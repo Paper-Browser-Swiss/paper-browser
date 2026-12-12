@@ -1840,7 +1840,10 @@ async function createBrowserWindow(services, options = {}) {
       await saveText(window, 'Paper bookmarks.html', writeBookmarks(library.favorites));
     } else if (action === 'import-passwords') {
       const data = await chooseText(window, ['csv', 'json'], t('Browser data'));
-      if (data) notice(t('Imported {count} saved logins.', { count: await services.vault.import(readLogins(data.text, data.file)) }));
+      if (data) {
+        notice(t('Imported {count} saved logins.', { count: await services.vault.import(readLogins(data.text, data.file)) }));
+        if (panel === 'passwords') await passwords.showSaved();
+      }
     } else if (action === 'export-passwords') {
       const { response } = await dialogs.show({ title: 'Export passwords', message: 'Export a readable copy of your passwords?',
         detail: 'Anyone with access to the export can read the passwords. Keep it in a secure location.',

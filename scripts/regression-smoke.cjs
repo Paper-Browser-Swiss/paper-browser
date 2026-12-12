@@ -289,3 +289,18 @@ checks[15] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
   await dialogs.respond('Site settings');
   await until(async () => await address() === 'paper://settings/site/' + encodeURIComponent(site), 'site settings');
 };
+
+checks[16] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+  const picker = require('electron').dialog;
+  const original = picker.showOpenDialog;
+  const csv = path.join(profile, 'fixture.csv');
+  fs.writeFileSync(csv, 'url,username,password\nhttps://login.example.test/,example,synthetic\n');
+  picker.showOpenDialog = async () => ({ canceled: false, filePaths: [csv] });
+  try {
+    const se = await settings('passwords');
+    await click(se, '[data-action=import-passwords]');
+    await until(() => se('document.querySelectorAll("#password-list li").length === 1'), 'imported login');
+  } finally {
+    picker.showOpenDialog = original;
+  }
+};
