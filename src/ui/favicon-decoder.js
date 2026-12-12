@@ -36,6 +36,25 @@ window.normalizeFavicon = async (source, size) => {
   }
 };
 
+window.exportImage = async (source, jpeg) => {
+  const image = await loadIcon(source);
+  try {
+    const width = image.naturalWidth || image.width;
+    const height = image.naturalHeight || image.height;
+    if (!width || !height || width * height > 32_000_000) return null;
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext('2d');
+    if (jpeg) {
+      context.fillStyle = '#fff';
+      context.fillRect(0, 0, width, height);
+    }
+    context.drawImage(image, 0, 0, width, height);
+    return canvas.toDataURL(jpeg ? 'image/jpeg' : 'image/png', .94);
+  } finally { image.close?.(); }
+};
+
 window.normalizeWallpaper = async (source, maxSide) => {
   let image;
   try {

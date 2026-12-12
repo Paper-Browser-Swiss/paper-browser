@@ -99,7 +99,25 @@ function showMenuLevel(focusLabel, focusAction, enterSubmenu = false) {
     });
     actions.append(back);
   }
-  for (const { label, type, enabled, accelerator, checked, children, action, pin, icon } of entries) {
+  for (const { label, type, enabled, accelerator, checked, children, action, pin, icon, formats } of entries) {
+    if (formats) {
+      const row = document.createElement('div');
+      row.className = 'image-formats';
+      const title = document.createElement('span');
+      title.textContent = label;
+      row.append(title);
+      for (const format of formats) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.setAttribute('role', 'menuitem');
+        button.setAttribute('aria-label', label + ' ' + format.label);
+        button.textContent = format.label;
+        button.addEventListener('click', () => choose(format.action));
+        row.append(button);
+      }
+      actions.append(row);
+      continue;
+    }
     if (type === 'separator') {
       actions.append(document.createElement('hr'));
       continue;
@@ -198,6 +216,7 @@ window.paperDialog.onContent((content) => {
   document.documentElement.dataset.theme = content.theme;
   sheet.style.setProperty('--tab-row-height', `${content.top}px`);
   sheet.classList.toggle('menu', Boolean(content.menu || content.protection));
+  sheet.classList.toggle('page-menu', Boolean(content.point));
   if (!content.menu) {
     actions.removeAttribute('role');
     actions.removeAttribute('tabindex');
@@ -238,6 +257,11 @@ window.paperDialog.onContent((content) => {
     actions.setAttribute('role', 'menu');
     menuLevels = [{ entries: content.menu, title: content.title }];
     showMenuLevel(undefined, focusAction);
+    if (content.point) {
+      const { x, y } = content.point;
+      sheet.style.setProperty('--page-x', Math.max(8, Math.min(x, innerWidth - sheet.offsetWidth - 8)) + 'px');
+      sheet.style.setProperty('--page-y', Math.max(8, Math.min(y, innerHeight - sheet.offsetHeight - 8)) + 'px');
+    }
     return;
   }
   fields.replaceChildren(...(content.fields || []).map(({ label, value, maxLength, required, password }, index) => {

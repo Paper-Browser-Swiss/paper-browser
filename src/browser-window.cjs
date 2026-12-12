@@ -5,6 +5,7 @@ const {
   app, BrowserWindow, Menu, WebContentsView, clipboard, dialog, ipcMain, screen, shell,
 } = require('electron');
 const { getPageFilters, siteKey } = require('./privacy.cjs');
+const { imageActions, saveImage } = require('./image-save.cjs');
 const { TabHoverCard, tabMemory } = require('./tab-hover-card.cjs');
 const { resolveAddress, searchTarget, webURL, SEARCH_ENGINES, isSearchEngine } = require('./urls.cjs');
 const { DEFAULT_THEME, DEFAULT_THEME_MODE, ERROR_PAGE_ZOOM, SETTINGS_PAGE_ZOOM, appearanceTheme, validateSetting } = require('./settings.cjs');
@@ -754,11 +755,30 @@ async function createBrowserWindow(services, options = {}) {
     })()`).catch(() => {});
   }
 
-  function pageMenu(tab, { x, y, linkURL, selectionText, isEditable, formControlType }) {
+  function pageMenu(tab, params) {
+    const { x, y, linkURL, selectionText, isEditable, formControlType } = params;
     const page = contents(tab);
     if (tab !== activeTab() || panel || !page || page.isDestroyed() || closing) return;
     const link = webURL(linkURL)?.href;
     const items = [];
+    const image = imageActions(params);
+    if (image) {
+      const navigation = tab.navigation;
+      const save = async format => {
+        if (tab !== activeTab() || navigation !== tab.navigation || page.isDestroyed()) return;
+        try {
+          const saved = await saveImage({ window, page, source: image, format, x, y,
+            decoderPreferences: { ...tabSettings, session: iconSession },
+            dangerous: url => services.protection.dangerous(url) });
+          if (saved && !closing) notice('Image saved');
+        } catch { if (!closing) notice('Paper couldn’t save this image in that format.'); }
+      };
+      items.push({ label: 'Save image as', click: () => save() });
+      if (image.convert) items.push({ label: 'Download as', formats: ['jpg', 'png'].map(format => ({
+        label: format.toUpperCase(), click: () => save(format),
+      })) });
+      items.push({ type: 'separator' });
+    }
     if (link) {
       items.push(
         { label: 'Open link in new tab', click: () => addTab(link, false) },
@@ -788,7 +808,18 @@ async function createBrowserWindow(services, options = {}) {
       if (!page.isDevToolsOpened()) page.openDevTools({ mode: 'bottom' });
       page.inspectElement(Math.round(x), Math.round(y));
     } });
-    Menu.buildFromTemplate(items).popup({ window });
+    if (image) {
+      const editLabels = { cut: 'Cut', copy: 'Copy', paste: 'Paste', selectAll: 'Select all' };
+      for (const item of items) {
+        if (!item.role) continue;
+        const role = item.role;
+        item.label = editLabels[role];
+        item.enabled = params.editFlags?.['can' + role[0].toUpperCase() + role.slice(1)] !== false;
+        item.click = () => { if (!page.isDestroyed()) page[role](); };
+      }
+      const bounds = tab.view.getBounds();
+      showMenu(items, { x: x + bounds.x, y: y + bounds.y }, null);
+    } else Menu.buildFromTemplate(items).popup({ window });
   }
 
   function closeFind() {
@@ -1307,12 +1338,13 @@ async function createBrowserWindow(services, options = {}) {
   function showMenu(items, position, toolbarButton = 'menu') {
     const actions = [];
     const pinActions = new Set();
-    const describe = (entries) => entries.map(({ label, type, enabled, accelerator, checked, click, submenu, art, pin }) => {
+    const describe = (entries) => entries.map(({ label, type, enabled, accelerator, checked, click, submenu, art, pin, formats }) => {
       const item = {
         label, type, enabled: enabled !== false, checked,
         accelerator: isMac ? accelerator?.replace(/^(?:CmdOr)?Ctrl[+]/, '⌘').replace('Shift+', '⇧') :
           accelerator?.replace(/^CmdOrCtrl/, 'Ctrl'),
         children: submenu && describe(submenu),
+        formats: formats && describe(formats),
         action: enabled !== false && click ? actions.push(click) - 1 : undefined,
       };
       if (pin) {
@@ -1331,7 +1363,8 @@ async function createBrowserWindow(services, options = {}) {
     });
     const menu = describe(items);
     const right = Number.isFinite(position) ? Math.max(8, Math.round(position)) : 8;
-    void dialogs.show({ title: 'Paper menu', toolbarButton, menu, right, buttons: Array(actions.length + 1).fill(''),
+    void dialogs.show({ title: 'Paper menu', toolbarButton, menu, right, point: toolbarButton ? undefined : position,
+      buttons: Array(actions.length + 1).fill(''),
       cancelId: actions.length, onMenuAction: (response) => {
         if (closing || !pinActions.has(response)) return false;
         actions[response]();

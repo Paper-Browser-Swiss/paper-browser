@@ -23,6 +23,18 @@ dialog.menu {
   scrollbar-width: thin;
 }
 dialog.menu::backdrop { background: transparent; }
+dialog.menu.page-menu { inset: var(--page-y, 8px) auto auto var(--page-x, 8px); max-height: calc(100vh - 16px); }
+.image-formats { display: flex; align-items: center; gap: 3px; padding: 1px 4px 1px 9px; }
+.image-formats > span { flex: 1; color: var(--muted); font-size: 13px; }
+.menu #sheet-actions .image-formats button {
+  min-height: 25px;
+  padding: 4px 10px;
+  background: var(--field);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 650;
+}
+.menu #sheet-actions .image-formats button:is(:hover, :focus-visible) { background: var(--highlight); }
 dialog.site-panel {
   inset: calc(var(--tab-row-height) + 42px) auto auto clamp(8px, var(--site-left), calc(100vw - 376px));
   margin: 0;

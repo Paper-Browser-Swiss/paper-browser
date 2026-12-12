@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
-const { nativeImage, powerMonitor, webContents } = require('electron');
+const { app, dialog, nativeImage, powerMonitor, webContents } = require('electron');
+const { dialogChecks } = require('./dialog-smoke.cjs');
 const path = require('node:path');
 const fs = require('node:fs');
 const { shouldBlock } = require('../src/privacy.cjs');
@@ -87,6 +88,57 @@ async function checkMemorySaver(services, site, until) {
   }
 }
 
+async function checkImageMenu(services, site, until) {
+  const browser = await services.open({ hidden: true, tabs: [site] });
+  const panels = dialogChecks(browser.window, until);
+  const saveDialog = dialog.showSaveDialog;
+  const pathFor = name => path.join(app.getPath('userData'), name);
+  dialog.showSaveDialog = async (_window, options) => ({ canceled: false, filePath: pathFor(options.defaultPath) });
+  try {
+    await until(() => browser.activeTab().committed && !browser.activeTab().loading, 'image page loaded');
+    const page = browser.activeTab().view.webContents;
+    const show = async srcURL => {
+      page.emit('context-menu', {}, { mediaType: 'image', hasImageContents: true, srcURL, x: 600, y: 380 });
+      await panels.waitForDialog('Paper menu');
+      return panels.view().webContents;
+    };
+    for (const format of ['jpg', 'png']) {
+      const menu = await show(site + '/site-icon.svg');
+      assert.equal(await menu.executeJavaScript('document.querySelectorAll(".image-formats button").length'), 2);
+      await panels.respond(format.toUpperCase());
+      const file = pathFor('site-icon.' + format);
+      await until(() => fs.existsSync(file) && fs.statSync(file).size > 0, 'converted ' + format);
+      const data = fs.readFileSync(file);
+      assert.equal(data.subarray(0, 2).toString('hex'), format === 'png' ? '8950' : 'ffd8');
+      assert.deepEqual(nativeImage.createFromBuffer(data).getSize(), { width: 32, height: 32 });
+      fs.unlinkSync(file);
+    }
+    const embedded = await page.executeJavaScript(`(async () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 27; canvas.height = 12;
+      const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/webp'));
+      return [canvas.toDataURL('image/webp'), URL.createObjectURL(blob)];
+    })()`);
+    for (const url of embedded) {
+      await show(url);
+      await panels.respond('PNG');
+      const file = pathFor('image.png');
+      await until(() => fs.existsSync(file) && fs.statSync(file).size > 0, 'converted embedded image');
+      assert.deepEqual(nativeImage.createFromBuffer(fs.readFileSync(file)).getSize(), { width: 27, height: 12 });
+      fs.unlinkSync(file);
+    }
+    const menu = await show(site + '/photo.JPEG?size=2');
+    assert.equal(await menu.executeJavaScript('document.querySelector(".image-formats") === null'), true);
+    let original;
+    page.downloadURL = url => { original = url; };
+    await panels.respond('Save image as');
+    assert.equal(original, site + '/photo.JPEG?size=2');
+  } finally {
+    dialog.showSaveDialog = saveDialog;
+    browser.window.close();
+  }
+}
+
 async function desktopChecks({ services, site, until, inspect }) {
   const font = "document.fonts.load('16px PaperSymbols').then(faces => faces.length)";
   assert.equal(await inspect(font), 1);
@@ -98,6 +150,7 @@ async function desktopChecks({ services, site, until, inspect }) {
   const initialViews = webContents.getAllWebContents().length;
   await checkTabClose(services, until);
   await checkMemorySaver(services, site, until);
+  await checkImageMenu(services, site, until);
   const tabs = Array.from({ length: 100 }, (_, index) => site + '/restored-' + index);
   const browser = await services.open({ hidden: true, restoring: true, tabs, activeIndex: 9 });
   try {

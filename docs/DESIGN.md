@@ -78,6 +78,10 @@ Private windows mix each theme with violet, use a dark tab strip and mark the se
 
 The packaged app registers New Window, New Private Window and up to five recently closed web tabs or windows. Windows shows hostnames and tab counts. Shortcut arguments contain random IDs. The corresponding URLs use Windows local encryption and expire after 15 minutes. Paper refreshes the list on launch, while running, on history clearing and at shutdown. Windows may display cached entries until the next launch. Expired IDs cannot restore tabs. Private pages never enter the list.
 
+## Images
+
+Right-click an image to save the original through Chromium. For graphics other than known PNG or JPEG files, Paper places JPG and PNG buttons next to a noninteractive “Download as” label. Conversion is local, uses the original image dimensions and saves a single frame. PNG preserves transparency and JPG uses a white background. Conversion is limited to 32 MiB of source data and 32 megapixels. A protected canvas may prevent export.
+
 ## Mark and type
 
 Paper’s Compact mark is an upward-right plane with a broad fold. The larger filled silhouette keeps the two wings distinct at taskbar sizes. The Windows executable, installer, shortcuts and running windows always use the blue body (`#2878F1`) and cyan upper wing (`#80CCFF`), even after a theme change. The start page pairs the themed mark with the upright Paper wordmark. Settings, Paper’s own tabs and notices use the themed plane alone. [Windows app icons](https://learn.microsoft.com/en-us/windows/apps/design/style/iconography/app-icon-design)
