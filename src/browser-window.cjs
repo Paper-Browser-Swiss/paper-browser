@@ -667,6 +667,14 @@ async function createBrowserWindow(services, options = {}) {
     publish();
   }
 
+  function recordVisit(url, title, redirectedFrom) {
+    const revision = library.revision;
+    library.visit(url, title, redirectedFrom);
+    if (revision !== library.revision) {
+      for (const entry of services.allWindows()) entry.refreshHistory();
+    }
+  }
+
   function createView(tab, existingView, webContents) {
     const view = existingView || new WebContentsView({
       ...(webContents && { webContents }),
@@ -739,7 +747,7 @@ async function createBrowserWindow(services, options = {}) {
           const redirectedFrom = requestedOrigin && requestedOrigin !== tab.siteOrigin &&
             new URL(requestedOrigin).protocol === new URL(url).protocol &&
             siteKey(requestedOrigin) === tab.siteDomain ? requestedOrigin : undefined;
-          library.visit(url, tab.title, redirectedFrom);
+          recordVisit(url, tab.title, redirectedFrom);
         } catch {
           // Search and navigation continue when the local history is unavailable.
         }
@@ -749,7 +757,7 @@ async function createBrowserWindow(services, options = {}) {
       if (isMainFrame) {
         setNavigation(tab, url, false);
         if (!privateMode && !tab.source && webURL(url)) {
-          try { library.visit(url, tab.title); } catch { /* A profile error must leave the page usable. */ }
+          try { recordVisit(url, tab.title); } catch { /* A profile error must leave the page usable. */ }
         }
       }
     });
@@ -776,7 +784,7 @@ async function createBrowserWindow(services, options = {}) {
       }
       if (!tab.source && !tab.favicon) refreshTabFavicon(tab);
       if (!privateMode && !tab.source && tab.committed && webURL(tab.url)) {
-        try { library.visit(tab.url, tab.title); } catch { /* Continue browsing if history cannot be written. */ }
+        try { recordVisit(tab.url, tab.title); } catch { /* Continue browsing if history cannot be written. */ }
       }
       publish();
       if (!tab.source) checkSubmittedLogin(tab);
@@ -2750,6 +2758,7 @@ async function createBrowserWindow(services, options = {}) {
   }
 
   const api = {
+    refreshHistory() { if (!privateMode && panel === 'history') publish(); },
     refreshPasswords() { void passwords.showSaved(); },
     clearProfile() { sendSettings('paper:profile-cleared'); },
     forgetClosed() { closedTabs.length = 0; },

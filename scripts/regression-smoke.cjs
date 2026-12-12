@@ -521,3 +521,13 @@ checks[32] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
   assert.equal(hidden.getZoomFactor(), settingsPage(other).getZoomFactor());
   other.window.close();
 };
+
+checks[33] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+  const other = await open();
+  const history = await settings('history', other);
+  await nav(site + '/one');
+  await until(() => history('document.querySelector("#visited-pages").innerText.includes("/one")'));
+  await js('history.pushState({}, "", "/two")');
+  await until(() => history('document.querySelector("#visited-pages").innerText.includes("/two")'));
+  other.window.close();
+};
