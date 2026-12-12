@@ -531,3 +531,14 @@ checks[33] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
   await until(() => history('document.querySelector("#visited-pages").innerText.includes("/two")'));
   other.window.close();
 };
+
+checks[44] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+  await nav(site + '/one');
+  await input(ux, 'address', 'draft query');
+  await ux('document.getElementById("address").select()');
+  for (const type of ['mouseDown', 'mouseUp']) page().sendInputEvent({ type, x: 10, y: 220, button: 'left', clickCount: 1 });
+  await until(() => ux('document.activeElement.id !== "address"'));
+  assert.equal(await address(), 'draft query');
+  await js('document.querySelector("#link").click()');
+  await until(async () => await address() === site + '/next');
+};

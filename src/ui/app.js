@@ -10,6 +10,7 @@ let formatCount;
 const act = (name, value) => window.paper.action(name, value);
 let currentState;
 let addressEdited = false;
+let addressEditURL;
 let displayedPrefix;
 function tintAddressPrefix() {
   const prefix = !addressEdited && !currentState?.active.document &&
@@ -453,7 +454,11 @@ for (const id of ['protection', 'extension-menu', 'menu']) {
   });
 }
 
-address.addEventListener('input', () => { addressEdited = true; tintAddressPrefix(); });
+address.addEventListener('input', () => {
+  if (!addressEdited) addressEditURL = currentState?.active.url;
+  addressEdited = true;
+  tintAddressPrefix();
+});
 address.addEventListener('focus', () => { if (!addressEdited) address.select(); });
 address.addEventListener('blur', () => {
   if (!addressEdited) address.scrollLeft = 0;
@@ -472,7 +477,7 @@ window.paper.onBlurAddress(() => {
   // The page and toolbar have separate documents, so page clicks can leave a DOM selection behind.
   if (document.activeElement !== address) return;
   discardCompletion(address);
-  if (addressEdited) {
+  if (addressEdited && addressEditURL !== currentState.active.url) {
     addressEdited = false;
     address.value = currentState.settingsURL || currentState.active.document || currentState.active.url || '';
     tintAddressPrefix();
