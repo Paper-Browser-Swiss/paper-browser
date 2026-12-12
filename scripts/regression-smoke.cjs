@@ -85,7 +85,9 @@ async function checkRegression({ services: s, window: win, activeTab: tab }) {
   }
 }
 
-function prepare({ state, requestedLinks }) {
+let exitTypes;
+function prepare({ state, requestedLinks, exitDataTypes }) {
+  exitTypes = exitDataTypes;
   if (process.env.PAPER_CHECK === '1') {
     state.write([{ tabs: ['paper://settings/appearance', ''], activeIndex: 1 }, { tabs: ['paper://settings/about'] }]);
     requestedLinks.push('http://www.paper.test:1/from-mail');
@@ -182,4 +184,14 @@ checks[6] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settin
   act('setting', { name: 'clearExitHistory', value: true });
   s.saveSession();
   assert.ok(!fs.existsSync(file));
+};
+
+checks[7] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+  await nav(site.replace('www.paper.test', '127.0.0.1') + '/test');
+  await js('(async()=>{const dir=await navigator.storage.getDirectory();await dir.getFileHandle("sample",{create:true});return true})()');
+  const exists = () => js('navigator.storage.getDirectory().then(d=>d.getFileHandle("sample")).then(()=>true,()=>false)');
+  assert.equal(await exists(), true);
+  assert.deepEqual(exitTypes({ clearExitCookies: false }), ['cache']);
+  await b.browsing.clearData({ dataTypes: exitTypes({}) });
+  assert.equal(await exists(), false);
 };

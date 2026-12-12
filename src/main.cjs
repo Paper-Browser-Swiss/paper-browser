@@ -93,6 +93,15 @@ function recoverStartupLinks(file) {
   }
 }
 
+function exitDataTypes(options) {
+  const types = [];
+  if (options.clearExitCookies !== false) {
+    types.push('cookies', 'indexedDB', 'localStorage', 'serviceWorkers', 'fileSystems', 'webSQL', 'backgroundFetch');
+  }
+  if (options.clearExitCache !== false) types.push('cache');
+  return types;
+}
+
 async function start() {
   if (process.platform === 'darwin') {
     Menu.setApplicationMenu(Menu.buildFromTemplate([
@@ -150,7 +159,7 @@ async function start() {
     preserveStartupLinks = undefined;
     recoverStartupLinks(pendingLinks);
   }
-  if (smokeTest && process.env.PAPER_CHECK) require('../scripts/regression-smoke.cjs').prepare({ state, requestedLinks });
+  if (smokeTest && process.env.PAPER_CHECK) require('../scripts/regression-smoke.cjs').prepare({ state, requestedLinks, exitDataTypes });
   const restored = recovery.windows?.length ? recovery.windows :
     settings.restoreSession !== false ? state.read() : [];
   const wheelZoomPreload = { type: 'frame', filePath: path.join(__dirname, 'page-zoom-preload.cjs') };
@@ -383,9 +392,7 @@ async function start() {
     if (settings.clearOnExit && !exitCleaned) {
       event.preventDefault();
       exitCleaned = true;
-      const dataTypes = [];
-      if (settings.clearExitCookies !== false) dataTypes.push('cookies', 'indexedDB', 'localStorage', 'serviceWorkers');
-      if (settings.clearExitCache !== false) dataTypes.push('cache');
+      const dataTypes = exitDataTypes(settings);
       try { if (settings.clearExitHistory) library.clearHistory(); } catch { /* Shutdown still proceeds. */ }
       (dataTypes.length ? regular.clearData({ dataTypes }) : Promise.resolve())
         .catch((error) => console.warn('Paper could not clear site data:', error.message)).finally(() => app.quit());
