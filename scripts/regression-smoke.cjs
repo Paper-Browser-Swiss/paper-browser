@@ -281,3 +281,11 @@ checks[14] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
   await until(() => b.snapshot().tabs.length === 2 && tab().committed && tab().title === 'Received', 'native new-tab POST');
   assert.equal(page().getURL(), site + '/submit');
 };
+
+checks[15] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+  await nav(site + '/article?' + 'a'.repeat(2300));
+  act('connection', 20);
+  await dialogs.waitForDialog('Site information');
+  await dialogs.respond('Site settings');
+  await until(async () => await address() === 'paper://settings/site/' + encodeURIComponent(site), 'site settings');
+};

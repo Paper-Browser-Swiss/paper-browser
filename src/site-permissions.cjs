@@ -12,7 +12,8 @@ const sitePermissions = Object.freeze({
 });
 
 function siteOrigin(value) {
-  return typeof value === 'string' && value.length <= 2048 ? webURL(value)?.origin : undefined;
+  const origin = typeof value === 'string' && webURL(value)?.origin;
+  return origin && origin.length <= 2048 ? origin : undefined;
 }
 
 function permissionValue(settings, origin, id) {
