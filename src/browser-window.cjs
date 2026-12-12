@@ -2201,6 +2201,7 @@ async function createBrowserWindow(services, options = {}) {
         notice('Saved autofill details on this PC.');
       } else {
         await services.autofill.clear();
+        for (const entry of services.allWindows()) entry.clearProfile();
         profile = {};
         notice('Removed saved autofill details.');
       }
@@ -2721,6 +2722,7 @@ async function createBrowserWindow(services, options = {}) {
   }
 
   const api = {
+    clearProfile() { sendSettings('paper:profile-cleared'); },
     forgetClosed() { closedTabs.length = 0; },
     resetSessionTabs, finishClearing() { clearing = false; },
     openInTab: url => addTab(url),

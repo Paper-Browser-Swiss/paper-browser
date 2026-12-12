@@ -279,6 +279,11 @@
     byId('about-title').focus({ preventScroll: true });
   });
 
+  window.paper.onProfileCleared(() => {
+    clearProfileFields();
+    if (state?.panel === 'autofill') profileSource = {};
+  });
+
   window.paper.onHidden(() => {
     if (state?.panel === 'autofill') clearProfileFields();
     if (state?.panel === 'passwords') showPasswords(false);

@@ -208,3 +208,14 @@ checks[8] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settin
     await until(() => execute('!document.getElementById("home").hidden && !document.getElementById("search").value'));
   }
 };
+
+checks[9] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+  await s.autofill.save({ name: 'Sample', 'cc-number': '4111111111111111', 'cc-exp-month': '11', 'cc-exp-year': '2030' });
+  const first = await settings('autofill');
+  const second = await settings('autofill', await open());
+  const length = 'document.querySelector("[name=cc-number]").value.length';
+  await until(async () => await second(length) === 16);
+  await click(first, '#clear-profile');
+  await until(async () => await second(length) === 0);
+  assert.deepEqual(await s.autofill.read(), {});
+};
