@@ -268,6 +268,12 @@
     profile.reset();
   }
 
+  window.paper.onFocusAbout(() => {
+    settingsSearch.clear();
+    byId('settings-content').scrollTop = 0;
+    byId('about-title').focus({ preventScroll: true });
+  });
+
   window.paper.onHidden(() => {
     if (state?.panel === 'autofill') clearProfileFields();
     if (state?.panel === 'passwords') showPasswords(false);
@@ -383,9 +389,12 @@
       if (focusedAction) [...list.querySelectorAll('button')].find((control) =>
         control.dataset.extensionAction === focusedAction)?.focus();
     }
-    byId('paper-version').textContent = 'Version ' + state.version;
-    if (state.repository) repository.href = state.repository;
-    byId('paper-beta-note').hidden = !state.version.includes('-beta.');
+    if (state.panel === 'about') {
+      const { chromium, electron } = state.about;
+      byId('paper-version').textContent = `Version ${state.version} · Chromium ${chromium} · Electron ${electron}`;
+      repository.href = state.about.repository;
+      byId('paper-beta-note').hidden = !state.version.includes('-beta.');
+    }
     window.paperLibrary.render(state, previous);
     settingsSearch.update(state);
   });

@@ -278,7 +278,7 @@ async function createBrowserWindow(services, options = {}) {
       },
     };
     if (panel) {
-      if (panel === 'about') state.repository = repository;
+      if (panel === 'about') state.about = { repository, chromium: process.versions.chrome, electron: process.versions.electron };
       const revision = panel === 'bookmarks' ? library.favoritesRevision : library.revision;
       const refresh = reset || sentPanel !== panel || sentPanelRevision !== revision;
       sendSettings('paper:state', {
@@ -1351,21 +1351,11 @@ async function createBrowserWindow(services, options = {}) {
       { label: 'Settings', accelerator: 'Ctrl+,', click: () => showPanel('settings') },
       passwordMenu,
       { label: 'Extensions', enabled: !privateMode, click: () => showPanel('extensions') },
-      { label: 'About Paper', click: () => dialogs.show({
-        title: 'About Paper',
-        message: 'Paper is an open-source project.',
-        detail: app.getVersion().includes('-beta.') ? 'Paper is in beta.' : '',
-        rows: [
-          ['Paper', app.getVersion()],
-          ['Chromium', process.versions.chrome],
-          ['Electron', process.versions.electron],
-        ],
-        buttons: ['View on GitHub', 'Done'],
-        cancelId: 1,
-        defaultId: 1,
-      }).then(({ response }) => {
-        if (response === 0 && !closing) addTab(repository);
-      }) },
+      { label: 'About Paper', click: () => {
+        showPanel('about');
+        // An existing Settings tab may still be displaying search results, even on /about.
+        sendSettings('paper:focus-about');
+      } },
       { type: 'separator' },
       { label: 'Exit', click: () => app.quit() },
     ], position);

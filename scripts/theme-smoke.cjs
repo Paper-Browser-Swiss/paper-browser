@@ -10,7 +10,7 @@ const { Wallpaper } = require('../src/wallpaper.cjs');
 const loadedFont = `document.fonts.ready.then(() =>
   [...document.fonts].some((face) => face.family === 'Inter' && face.status === 'loaded'))`;
 
-async function runThemeChecks({ window, services, inspect, click, openSettings, menuItem, panels, until, tabCount, preference, artifacts, settings, site }) {
+async function runThemeChecks({ window, services, inspect, click, openSettings, menuItem, until, tabCount, preference, artifacts, settings, site }) {
   const capture = async (name) => {
     window.showInactive();
     try {
@@ -107,10 +107,11 @@ async function runThemeChecks({ window, services, inspect, click, openSettings, 
 
   await settings.click('#close-settings');
   await menuItem('About Paper');
-  await panels.waitForDialog('About Paper');
-  assert.equal(await panels.view().webContents.executeJavaScript('document.documentElement.dataset.theme'), 'dark');
-  assert.equal(await panels.view().webContents.executeJavaScript(loadedFont), true, 'local Inter in dialogs');
-  await panels.respond('Done');
+  await until(() => settings.visible('about'), 'About Paper settings');
+  assert.equal(await settings.inspect('document.documentElement.dataset.theme'), 'dark');
+  assert.equal(await settings.inspect(loadedFont), true, 'local Inter on About Paper');
+  await settings.click('#close-settings');
+  await until(() => !settings.page(), 'return from About Paper');
 
   await click('#new-tab');
   await until(() => tabCount(3) && inspect('!document.querySelector("#home").hidden'), 'themed start page');

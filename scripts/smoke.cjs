@@ -529,25 +529,24 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
     page().sendInputEvent({ type: 'keyUp', keyCode: 'Escape' });
     await until(() => !window.isFullScreen() && activeTab().view.getBounds().y === 76, 'restored browser toolbar');
     window.hide();
-    const preview = process.env.PAPER_SMOKE_DIALOG_PREVIEW === '1';
-    if (preview) {
-      window.setTitle('Paper in-window dialog preview');
-      window.show();
-    }
-    await menuItem('About Paper');
-    const about = await panels.waitForDialog('About Paper');
-    assert.equal(about.message, 'Paper is an open-source project.');
-    assert.equal(about.focused, 'Done');
-    assert.equal(about.rows.Paper, app.getVersion());
-    if (app.getVersion().includes('-beta.')) assert.equal(about.detail, 'Paper is in beta.');
-    assert.equal(about.rows.Chromium, process.versions.chrome);
-    assert.equal(BrowserWindow.getAllWindows().length, 1);
-    if (preview) await wait(22_000);
-    await panels.respond('Done');
-    if (preview) window.hide();
     const livePage = activeTab().view;
+    await menuItem('About Paper');
+    await until(() => settings.visible('about'), 'About Paper opens paper://settings/about');
+    const about = settings.page();
+    assert.equal(panels.view(), undefined);
+    assert.equal(await settings.inspect('document.querySelector("#paper-version").textContent'),
+      `Version ${app.getVersion()} · Chromium ${process.versions.chrome} · Electron ${process.versions.electron}`);
+    assert.equal(await settings.inspect('!document.querySelector("#paper-beta-note").hidden'), app.getVersion().includes('-beta.'));
+    await settings.inspect(`const query = document.querySelector('#settings-query');
+      query.value = 'search'; query.dispatchEvent(new Event('input'));`);
+    await menuItem('About Paper');
+    await until(() => settings.visible('about'), 'About Paper clears an existing Settings search');
+    assert.equal(settings.page(), about, 'reuses the Settings tab');
+    assert.equal(await tabCount(2), true);
+    assert.equal(BrowserWindow.getAllWindows().length, 1);
     assert.equal(await livePage.webContents.session.protocol.isProtocolHandled('paper'), false);
     await openSettings();
+    assert.equal(settings.page(), about);
     assert.equal(window.contentView.children.includes(livePage), false);
     assert.equal(await settings.page().session.protocol.isProtocolHandled('paper'), true);
     await settings.click('#close-settings');
@@ -845,7 +844,7 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
     }
     await runLibraryChecks({ window, activeTab, site, until, click, inspect, artifacts, services });
     const { runThemeChecks } = require('./theme-smoke.cjs');
-    await runThemeChecks({ window, services, inspect, click, openSettings, menuItem, panels, until, tabCount, preference, artifacts, settings, site });
+    await runThemeChecks({ window, services, inspect, click, openSettings, menuItem, until, tabCount, preference, artifacts, settings, site });
     if (process.env.PAPER_SMOKE_WEB_STORE_ID) {
       const { runWebStoreChecks } = require('./web-store-smoke.cjs');
       await runWebStoreChecks({ services, until, id: process.env.PAPER_SMOKE_WEB_STORE_ID });

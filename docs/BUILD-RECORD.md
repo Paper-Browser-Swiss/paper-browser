@@ -1,5 +1,22 @@
 # Paper Windows build record
 
+## 0.4.4-beta.35 Tab closing and About Paper
+
+Built for Windows x64 on 12 December 2026.
+
+| Artifact | Value |
+| --- | --- |
+| Installer | `Paper-Setup-0.4.4-beta.35-x64.exe` |
+| Bytes | 127,542,812 |
+| SHA-256 | `f69e6727db9db36b13dfec61b5f6e3220fee65f20120509f136d08b59c2a3363` |
+
+- Beta 32 documents the per-task patch and beta increments.
+- Beta 33 keeps earlier tabs anchored as the remaining tabs slide in from the right. Before the fix, closing the second of three tabs scrolled the strip by 200 pixels. After the fix, the first tab held its position while the third moved from 400 to 200 pixels. Tests also covered repeated closes, middle-clicks, narrow windows and reduced motion.
+- Beta 34 adds the open-source project description and a link to the public GitHub repository.
+- Beta 35 routes the About Paper menu item to `paper://settings/about`. It reuses the Settings tab, clears any active search and shows the Chromium and Electron versions alongside the Paper version. Regular and private windows both opened the project in a new tab and returned to About when that tab closed.
+
+All 29 Windows unit tests passed. The Windows and Linux interaction and desktop suites passed, including the three-tab regression test. The packaged Windows files matched the tested sources. Paper's Beta 31 update verifier accepted the signed manifest, and the installer size and SHA-256 matched.
+
 ## 0.4.0-beta.31 Sign-in windows, tab previews and address selection
 
 Built for Windows x64 on 11 December 2026.
