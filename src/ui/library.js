@@ -73,6 +73,13 @@
     return item;
   }
 
+  function dismissEditor() {
+    if (!editor.open) return;
+    editor.close();
+    byId('favorite-form').reset();
+    editedId = undefined;
+  }
+
   function showEditor(entry) {
     window.paper.action('suggest-close');
     editedId = entry?.id;
@@ -186,6 +193,7 @@
 
   window.paperLibrary = {
     edit: showEditor,
+    dismissEditor,
     bookmarkIcon,
     render(state, previous) {
       if (state.language !== previous?.language) {
@@ -197,7 +205,9 @@
           state.language !== previous.language || state.libraryRevision !== previous.libraryRevision)) {
         renderHistory(state.searchHistory, state.libraryError, state.visitHistory);
       }
-      if (state.panel !== 'bookmarks' && (state.panel || state.active.url) && editor.open) editor.close();
+      if (previous?.activeId !== state.activeId || (state.panel !== 'bookmarks' && (state.panel || state.active.url))) {
+        dismissEditor();
+      }
     },
   };
 })();

@@ -464,3 +464,16 @@ checks[27] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
   act('select', id);
   await until(async () => await ux('document.getElementById("search").value') === '');
 };
+
+checks[28] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+  const closed = 'document.getElementById("favorite-editor").open === false';
+  for (const [surface, selector] of [[ux, '#add-favorite'], [() => settings('bookmarks'), '#bookmark-add']]) {
+    const execute = surface === ux ? ux : await surface();
+    await click(execute, selector);
+    await input(execute, 'favorite-name', 'Test');
+    assert.equal(await execute(closed), false);
+    act('new');
+    await until(() => execute(closed));
+    assert.equal(await execute('document.getElementById("favorite-name").value'), '');
+  }
+};

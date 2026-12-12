@@ -294,6 +294,7 @@
   });
 
   window.paper.onHidden(() => {
+    window.paperLibrary.dismissEditor();
     if (state?.panel === 'autofill') {
       if (profileSource || !profileDraft) {
         profileDraft = { tab: state.activeId, values: profileChanges(Object.fromEntries(new FormData(profile))) };
