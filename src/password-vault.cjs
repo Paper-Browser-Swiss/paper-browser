@@ -20,7 +20,8 @@ function validLogin(value) {
 class PasswordVault {
   #pending = Promise.resolve();
 
-  constructor(file, encryption) {
+  constructor(file, encryption, onChange) {
+    this.onChange = onChange;
     this.file = file;
     this.encryption = encryption;
   }
@@ -50,11 +51,11 @@ class PasswordVault {
           entry.origin && passwordOrigin(entry.origin) === entry.origin)) {
       throw new Error('The password vault is unreadable');
     }
-    if (shouldReEncrypt) await this.#write(contents.logins);
+    if (shouldReEncrypt) await this.#write(contents.logins, false);
     return contents.logins;
   }
 
-  async #write(logins) {
+  async #write(logins, notify = true) {
     const encrypted = await this.encryption.encryptStringAsync(JSON.stringify({ version: 1, logins }));
     // Chromium's legacy Linux v10 format uses a fixed password when the keyring is unavailable.
     if (process.platform === 'linux' && encrypted.toString('ascii', 0, 3) === 'v10') {
@@ -64,6 +65,7 @@ class PasswordVault {
     await fs.writeFile(temporary, encrypted, { flag: 'wx', mode: 0o600 });
     try {
       await fs.rename(temporary, this.file);
+      if (notify) this.onChange?.();
     } finally {
       await fs.rm(temporary, { force: true });
     }

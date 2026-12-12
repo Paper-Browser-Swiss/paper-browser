@@ -221,7 +221,6 @@ class Passwords {
           continue;
         }
         if (await this.vault.save(origin, login, { replace: false })) {
-          await this.showSaved();
           this.notify('Password added.');
           return;
         }
@@ -248,7 +247,7 @@ class Passwords {
         if (!validLogin(draft)) return;
         const result = await this.vault.edit(original, draft);
         if (result !== 'duplicate') {
-          await this.showSaved();
+          if (result !== 'saved') await this.showSaved();
           this.notify(result === 'saved' ? 'Login updated.' : 'This login changed. Open it again to edit the latest version.');
           return;
         }
@@ -272,7 +271,6 @@ class Passwords {
       });
       if (response === 1 && this.settingsVisible()) {
         await this.vault.remove(id);
-        await this.showSaved();
       }
     });
   }

@@ -1842,7 +1842,6 @@ async function createBrowserWindow(services, options = {}) {
       const data = await chooseText(window, ['csv', 'json'], t('Browser data'));
       if (data) {
         notice(t('Imported {count} saved logins.', { count: await services.vault.import(readLogins(data.text, data.file)) }));
-        if (panel === 'passwords') await passwords.showSaved();
       }
     } else if (action === 'export-passwords') {
       const { response } = await dialogs.show({ title: 'Export passwords', message: 'Export a readable copy of your passwords?',
@@ -2732,6 +2731,7 @@ async function createBrowserWindow(services, options = {}) {
   }
 
   const api = {
+    refreshPasswords() { void passwords.showSaved(); },
     clearProfile() { sendSettings('paper:profile-cleared'); },
     forgetClosed() { closedTabs.length = 0; },
     resetSessionTabs, finishClearing() { clearing = false; },

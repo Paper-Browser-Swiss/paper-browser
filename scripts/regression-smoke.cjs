@@ -304,3 +304,17 @@ checks[16] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
     picker.showOpenDialog = original;
   }
 };
+
+checks[17] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+  const other = await open();
+  const first = await settings('passwords');
+  const second = await settings('passwords', other);
+  const rows = 'document.querySelectorAll("#password-list li").length';
+  await s.vault.save('https://login.example.test', { username: 'example', password: 'synthetic' });
+  await until(async () => (await first(rows)) === 1 && (await second(rows)) === 1);
+  await click(first, '[data-login-action$=remove-password]');
+  await dialogs.waitForDialog('Remove saved login');
+  await dialogs.respond('Remove');
+  await until(async () => (await first(rows)) === 0 && (await second(rows)) === 0);
+  other.window.close();
+};

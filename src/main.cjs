@@ -141,7 +141,9 @@ async function start() {
     () => settings.restoreSession !== false && !(settings.clearOnExit && settings.clearExitHistory));
   const documents = new Documents();
   const library = new Library(path.join(directory, 'library.json'));
-  const vault = new PasswordVault(path.join(directory, 'passwords.bin'), safeStorage);
+  const vault = new PasswordVault(path.join(directory, 'passwords.bin'), safeStorage, () => {
+    for (const entry of windows.values()) entry.refreshPasswords();
+  });
   const autofill = new Autofill(new PasswordVault(path.join(directory, 'autofill.bin'), safeStorage));
   const permissions = new Permissions((value) => saveSettings(settingsPath, value), () => publishAll());
   const protection = new Protection(directory);
