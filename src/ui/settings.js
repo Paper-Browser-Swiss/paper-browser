@@ -54,7 +54,7 @@
     return item;
   }
 
-  function extensionDetails({ id, name, access }, expanded) {
+  function extensionDetails({ id, name, access, fromStore }, expanded) {
     const details = document.createElement('div');
     details.className = 'extension-details';
     details.id = 'extension-' + id;
@@ -83,7 +83,17 @@
     }
     const note = document.createElement('p');
     note.textContent = t('These are the permissions the extension requests. Some may be optional or unsupported.');
-    details.append(permissions, note);
+    const actions = document.createElement('div');
+    actions.className = 'extension-actions';
+    const source = document.createElement('span');
+    source.textContent = fromStore ? 'Chrome Web Store' : t('Unpacked extension');
+    actions.append(source);
+    if (fromStore) {
+      const listing = button('View in store', () => act('extension-listing', id));
+      listing.dataset.extensionAction = id + '-listing';
+      actions.append(listing);
+    }
+    details.append(permissions, note, actions);
     return { toggle, details };
   }
 

@@ -344,6 +344,8 @@
     "Permissions": "Berechtigungen",
     "Details": "Details",
     "Requested sites": "Angeforderte Websites",
+    "Unpacked extension": "Entpackte Erweiterung",
+    "View in store": "Im Store ansehen",
     "These are the permissions the extension requests. Some may be optional or unsupported.": "Diese Berechtigungen fordert die Erweiterung an. Einige sind optional oder werden nicht unterstützt.",
     "Personal information": "Persönliche Angaben",
     "Phone": "Telefon",

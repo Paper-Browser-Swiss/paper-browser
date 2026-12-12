@@ -29,6 +29,8 @@
 
 ## Passwords, autofill, and extensions
 
+- Choose **View in store** in an extension’s details to open its Chrome Web Store listing in a new tab. This is available for packages Paper installed from the store. Unpacked extensions are identified separately.
+
 - Under **Extensions → Details**, review each extension’s requested permissions, sites and optional access. Paper reads the installed manifest, including content script matches. These lists describe requests and do not imply that every API is supported or that optional access has been granted.
 
 - Paper can offer to save or update a password when a supported HTTPS sign-in form is submitted. Saved-account suggestions appear in a trusted Paper view near supported sign-in fields. Right-click a supported new-password field to generate a password. Menu-based save and fill remain available. Paper requires visible fields in a same-origin HTTPS POST form for these operations.

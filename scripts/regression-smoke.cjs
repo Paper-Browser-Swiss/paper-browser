@@ -815,6 +815,44 @@ checks[47] = async ({ b, settings, profile, click }) => {
   assert.ok(await se('document.querySelector("' + details + '").hidden'));
 };
 
+function storeFixture(profile, version = '1.9') {
+  const { createHash, generateKeyPairSync } = require('node:crypto');
+  const key = generateKeyPairSync('rsa', { modulusLength: 2048 }).publicKey.export({ format: 'der', type: 'spki' });
+  const id = createHash('sha256').update(key).digest('hex').slice(0, 32)
+    .replace(/./g, value => String.fromCharCode(97 + parseInt(value, 16)));
+  const root = path.join(profile, 'store-extensions');
+  fs.mkdirSync(root, { recursive: true });
+  const build = version => {
+    const directory = fs.mkdtempSync(path.join(root, id + '-'));
+    fs.writeFileSync(path.join(directory, 'manifest.json'), JSON.stringify({
+      manifest_version: 3, name: 'Store fixture', key: key.toString('base64'), version, permissions: ['storage'],
+    }));
+    return directory;
+  };
+  return { id, directory: build(version), build };
+}
+
+checks[48] = async ({ b, act, tab, settings, profile, click }) => {
+  const { id, directory } = storeFixture(profile);
+  const ext = await b.browsing.extensions.loadExtension(directory, { allowFileAccess: false });
+  assert.equal(ext.id, id);
+  const se = await settings('extensions');
+  await until(() => se('Boolean(document.querySelector(".extension-actions button"))'));
+  await click(se, '#extension-list [aria-expanded]');
+  const previous = tab();
+  act('extension-listing', 'https://example.com');
+  assert.equal(tab(), previous);
+  let requested;
+  b.browsing.webRequest.onBeforeRequest({ urls: ['https://chromewebstore.google.com/*'] }, (details, callback) => {
+    requested = details.url;
+    callback({ cancel: true });
+  });
+  await click(se, '[data-extension-action$="-listing"]');
+  await until(() => requested);
+  assert.notEqual(tab(), previous);
+  assert.equal(requested, 'https://chromewebstore.google.com/detail/' + id);
+};
+
 // Run in Node. A separate Electron process for each case keeps profiles and windows isolated.
 if (require.main === module && !process.versions.electron) {
   const { spawnSync } = require('node:child_process');

@@ -127,11 +127,13 @@ async function unpackExtension(archive, directory) {
   }
 }
 
-async function removeStoreDirectory(root, directory) {
+function storeDirectoryId(root, directory) {
   const target = path.resolve(directory);
-  if (path.dirname(target) === path.resolve(root) && /^[a-p]{32}-[a-zA-Z0-9]{6}$/.test(path.basename(target))) {
-    await fs.rm(target, { recursive: true, force: true });
-  }
+  return path.dirname(target) === path.resolve(root) && /^([a-p]{32})-[a-zA-Z0-9]{6}$/.exec(path.basename(target))?.[1] || '';
+}
+
+async function removeStoreDirectory(root, directory) {
+  if (storeDirectoryId(root, directory)) await fs.rm(path.resolve(directory), { recursive: true, force: true });
 }
 
 async function stageStoreExtension(root, id, chromiumVersion, fetch = fetchAsset) {
@@ -166,4 +168,4 @@ async function stageStoreExtension(root, id, chromiumVersion, fetch = fetchAsset
   }
 }
 
-module.exports = { WEB_STORE, storeExtensionId, extensionAccess, stageStoreExtension, removeStoreDirectory, verifyCRX };
+module.exports = { WEB_STORE, storeExtensionId, storeDirectoryId, extensionAccess, stageStoreExtension, removeStoreDirectory, verifyCRX };

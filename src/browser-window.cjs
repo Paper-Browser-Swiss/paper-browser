@@ -23,7 +23,7 @@ const { PDF_LIMIT } = require('./documents.cjs');
 const { chooseText, saveText, readBookmarks, writeBookmarks, readLogins } = require('./transfer.cjs');
 const { safeSelector } = require('./protection.cjs');
 const { Favicons } = require('./favicons.cjs');
-const { WEB_STORE, storeExtensionId, extensionAccess, stageStoreExtension, removeStoreDirectory } = require('./web-store.cjs');
+const { WEB_STORE, storeExtensionId, storeDirectoryId, extensionAccess, stageStoreExtension, removeStoreDirectory } = require('./web-store.cjs');
 const { settingsPage, parseSettingsURL, preferenceSections, privateSections } = require('./settings-pages.cjs');
 const { siteOrigin, sitePermissionRows, validPermission } = require('./site-permissions.cjs');
 const { installPageWindows } = require('./page-windows.cjs');
@@ -44,7 +44,7 @@ const settingsActions = new Set(['settings-section', 'close-panel', 'setting', '
   'clear-history', 'repeat-search', 'remove-search', 'history-page', 'open-favorite', 'open-favorite-in-tab', 'toggle-bookmarks-bar',
   'import-bookmarks', 'export-bookmarks', 'import-passwords', 'export-passwords', 'passkeys', 'autofill-settings',
   'show-passwords', 'add-password', 'edit-password', 'remove-password', 'open-web-store', 'add-extension',
-  'remove-extension', 'open-extension', 'extension-options', 'pin-extension', 'download-action',
+  'remove-extension', 'open-extension', 'extension-options', 'pin-extension', 'extension-listing', 'download-action',
   'choose-wallpaper', 'reset-wallpaper', 'site-settings', 'site-permission', 'site-reset', 'site-clear',
   'default-browser', 'update-check', 'open-repository', 'report-issue', 'restart-graphics',
   'filter-import', 'filter-update', 'suggest-close']);
@@ -164,6 +164,8 @@ async function createBrowserWindow(services, options = {}) {
   let tabStripRight;
   let passwordSuggestion;
   const extensionIcons = new Map();
+  const storeRoot = path.join(app.getPath('userData'), 'store-extensions');
+  const fromStore = (extension) => storeDirectoryId(storeRoot, extension.path) === extension.id;
   const closedTabs = [];
   const tabs = new Map();
   const guests = services.guests;
@@ -324,7 +326,7 @@ async function createBrowserWindow(services, options = {}) {
         }),
         downloads: panel === 'downloads' && !privateMode ? services.downloads.list() : [],
         extensions: panel === 'extensions' ? installedExtensions.map((extension) => ({
-          ...describeExtension(extension), access: extensionAccess(extension.manifest),
+          ...describeExtension(extension), access: extensionAccess(extension.manifest), fromStore: fromStore(extension),
         })) : [],
       });
       sentPanelRevision = revision;
@@ -1959,7 +1961,7 @@ async function createBrowserWindow(services, options = {}) {
       settings.extensions = paths;
       settings.pinnedExtensions = pinnedExtensions;
       services.publishAll();
-      await removeStoreDirectory(path.join(app.getPath('userData'), 'store-extensions'), extension.path);
+      if (fromStore(extension)) await removeStoreDirectory(storeRoot, extension.path);
       return;
     }
     saveSettings(settingsPath, settings);
@@ -1971,7 +1973,6 @@ async function createBrowserWindow(services, options = {}) {
     const id = storeExtensionId(tab.url);
     if (!id || storeInstalls.has(id) || browsing.extensions.getExtension(id)) return;
     const stillOnListing = () => !closing && !panel && activeTab() === tab && tab.committed && storeExtensionId(tab.url) === id;
-    const root = path.join(app.getPath('userData'), 'store-extensions');
     const list = (entries) => entries.length ? entries.slice(0, 12).map((entry) => entry.slice(0, 250))
       .concat(entries.length > 12 ? [t('and {count} more', { count: entries.length - 12 })] : []).join('\n') : t('None listed');
     let staged;
@@ -1980,7 +1981,7 @@ async function createBrowserWindow(services, options = {}) {
     services.publishAll();
     notice('Verifying the Chrome Web Store download');
     try {
-      staged = await stageStoreExtension(root, id, process.versions.chrome);
+      staged = await stageStoreExtension(storeRoot, id, process.versions.chrome);
       if (!stillOnListing()) return;
       const rows = [['Version', staged.version], ['Requested access', list(staged.access)]];
       if (staged.optional.length) rows.push(['Optional access', list(staged.optional)]);
@@ -2005,7 +2006,7 @@ async function createBrowserWindow(services, options = {}) {
     } finally {
       storeInstalls.delete(id);
       services.publishAll();
-      if (staged && !retained) await removeStoreDirectory(root, staged.directory);
+      if (staged && !retained) await removeStoreDirectory(storeRoot, staged.directory);
     }
   }
 
@@ -2491,6 +2492,12 @@ async function createBrowserWindow(services, options = {}) {
       case 'open-extension': case 'extension-options':
         if (panel === 'extensions') openExtension(value, action === 'extension-options' ? 'options' : 'popup'); break;
       case 'open-web-store': if (!privateMode && panel === 'extensions') addTab(WEB_STORE + '/'); break;
+      case 'extension-listing': {
+        if (privateMode || panel !== 'extensions' || typeof value !== 'string') break;
+        const extension = browsing.extensions.getExtension(value);
+        if (extension && fromStore(extension)) addTab(WEB_STORE + '/detail/' + extension.id);
+        break;
+      }
       case 'close-panel': if (panel === value) showPanel(''); break;
       case 'settings-section': if (panel) showPanel(value, true); break;
       case 'choose-wallpaper': case 'reset-wallpaper': void changeWallpaper(action); break;
