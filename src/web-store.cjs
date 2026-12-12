@@ -18,6 +18,19 @@ function storeExtensionId(address) {
   return url?.origin === WEB_STORE && /^\/detail\/(?:[^/]+\/)?([a-p]{32})\/?$/.exec(url.pathname)?.[1] || '';
 }
 
+function extensionAccess(manifest) {
+  const values = (array) => Array.isArray(array) ? array.filter((value) => typeof value === 'string') : [];
+  const scripts = Array.isArray(manifest.content_scripts) ? manifest.content_scripts : [];
+  const required = values(manifest.permissions);
+  const isSite = (value) => value === '<all_urls>' || value.includes('://');
+  return {
+    permissions: [...new Set(required.filter((value) => !isSite(value)))],
+    sites: [...new Set([...required.filter(isSite), ...values(manifest.host_permissions),
+      ...scripts.flatMap((script) => values(script?.matches))])],
+    optional: [...new Set([...values(manifest.optional_permissions), ...values(manifest.optional_host_permissions)])],
+  };
+}
+
 function crxFields(bytes) {
   const fields = new Map();
   let cursor = 0;
@@ -144,10 +157,8 @@ async function stageStoreExtension(root, id, chromiumVersion, fetch = fetchAsset
       name = translations[message]?.message || name;
     }
     await fs.writeFile(file, JSON.stringify({ ...manifest, key: developerKey }));
-    const values = (array) => Array.isArray(array) ? array.filter((value) => typeof value === 'string') : [];
-    const siteAccess = Array.isArray(manifest.content_scripts) ? manifest.content_scripts.flatMap((script) => values(script?.matches)) : [];
-    const access = [...new Set([...values(manifest.permissions), ...values(manifest.host_permissions), ...siteAccess])];
-    const optional = [...new Set([...values(manifest.optional_permissions), ...values(manifest.optional_host_permissions)])];
+    const { permissions, sites, optional } = extensionAccess(manifest);
+    const access = [...permissions, ...sites];
     return { directory, name: String(name).slice(0, 120), version: manifest.version.slice(0, 40), access, optional };
   } catch (error) {
     await removeStoreDirectory(root, directory);
@@ -155,4 +166,4 @@ async function stageStoreExtension(root, id, chromiumVersion, fetch = fetchAsset
   }
 }
 
-module.exports = { WEB_STORE, storeExtensionId, stageStoreExtension, removeStoreDirectory, verifyCRX };
+module.exports = { WEB_STORE, storeExtensionId, extensionAccess, stageStoreExtension, removeStoreDirectory, verifyCRX };

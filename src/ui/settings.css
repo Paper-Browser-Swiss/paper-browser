@@ -209,6 +209,32 @@ label.setting-line:has(:is(input, select):disabled):not(:has(:is(input, select):
 .extension-art .extension-icon-fallback { font-size: 12px; }
 #extension-list .extension-controls { display: flex; justify-content: end; flex-wrap: wrap; gap: 5px; }
 #extension-list .settings-button { padding-inline: 9px; }
+#extension-list [aria-expanded="true"] { background: var(--hover); }
+.extension-details {
+  grid-column: 1 / -1;
+  border-top: 1px solid var(--settings-line);
+  padding: 12px 2px 3px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.extension-details dl {
+  display: grid;
+  grid-template-columns: minmax(100px, 28%) minmax(0, 1fr);
+  gap: 10px;
+  margin: 0;
+  max-height: 245px;
+  overflow: auto;
+}
+.extension-details dt { font-weight: 550; overflow-wrap: anywhere; }
+.extension-details dd { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; color: var(--muted); }
+.extension-details bdi {
+  padding: 1px 7px;
+  border-radius: 5px;
+  background: var(--field);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.extension-details p { margin: 10px 0 0; font-size: 12px; color: var(--muted); }
 .settings-content .tool-input { width: min(100%, 330px); margin-bottom: 9px; background: var(--panel); }
 .empty-state { padding: 19px 14px; border: 1px dashed var(--settings-line); border-radius: 10px; color: var(--muted); }
 .saved-logins-heading {

@@ -23,7 +23,7 @@ const { PDF_LIMIT } = require('./documents.cjs');
 const { chooseText, saveText, readBookmarks, writeBookmarks, readLogins } = require('./transfer.cjs');
 const { safeSelector } = require('./protection.cjs');
 const { Favicons } = require('./favicons.cjs');
-const { WEB_STORE, storeExtensionId, stageStoreExtension, removeStoreDirectory } = require('./web-store.cjs');
+const { WEB_STORE, storeExtensionId, extensionAccess, stageStoreExtension, removeStoreDirectory } = require('./web-store.cjs');
 const { settingsPage, parseSettingsURL, preferenceSections, privateSections } = require('./settings-pages.cjs');
 const { siteOrigin, sitePermissionRows, validPermission } = require('./site-permissions.cjs');
 const { installPageWindows } = require('./page-windows.cjs');
@@ -323,7 +323,9 @@ async function createBrowserWindow(services, options = {}) {
           searchHistory: library.history, visitHistory: library.pages, historyIcons: library.historyIcons(),
         }),
         downloads: panel === 'downloads' && !privateMode ? services.downloads.list() : [],
-        extensions: panel === 'extensions' ? installedExtensions.map(describeExtension) : [],
+        extensions: panel === 'extensions' ? installedExtensions.map((extension) => ({
+          ...describeExtension(extension), access: extensionAccess(extension.manifest),
+        })) : [],
       });
       sentPanelRevision = revision;
     }

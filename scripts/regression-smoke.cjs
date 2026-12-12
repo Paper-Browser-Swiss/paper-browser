@@ -792,6 +792,29 @@ checks[46] = async ({ act, tab, page, ux, js, nav, site, click }) => {
   await until(async () => !await visible(), 'a new document has no stale audio state');
 };
 
+checks[47] = async ({ b, settings, profile, click }) => {
+  const dir = path.join(profile, 'permissions');
+  fs.mkdirSync(dir);
+  fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify({ manifest_version: 3, name: 'Access', version: '1.0',
+    permissions: ['storage'], optional_permissions: ['tabs'], host_permissions: ['https://example.com/*'],
+    optional_host_permissions: ['https://example.org/*'],
+    content_scripts: [{ matches: ['https://example.com/*', 'https://example.net/*'], css: ['style.css'] }] }));
+  fs.writeFileSync(path.join(dir, 'style.css'), 'body { color: green }');
+  const ext = await b.browsing.extensions.loadExtension(dir, { allowFileAccess: false });
+  const se = await settings('extensions');
+  const details = '#extension-' + ext.id;
+  const button = '[aria-controls="' + details.slice(1) + '"]';
+  await until(() => se('document.querySelector("' + details + '")?.hidden'));
+  await click(se, button);
+  const values = () => se('Array.from(document.querySelectorAll("' + details + ' dd"), el => Array.from(el.children, x => x.textContent))');
+  assert.deepEqual(await values(), [['storage'], ['https://example.com/*', 'https://example.net/*'], ['tabs', 'https://example.org/*']]);
+  await click(se, '#extension-list [data-extension-action$="-pin-extension"]');
+  await until(() => se('document.querySelector("#extension-list button").textContent === "Unpin"'));
+  assert.ok(await se('document.querySelector("' + details + '").offsetHeight > 0'));
+  await click(se, button);
+  assert.ok(await se('document.querySelector("' + details + '").hidden'));
+};
+
 // Run in Node. A separate Electron process for each case keeps profiles and windows isolated.
 if (require.main === module && !process.versions.electron) {
   const { spawnSync } = require('node:child_process');

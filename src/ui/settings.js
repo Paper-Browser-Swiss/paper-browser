@@ -54,6 +54,39 @@
     return item;
   }
 
+  function extensionDetails({ id, name, access }, expanded) {
+    const details = document.createElement('div');
+    details.className = 'extension-details';
+    details.id = 'extension-' + id;
+    const toggle = button('Details', () => setExpanded(details.hidden));
+    toggle.dataset.extensionAction = id + '-details';
+    toggle.setAttribute('aria-label', t('Details') + ' · ' + name);
+    toggle.setAttribute('aria-controls', details.id);
+    function setExpanded(open) {
+      toggle.setAttribute('aria-expanded', String(open));
+      details.hidden = !open;
+    }
+    setExpanded(expanded);
+    const permissions = document.createElement('dl');
+    for (const [label, entries] of [['Permissions', access.permissions], ['Requested sites', access.sites],
+      ['Optional access', access.optional]]) {
+      const title = document.createElement('dt');
+      title.textContent = t(label);
+      const values = document.createElement('dd');
+      if (!entries.length) values.textContent = t('None listed');
+      for (const entry of entries) {
+        const tag = document.createElement('bdi');
+        tag.textContent = entry;
+        values.append(tag);
+      }
+      permissions.append(title, values);
+    }
+    const note = document.createElement('p');
+    note.textContent = t('These are the permissions the extension requests. Some may be optional or unsupported.');
+    details.append(permissions, note);
+    return { toggle, details };
+  }
+
   const historyBatch = 200;
   let historyLimit = historyBatch;
   function showHistory() {
@@ -435,7 +468,9 @@
       byId('extensions-empty').hidden = Boolean(state.extensions.length);
       const list = byId('extension-list');
       const focusedAction = list.contains(document.activeElement) && document.activeElement.dataset.extensionAction;
-      list.replaceChildren(...state.extensions.map(({ id, name, version, icon, pinned, hasPopup, hasOptions }) => {
+      const expanded = new Set([...list.querySelectorAll('.extension-details:not([hidden])')].map(node => node.id));
+      list.replaceChildren(...state.extensions.map(extension => {
+        const { id, name, version, icon, pinned, hasPopup, hasOptions } = extension;
         const controls = document.createElement('div');
         controls.className = 'extension-controls';
         const add = (label, action) => {
@@ -448,12 +483,15 @@
         if (hasPopup) add('Open', 'open-extension');
         if (hasOptions) add('Options', 'extension-options');
         add(pinned ? 'Unpin' : 'Pin', 'pin-extension');
+        const { toggle, details } = extensionDetails(extension, expanded.has('extension-' + id));
+        controls.append(toggle);
         add('Remove', 'remove-extension');
         const art = document.createElement('span');
         art.className = 'extension-art';
         art.append(createExtensionIcon(icon, name));
         const item = row(name, 'Version ' + version, controls);
         item.prepend(art);
+        item.append(details);
         return item;
       }));
       if (focusedAction) [...list.querySelectorAll('button')].find((control) =>
