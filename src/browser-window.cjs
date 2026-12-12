@@ -152,6 +152,7 @@ async function createBrowserWindow(services, options = {}) {
   let clearing = false;
   let closing = false;
   let browserFullscreen = false;
+  let showAddressInFullscreen = false;
   let find;
   let bookmarkBarHeight = 0;
   let savingPage = false;
@@ -351,7 +352,8 @@ async function createBrowserWindow(services, options = {}) {
     extensionPanels?.layout();
     if (!window || !attached) return;
     const [width, height] = window.getContentSize();
-    const y = activeTab()?.fullscreen || browserFullscreen ? 0 : CHROME_HEIGHT + (find ? 42 : 0) + bookmarkBarHeight;
+    const hideToolbar = (activeTab()?.fullscreen || browserFullscreen) && !find && !showAddressInFullscreen;
+    const y = hideToolbar ? 0 : CHROME_HEIGHT + (find ? 42 : 0) + bookmarkBarHeight;
     attached.setBounds({ x: 0, y, width, height: Math.max(0, height - y) });
     if (passwordSuggestion) layoutPasswordSuggestion();
   }
@@ -403,6 +405,10 @@ async function createBrowserWindow(services, options = {}) {
   }
 
   function focusAddress(showRecent = false) {
+    if (browserFullscreen || activeTab()?.fullscreen) {
+      showAddressInFullscreen = true;
+      layout();
+    }
     window.webContents.focus();
     window.webContents.send('paper:focus-address', showRecent);
   }
@@ -806,6 +812,7 @@ async function createBrowserWindow(services, options = {}) {
     });
     on('leave-html-full-screen', () => {
       tab.fullscreen = false;
+      showAddressInFullscreen = false;
       layout();
     });
     if (!privateMode) on('devtools-opened', () => applyDevToolsDefaults(page));
@@ -2089,6 +2096,10 @@ async function createBrowserWindow(services, options = {}) {
   }
 
   function dismissSearchSuggestions() {
+    if (showAddressInFullscreen) {
+      showAddressInFullscreen = false;
+      layout();
+    }
     suggestions.clear('address');
     suggestions.clear('search');
     window.webContents.send('paper:blur-address');
@@ -2690,7 +2701,7 @@ async function createBrowserWindow(services, options = {}) {
   window.webContents.on('zoom-changed', (_event, direction) => zoomFromSurface(direction === 'in' ? 1 : -1));
   window.on('resize', layout);
   window.on('enter-full-screen', layout);
-  window.on('leave-full-screen', () => { browserFullscreen = false; layout(); });
+  window.on('leave-full-screen', () => { browserFullscreen = showAddressInFullscreen = false; layout(); });
   window.on('blur', () => { tabCard.hide(); clearSuggestions(); dialogs.dismissMenu(); extensionPanels.close(false); });
   window.on('close', () => {
     closing = true;

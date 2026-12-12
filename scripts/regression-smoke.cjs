@@ -374,3 +374,17 @@ checks[20] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
     assert.equal(await se('document.getElementById("settings-query").value'), '');
   }
 };
+
+checks[21] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+  await nav(site + '/source');
+  act('fullscreen');
+  await until(() => win.isFullScreen() && tab().view.getBounds().y === 0);
+  for (const [action, field] of [['find', 'find-text'], ['focus', 'address']]) {
+    act(action);
+    await until(async () => await ux('document.activeElement.id') === field, field);
+    const bottom = await ux('document.activeElement.getBoundingClientRect().bottom');
+    assert.ok(bottom > 0 && tab().view.getBounds().y >= bottom);
+    if (action === 'find') act('find-close');
+  }
+  act('fullscreen');
+};
