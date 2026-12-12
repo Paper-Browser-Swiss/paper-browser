@@ -54,7 +54,8 @@
     return item;
   }
 
-  function extensionDetails({ id, name, access, fromStore }, expanded) {
+  const expandedExtensions = new Set();
+  function extensionDetails({ id, name, access, fromStore, busy }) {
     const details = document.createElement('div');
     details.className = 'extension-details';
     details.id = 'extension-' + id;
@@ -63,10 +64,12 @@
     toggle.setAttribute('aria-label', t('Details') + ' · ' + name);
     toggle.setAttribute('aria-controls', details.id);
     function setExpanded(open) {
+      if (open) expandedExtensions.add(id);
+      else expandedExtensions.delete(id);
       toggle.setAttribute('aria-expanded', String(open));
       details.hidden = !open;
     }
-    setExpanded(expanded);
+    setExpanded(expandedExtensions.has(id));
     const permissions = document.createElement('dl');
     for (const [label, entries] of [['Permissions', access.permissions], ['Requested sites', access.sites],
       ['Optional access', access.optional]]) {
@@ -93,6 +96,11 @@
       listing.dataset.extensionAction = id + '-listing';
       actions.append(listing);
     }
+    const update = button(busy ? 'Working' : fromStore ? 'Check for update' : 'Reload', () => act('update-extension', id));
+    update.dataset.extensionAction = id + '-update';
+    update.setAttribute('aria-busy', String(busy));
+    update.disabled = busy;
+    actions.append(update);
     details.append(permissions, note, actions);
     return { toggle, details };
   }
@@ -478,7 +486,6 @@
       byId('extensions-empty').hidden = Boolean(state.extensions.length);
       const list = byId('extension-list');
       const focusedAction = list.contains(document.activeElement) && document.activeElement.dataset.extensionAction;
-      const expanded = new Set([...list.querySelectorAll('.extension-details:not([hidden])')].map(node => node.id));
       list.replaceChildren(...state.extensions.map(extension => {
         const { id, name, version, icon, pinned, hasPopup, hasOptions } = extension;
         const controls = document.createElement('div');
@@ -493,9 +500,9 @@
         if (hasPopup) add('Open', 'open-extension');
         if (hasOptions) add('Options', 'extension-options');
         add(pinned ? 'Unpin' : 'Pin', 'pin-extension');
-        const { toggle, details } = extensionDetails(extension, expanded.has('extension-' + id));
+        const { toggle, details } = extensionDetails(extension);
         controls.append(toggle);
-        add('Remove', 'remove-extension');
+        add('Remove', 'remove-extension').disabled = extension.busy;
         const art = document.createElement('span');
         art.className = 'extension-art';
         art.append(createExtensionIcon(icon, name));

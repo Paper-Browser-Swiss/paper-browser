@@ -136,6 +136,22 @@ async function removeStoreDirectory(root, directory) {
   if (storeDirectoryId(root, directory)) await fs.rm(path.resolve(directory), { recursive: true, force: true });
 }
 
+function newerVersion(candidate, current) {
+  const parts = (version) => {
+    const numbers = version.split('.');
+    if (numbers.length > 4 || numbers.some(value => !/^(0|[1-9][0-9]{0,4})$/.test(value) || Number(value) > 65535)) {
+      throw new Error('Invalid extension manifest.');
+    }
+    return numbers.map(Number);
+  };
+  const next = parts(candidate), installed = parts(current);
+  for (let i = 0; i < 4; i++) {
+    const difference = (next[i] || 0) - (installed[i] || 0);
+    if (difference) return difference > 0;
+  }
+  return false;
+}
+
 async function stageStoreExtension(root, id, chromiumVersion, fetch = fetchAsset) {
   if (!ID.test(id)) throw new Error('Open a Chrome Web Store extension listing first.');
   const request = new URL('https://clients2.google.com/service/update2/crx');
@@ -168,4 +184,5 @@ async function stageStoreExtension(root, id, chromiumVersion, fetch = fetchAsset
   }
 }
 
-module.exports = { WEB_STORE, storeExtensionId, storeDirectoryId, extensionAccess, stageStoreExtension, removeStoreDirectory, verifyCRX };
+module.exports = { WEB_STORE, storeExtensionId, storeDirectoryId, extensionAccess, newerVersion,
+  stageStoreExtension, removeStoreDirectory, verifyCRX };

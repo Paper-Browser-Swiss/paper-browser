@@ -25,6 +25,7 @@ const { createUpdateWindow, cleanUpdateWindows } = require('./update-window.cjs'
 const { Autofill } = require('./autofill.cjs');
 const { Wallpaper } = require('./wallpaper.cjs');
 const { isExtensionPage } = require('./extension-panels.cjs');
+const { stageStoreExtension } = require('./web-store.cjs');
 const { parseSettingsURL, registerSettingsPages } = require('./settings-pages.cjs');
 const smokeTest = !app.isPackaged && process.argv.includes('--paper-smoke-test');
 
@@ -256,7 +257,7 @@ async function start() {
 
   services = {
     settings, settingsPath, settingsSession, guests, extensionViews, library, vault, documents, downloads, protection,
-    blockedRequests, updates, autofill, savingEnergy, preloader, taskbar,
+    blockedRequests, updates, autofill, savingEnergy, preloader, taskbar, stageStoreExtension,
     openTask(command) {
       const saved = command.startsWith('--paper-reopen=') ? services.taskbar?.take(command) : undefined;
       if (saved?.tabs.length === 1) {

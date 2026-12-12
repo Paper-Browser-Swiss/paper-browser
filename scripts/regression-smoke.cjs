@@ -853,6 +853,82 @@ checks[48] = async ({ b, act, tab, settings, profile, click }) => {
   assert.equal(requested, 'https://chromewebstore.google.com/detail/' + id);
 };
 
+checks[49] = async ({ s, b, act, settings, profile, click, dialogs }) => {
+  const { directory, build, id } = storeFixture(profile);
+  const extensions = b.browsing.extensions;
+  await extensions.loadExtension(directory, { allowFileAccess: false });
+  s.settings.extensions = [directory];
+  const se = await settings('extensions');
+  const control = '[data-extension-action$="-update"]';
+  await until(() => se('Boolean(document.querySelector(".extension-details"))'));
+  await click(se, '#extension-list [aria-expanded]');
+  act('pin-extension', id);
+  let version = '1.8', candidate, requests = 0;
+  // Substitute just the verified package download. Use real extension loading, dialogs and settings files.
+  s.stageStoreExtension = async (_root, requested) => {
+    requests++;
+    assert.equal(requested, id);
+    candidate = build(version);
+    return { directory: candidate, name: 'Store fixture', version, access: ['storage'], optional: [] };
+  };
+  await click(se, control);
+  await until(() => candidate && !fs.existsSync(candidate));
+  assert.equal(extensions.getExtension(id).path, directory);
+  version = '1.10';
+  const offer = async () => {
+    await click(se, control);
+    const info = await dialogs.waitForDialog('Update extension');
+    assert.equal(info.rows.Version, '1.9 → 1.10');
+    assert.equal(info.rows['Requested access'], 'storage');
+  };
+  await offer();
+  act('update-extension', id);
+  act('remove-extension', id);
+  assert.equal(requests, 2);
+  await dialogs.respond('Cancel');
+  await until(() => !fs.existsSync(candidate));
+  assert.equal(extensions.getExtension(id).path, directory);
+  await offer();
+  fs.mkdirSync(s.settingsPath + '.tmp');
+  await dialogs.respond('Update extension');
+  await until(() => !fs.existsSync(candidate), 'rollback cleanup');
+  fs.rmdirSync(s.settingsPath + '.tmp');
+  assert.equal(extensions.getExtension(id).path, directory);
+  assert.ok(fs.existsSync(directory));
+  await offer();
+  await dialogs.respond('Update extension');
+  await until(() => !fs.existsSync(directory), 'old package removed');
+  assert.equal(extensions.getExtension(id).version, '1.10');
+  const saved = JSON.parse(fs.readFileSync(s.settingsPath));
+  assert.deepEqual(saved.extensions, [candidate]);
+  assert.deepEqual(saved.pinnedExtensions, [id]);
+  await until(() => se('document.querySelector("#extension-list small").textContent === "Version 1.10"'));
+};
+
+checks[50] = async ({ b, settings, profile, click }) => {
+  const dir = path.join(profile, 'unpacked');
+  fs.mkdirSync(dir);
+  const write = version => fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify({
+    manifest_version: 3, version, name: 'Local fixture',
+  }));
+  write('1');
+  const extensions = b.browsing.extensions;
+  const ext = await extensions.loadExtension(dir, { allowFileAccess: false });
+  const se = await settings('extensions');
+  await until(() => se('document.querySelector(".extension-actions button")?.textContent === "Reload"'));
+  assert.equal(await se('document.querySelectorAll(".extension-actions button").length'), 1);
+  await click(se, '#extension-list [aria-expanded]');
+  write('2');
+  await click(se, '.extension-actions button');
+  await until(() => extensions.getExtension(ext.id)?.version === '2');
+  await until(() => se('document.querySelector(".extension-actions button")?.textContent === "Reload"'));
+  write('invalid');
+  await click(se, '.extension-actions button');
+  await wait(250);
+  assert.equal(extensions.getExtension(ext.id).version, '2');
+  assert.ok(fs.existsSync(dir));
+};
+
 // Run in Node. A separate Electron process for each case keeps profiles and windows isolated.
 if (require.main === module && !process.versions.electron) {
   const { spawnSync } = require('node:child_process');

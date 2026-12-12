@@ -245,6 +245,7 @@ label.setting-line:has(:is(input, select):disabled):not(:has(:is(input, select):
   padding-top: 10px;
 }
 .extension-actions span { margin-right: auto; color: var(--muted); }
+.extension-actions button[aria-busy="true"] { cursor: progress; }
 .settings-content .tool-input { width: min(100%, 330px); margin-bottom: 9px; background: var(--panel); }
 .empty-state { padding: 19px 14px; border: 1px dashed var(--settings-line); border-radius: 10px; color: var(--muted); }
 .saved-logins-heading {

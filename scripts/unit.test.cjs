@@ -15,7 +15,7 @@ const { PagePreloader, preloadTarget } = require('../src/page-preload.cjs');
 const { Taskbar, taskbarCommand } = require('../src/taskbar.cjs');
 const { parseSettingsURL, settingsPage } = require('../src/settings-pages.cjs');
 const { permissionValue, sitePermissionRows, validPermission } = require('../src/site-permissions.cjs');
-const { storeExtensionId, verifyCRX } = require('../src/web-store.cjs');
+const { storeExtensionId, verifyCRX, newerVersion } = require('../src/web-store.cjs');
 const { faviconCandidates } = require('../src/favicons.cjs');
 const { shouldBlock, siteKey, loadFilterSources } = require('../src/privacy.cjs');
 const { SessionState } = require('../src/session-state.cjs');
@@ -311,6 +311,16 @@ test('site permission grants use the exact origin and keep screen sharing intera
   assert.equal(validPermission('http://example.org:8443', 'popups', 'allow'), true);
   assert.equal(sitePermissionRows(settings, origin).find(({ id }) => id === 'cookies').fallback, 'block');
   assert.equal(sitePermissionRows(settings, origin).find(({ id }) => id === 'notifications').value, 'block');
+});
+
+test('extension updates use numeric version components and never downgrade', () => {
+  assert.ok(newerVersion('1.10', '1.9.9'));
+  assert.ok(newerVersion('1.1.0.2', '1.1'));
+  assert.equal(newerVersion('1.1', '1.1.0'), false);
+  assert.equal(newerVersion('1.12', '2'), false);
+  for (const invalid of ['2.0-beta', '2..1', '2.65536', '2.0.0.0.1']) {
+    assert.throws(() => newerVersion(invalid, '1'), /Invalid extension/);
+  }
 });
 
 test('extension install requires a real store listing and a signed package', () => {
