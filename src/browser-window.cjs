@@ -2340,7 +2340,7 @@ async function createBrowserWindow(services, options = {}) {
     height: TAB_ROW_HEIGHT,
   });
   const windowIcon = () => {
-    const palette = theme();
+    const palette = process.platform === 'win32' ? 'blue' : theme();
     return path.join(__dirname, 'ui', palette === 'blue' ? 'logo.png' : `logo-${palette}.png`);
   };
   window = new BrowserWindow({
@@ -2387,7 +2387,7 @@ async function createBrowserWindow(services, options = {}) {
     if (!window || window.isDestroyed()) return;
     if (!isMac) {
       window.setTitleBarOverlay(overlay());
-      window.setIcon(windowIcon());
+      if (process.platform !== 'win32') window.setIcon(windowIcon());
     }
     settingsView?.setBackgroundColor(settings.themeMode === 'dark' ? '#191b20' : '#eef2f7');
   };

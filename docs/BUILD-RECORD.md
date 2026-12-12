@@ -1,5 +1,19 @@
 # Paper Windows build record
 
+## 0.4.5-beta.36 Compact icon
+
+Built for Windows x64 on 12 December 2026. This release includes the changes tested in Betas 32 through 35.
+
+| Artifact | Value |
+| --- | --- |
+| Installer | `Paper-Setup-0.4.5-beta.36-x64.exe` |
+| Bytes | 127,399,717 |
+| SHA-256 | `c28cb0d7c22b1138c7b8a035f4b9e28e8172851180757fff75421e9190b6101e` |
+
+The Compact plane replaces the original geometry in all ten logos, all ten tab icons and all seven Windows icon frames. At 16 and 24 pixels the sum of pixel alpha values increased by factors of 2.44 and 2.53 respectively. Windows returned the same blue and cyan icon from the browser executable, installer and updater at 16 and 32 pixels. The packaged browser launched with an isolated pink dark profile, displayed the blue Compact mark on the Windows taskbar and exited cleanly.
+
+The unit tests, Windows and Linux interaction and desktop suites, theme screenshots and icon checks passed. The Windows build contains the tested icons. The update manifest signature, byte count and installer digest verified against the Beta 31 update path.
+
 ## 0.4.4-beta.35 Tab closing and About Paper
 
 Built for Windows x64 on 12 December 2026.

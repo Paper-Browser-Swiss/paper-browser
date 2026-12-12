@@ -58,9 +58,9 @@ Inspect every new or changed icon by eye at its shipped size, inside its actual 
 
 ## Mark and type
 
-The Paper mark has a sharp nose, an open fold, and a tapered tail. The start page pairs it with the upright Paper wordmark. Settings, Paper’s own tabs, notices, and the running window use the plane alone. The mark follows the selected Paper theme. The Windows executable and installed shortcuts use the blue mark. The browser updates open window icons with Electron’s window icon API as the theme changes. [Windows app icons](https://learn.microsoft.com/en-us/windows/apps/design/style/iconography/app-icon-design) · [Electron window icons](https://www.electronjs.org/docs/latest/api/browser-window#winseticonicon-windows-linux)
+Paper’s Compact mark is an upward-right plane with a broad fold. The larger filled silhouette keeps the two wings distinct at taskbar sizes. The Windows executable, installer, shortcuts and running windows always use the blue body (`#2878F1`) and cyan upper wing (`#80CCFF`), even after a theme change. The start page pairs the themed mark with the upright Paper wordmark. Settings, Paper’s own tabs and notices use the themed plane alone. [Windows app icons](https://learn.microsoft.com/en-us/windows/apps/design/style/iconography/app-icon-design)
 
-Run `python scripts/make-icon.py` with Pillow to regenerate the ten 512 × 512 transparent plane marks, the ten 32 × 32 tab assets, and the blue `assets/icon.ico`. The ICO includes 16, 24, 32, 48, 64, 128, and 256 pixel images. The tab assets and the two smallest Windows sizes use a slightly wider fold to keep the plane readable.
+Run `python scripts/make-icon.py` with Pillow to regenerate the ten 512 × 512 transparent plane marks, the ten 32 × 32 tab assets and the blue `assets/icon.ico`. The generator renders the same two paths separately at 16, 24, 32, 48, 64, 128 and 256 pixels for the ICO. Check the three smallest sizes against a dark taskbar and compare their visual alignment with the larger sizes.
 
 The start-page wordmark uses Segoe UI Variable Display on Windows, with the bundled Inter as a fallback. The rest of the interface loads Inter Variable 4.1 locally. Windows provides the symbol glyphs and fallback text. [Inter](https://rsms.me/inter/) · [Segoe UI Variable](https://learn.microsoft.com/en-us/windows/apps/design/signature-experiences/typography)
 

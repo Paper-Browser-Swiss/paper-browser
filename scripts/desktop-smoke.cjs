@@ -1,7 +1,28 @@
 const assert = require('node:assert/strict');
-const { webContents } = require('electron');
+const { nativeImage, webContents } = require('electron');
+const path = require('node:path');
+const fs = require('node:fs');
 const { shouldBlock } = require('../src/privacy.cjs');
 const { settingsChecks } = require('./settings-smoke.cjs');
+
+function checkCompactIcon() {
+  const ico = fs.readFileSync(path.join(__dirname, '../assets/icon.ico'));
+  assert.equal(ico.readUInt32LE(0), 0x10000);
+  const sizes = Array.from({ length: ico.readUInt16LE(4) }, (_, index) => {
+    const entry = 6 + index * 16;
+    const size = ico[entry] || 256;
+    assert.equal(ico[entry + 1] || 256, size);
+    const offset = ico.readUInt32LE(entry + 12);
+    const image = nativeImage.createFromBuffer(ico.subarray(offset, offset + ico.readUInt32LE(entry + 8)));
+    assert.deepEqual(image.getSize(), { width: size, height: size });
+    const pixels = image.toBitmap();
+    assert.ok(pixels.includes(Buffer.from([0xf1, 0x78, 0x28, 0xff])), 'blue body at ' + size);
+    assert.ok(pixels.includes(Buffer.from([0xff, 0xcc, 0x80, 0xff])), 'cyan wing at ' + size);
+    assert.equal(pixels[3], 0, 'transparent corner at ' + size);
+    return size;
+  });
+  assert.deepEqual(sizes, [16, 24, 32, 48, 64, 128, 256]);
+}
 
 async function checkTabClose(services, until) {
   const { window } = await services.open({ hidden: true, tabs: ['', '', ''], activeIndex: 1 });
@@ -36,6 +57,7 @@ async function desktopChecks({ services, site, until, inspect }) {
   assert.equal(await inspect(font), 1);
   assert.equal(await inspect('document.documentElement.dataset.platform'), process.platform);
   const windows = process.platform === 'win32' && process.arch === 'x64';
+  if (windows) checkCompactIcon();
   assert.equal(services.updates.supported, windows);
   const initialPages = services.guests.size;
   const initialViews = webContents.getAllWebContents().length;

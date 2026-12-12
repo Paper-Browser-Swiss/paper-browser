@@ -1,4 +1,4 @@
-"""Draw the approved paper plane and export Paper's themed marks and Windows icon."""
+"""Render the two paths of Paper's Compact plane for the UI and Windows."""
 
 from pathlib import Path
 
@@ -6,14 +6,14 @@ from PIL import Image, ImageDraw
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SCALE = 8
 ICON_SIZES = (16, 24, 32, 48, 64, 128, 256)
+# Body, upper wing. The Windows icon always uses the blue pair.
 PALETTES = {
-    "blue": ("#153994", "#134ebe"),
-    "pink": ("#88144f", "#c52077"),
-    "red": ("#9d1d34", "#d13945"),
-    "green": ("#0d563e", "#137c54"),
-    "light": ("#333b50", "#596982"),
+    "blue": ("#2878f1", "#80ccff"),
+    "pink": ("#c52077", "#ffb8dd"),
+    "red": ("#d13945", "#ffb4ba"),
+    "green": ("#137c54", "#a6eac4"),
+    "light": ("#596982", "#c8d5e2"),
     "dark": ("#eef2ff", "#aabaff"),
     "pink-dark": ("#fff0f9", "#f694cf"),
     "blue-dark": ("#edf4ff", "#94b8ff"),
@@ -34,41 +34,30 @@ def curve(start, first, second, end):
     return points
 
 
-NOSE = (592, 357)
-TAIL = (122, 694)
-WING = [(219, 516), NOSE, (384, 511), *curve((384, 511), (379, 515), (375, 516), (368, 516))]
-FOLD = [NOSE, (465, 615), (439, 559)]
-SWEEP = [
-    *FOLD,
-    *curve((439, 559), (367, 625), (242, 677), TAIL),
-    *curve(TAIL, (255, 655), (356, 600), (439, 508)),
-    *curve((439, 508), (495, 454), (551, 398), NOSE),
-]
-SMALL_TAIL = (137, 694)
-SMALL_WING = [(206, 520), NOSE, (371, 509), (354, 520)]
-SMALL_SWEEP = [
-    *FOLD,
-    *curve((439, 559), (363, 630), (243, 681), SMALL_TAIL),
-    *curve(SMALL_TAIL, (252, 650), (347, 583), (432, 501)),
-    *curve((432, 501), (496, 439), (557, 387), NOSE),
+# Compact, in the original 100 × 100 SVG coordinates. Draw the body last.
+WING = [(5, 45), (94, 9), (56, 49), (42, 53)]
+BODY = [
+    (94, 9), (71, 87), (58, 65),
+    *curve((58, 65), (43, 79), (26, 86), (6, 89)),
+    *curve((6, 89), (25, 77), (42, 63), (55, 49)),
 ]
 
 
-def render(size, palette, compact=False):
-    resolution = size * SCALE
+def render(size, palette):
+    resolution = size * (32 if size <= 32 else 8)
     image = Image.new("RGBA", (resolution, resolution))
     draw = ImageDraw.Draw(image)
-    scale = resolution * .88 / (NOSE[0] - TAIL[0])
-    # The tapered tail carries less visual weight than the fold and nose.
-    x_offset = resolution * .017
-    y_offset = resolution * .196
-    shapes = (SMALL_WING, SMALL_SWEEP) if compact else (WING, SWEEP)
-    for shape, ink in zip(shapes, palette):
+    # Leave a little more space on the right to balance the heavier body.
+    scale = resolution * .95 / (94 - 5)
+    x_offset = resolution * .01
+    y_offset = resolution * .09
+    body, wing = palette
+    for shape, ink in ((WING, wing), (BODY, body)):
         draw.polygon([
-            (round(x_offset + (x - TAIL[0]) * scale), round(y_offset + (y - NOSE[1]) * scale))
+            (round(x_offset + (x - 5) * scale), round(y_offset + (y - 9) * scale))
             for x, y in shape
         ], fill=ink)
-    return image.resize((size, size), Image.Resampling.LANCZOS)
+    return image.resize((size, size), Image.Resampling.BOX)
 
 
 def main():
@@ -76,9 +65,9 @@ def main():
     for theme, palette in PALETTES.items():
         suffix = "" if theme == "blue" else f"-{theme}"
         render(512, palette).save(ui / f"logo{suffix}.png", optimize=True)
-        render(32, palette, compact=True).save(ui / f"favicon{suffix}.png", optimize=True)
+        render(32, palette).save(ui / f"favicon{suffix}.png", optimize=True)
     sizes = [(size, size) for size in ICON_SIZES]
-    frames = [render(size, PALETTES["blue"], compact=size <= 24) for size in ICON_SIZES]
+    frames = [render(size, PALETTES["blue"]) for size in ICON_SIZES]
     frames[-1].save(ROOT / "assets" / "icon.ico", sizes=sizes, append_images=frames[:-1])
 
 
