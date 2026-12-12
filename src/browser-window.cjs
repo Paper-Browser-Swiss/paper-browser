@@ -843,7 +843,6 @@ async function createBrowserWindow(services, options = {}) {
     on('focus', () => {
       if (tab.id === activeId && attached === tab.view) dismissSearchSuggestions();
     });
-    on('before-input-event', (_event, input) => { if (input.type === 'keyDown') tab.interacted = true; });
     on('before-mouse-event', (_event, mouse) => {
       if (mouse.type === 'mouseDown') tab.interacted = true;
       if (mouse.type === 'mouseDown' && tab.id === activeId && attached === tab.view) dismissSearchSuggestions();
@@ -861,7 +860,7 @@ async function createBrowserWindow(services, options = {}) {
     });
     if (!privateMode) on('devtools-opened', () => applyDevToolsDefaults(page));
     on('context-menu', (_event, params) => pageMenu(tab, params));
-    const removeShortcuts = installShortcuts(page);
+    const removeShortcuts = installShortcuts(page, tab);
     tab.detach = () => {
       for (const [event, listener] of listeners) page.off(event, listener);
       removeShortcuts();
@@ -2608,7 +2607,7 @@ async function createBrowserWindow(services, options = {}) {
     return input.type === 'keyDown' && input.key === 'F12' && !input.shift && !input.meta && !input.control && !input.alt;
   }
 
-  function installShortcuts(page) {
+  function installShortcuts(page, tab) {
     const handler = (event, input) => {
       if (input.type !== 'keyDown') return;
       if (tabCard.current) tabCard.hide();
@@ -2652,6 +2651,9 @@ async function createBrowserWindow(services, options = {}) {
       if (action) {
         event.preventDefault();
         perform(action);
+      } else if (tab) {
+        // Only input delivered to the page can make it eligible for an unload warning.
+        tab.interacted = true;
       }
     };
     page.on('before-input-event', handler);

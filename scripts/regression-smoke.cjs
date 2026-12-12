@@ -676,3 +676,20 @@ checks[43] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
   assert.notEqual(other.settings.permissions, s.settings.permissions);
   other.window.close();
 };
+
+checks[45] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+  await nav(site + '/last');
+  const target = tab();
+  act('new');
+  act('close');
+  key(page(), 'T', ['control', 'shift']);
+  await until(() => target !== tab());
+  assert.equal(target.interacted, false);
+  act('close');
+  assert.equal(tab(), target);
+  act('new');
+  await nav(site + '/fresh');
+  act('close');
+  act('reopen');
+  assert.equal(tab().url, site + '/fresh');
+};
