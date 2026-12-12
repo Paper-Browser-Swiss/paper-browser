@@ -74,6 +74,10 @@ Preload pages defaults to off. A 350 ms mouse hover over a bookmark or start-pag
 
 Private windows mix each theme with violet, use a dark tab strip and mark the selected tab with a colored top edge. Keep the eye-off symbol and the word “Private” visible beside the address field so recognition does not depend on color.
 
+## Windows taskbar
+
+The packaged app registers New Window, New Private Window and up to five recently closed web tabs or windows. Windows shows hostnames and tab counts. Shortcut arguments contain random IDs. The corresponding URLs use Windows local encryption and expire after 15 minutes. Paper refreshes the list on launch, while running, on history clearing and at shutdown. Windows may display cached entries until the next launch. Expired IDs cannot restore tabs. Private pages never enter the list.
+
 ## Mark and type
 
 Paper’s Compact mark is an upward-right plane with a broad fold. The larger filled silhouette keeps the two wings distinct at taskbar sizes. The Windows executable, installer, shortcuts and running windows always use the blue body (`#2878F1`) and cyan upper wing (`#80CCFF`), even after a theme change. The start page pairs the themed mark with the upright Paper wordmark. Settings, Paper’s own tabs and notices use the themed plane alone. [Windows app icons](https://learn.microsoft.com/en-us/windows/apps/design/style/iconography/app-icon-design)

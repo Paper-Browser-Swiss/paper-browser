@@ -8,6 +8,7 @@ const { configureSession, siteKey, videoSites } = require('./privacy.cjs');
 const { webURL } = require('./urls.cjs');
 const { readSettings, saveSettings } = require('./settings.cjs');
 const { PagePreloader } = require('./page-preload.cjs');
+const { Taskbar, taskbarCommand } = require('./taskbar.cjs');
 const { PasswordVault } = require('./password-vault.cjs');
 const { Library } = require('./library.cjs');
 const { createBrowserWindow, uiRoot } = require('./browser-window.cjs');
@@ -27,6 +28,10 @@ const { parseSettingsURL, registerSettingsPages } = require('./settings-pages.cj
 const smokeTest = !app.isPackaged && process.argv.includes('--paper-smoke-test');
 
 app.setName('Paper');
+const windowsShell = process.platform === 'win32' && app.isPackaged;
+if (windowsShell) app.setAppUserModelId('com.lhauri.paper');
+let launchTask = windowsShell && taskbarCommand(process.argv.slice(1));
+const queuedTasks = [];
 app.enableSandbox();
 app.commandLine.appendSwitch('site-per-process');
 protocol.registerSchemesAsPrivileged([
@@ -94,6 +99,7 @@ async function start() {
     ]));
   }
   const directory = app.getPath('userData');
+  const taskbar = windowsShell ? new Taskbar(app, safeStorage, path.join(directory, 'recently-closed.bin')) : null;
   const temp = app.getPath('temp');
   const updates = new Updates(temp, { openProgress: (job) => createUpdateWindow(job, settings) });
   if (updates.supported && !smokeTest) void cleanUpdateWindows(temp);
@@ -102,7 +108,7 @@ async function start() {
   requestedLinks.unshift(...recovery.tabs);
   // Start network I/O before reading the local library and protection caches.
   const updating = updates.applyAtStartup({
-    enabled: !smokeTest && settings.autoUpdates !== false,
+    enabled: !smokeTest && !launchTask && settings.autoUpdates !== false,
     restarted: process.argv.includes('--updated'),
     beforeLaunch() {
       preserveStartupLinks = () => {
@@ -222,7 +228,21 @@ async function start() {
 
   services = {
     settings, settingsPath, settingsSession, guests, extensionViews, library, vault, documents, downloads, protection,
-    blockedRequests, updates, autofill, savingEnergy, preloader,
+    blockedRequests, updates, autofill, savingEnergy, preloader, taskbar,
+    openTask(command) {
+      const saved = command.startsWith('--paper-reopen=') ? services.taskbar?.take(command) : undefined;
+      if (saved?.tabs.length === 1) {
+        const regular = regularWindows().at(-1);
+        if (regular) {
+          if (regular.window.isMinimized()) regular.window.restore();
+          regular.window.focus();
+          regular.openInTab(saved.tabs[0]);
+          return;
+        }
+      }
+      return services.open(saved ? { ...saved, restoring: true } :
+        { privateMode: command === '--paper-private-window', tabs: [''] });
+    },
     engine: () => protection.engine,
     chromeSession,
     iconSession,
@@ -259,6 +279,7 @@ async function start() {
     changed: () => { if (!quitting) state.queue(snapshots); },
     beforeClose(entry) {
       if (quitting || entry.privateMode) return;
+      services.taskbar?.remember(entry.snapshot());
       const remaining = regularWindows().filter((candidate) => candidate !== entry);
       state.write(remaining.length ? remaining.map((candidate) => candidate.snapshot()) : [entry.snapshot()]);
     },
@@ -339,6 +360,8 @@ async function start() {
   ipcMain.handle('paper:write-autofill-profile', (event, action, value) =>
     settingsCaller(event)?.writeAutofillProfile(action, value) ?? false);
   app.on('before-quit', (event) => {
+    if (settings.clearOnExit && settings.clearExitHistory) taskbar?.clear();
+    else taskbar?.refresh();
     quitting = true;
     preloader.cancel();
     clearInterval(memoryTimer);
@@ -357,13 +380,15 @@ async function start() {
     }
   });
 
-  const first = await services.open(restored.length ? { ...restored[0], restoring: true } : {
+  const first = launchTask ? await services.openTask(launchTask) : await services.open(restored.length ? { ...restored[0], restoring: true } : {
     hidden: smokeTest, tabs: requestedLinks.length ? requestedLinks : [settings.startupPage],
     activeIndex: recovery.activeIndex,
   });
-  if (restored.length) for (const url of requestedLinks) first.open(url);
+  if (!launchTask && restored.length) for (const url of requestedLinks) first.open(url);
   requestedLinks = [];
-  for (const entry of restored.slice(1)) await services.open({ ...entry, restoring: true });
+  if (!launchTask) for (const entry of restored.slice(1)) await services.open({ ...entry, restoring: true });
+  launchTask = undefined;
+  for (const task of queuedTasks.splice(0)) await services.openTask(task);
   if (!smokeTest && app.isPackaged) {
     setTimeout(refreshFilters, 30_000).unref();
     setInterval(refreshFilters, 12 * 60 * 60 * 1000).unref();
@@ -383,6 +408,12 @@ app.on('window-all-closed', () => { if (!smokeTest) app.quit(); });
 
 if (smokeTest || app.requestSingleInstanceLock()) {
   function openLinks(args) {
+    const task = windowsShell && taskbarCommand(args);
+    if (task) {
+      if (services) void services.openTask(task);
+      else queuedTasks.push(task);
+      return;
+    }
     const urls = args.map((arg) => webURL(arg)?.href).filter(Boolean);
     if (!services) {
       requestedLinks.push(...urls);

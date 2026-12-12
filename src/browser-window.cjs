@@ -436,6 +436,7 @@ async function createBrowserWindow(services, options = {}) {
     tabs.delete(id);
     if (tab.documentURL) services.documents.remove(tab.documentURL);
     if (replace && !tab.source && webURL(tab.url)) {
+      if (!privateMode && !clearing) services.taskbar?.remember({ tabs: [tab.url] });
       closedTabs.unshift(tab.url);
       closedTabs.length = Math.min(closedTabs.length, 30);
     }
@@ -1631,6 +1632,7 @@ async function createBrowserWindow(services, options = {}) {
       });
       if (response === 1) {
         const error = updateLibrary(() => library.clearHistory());
+        if (!privateMode) services.taskbar?.clear();
         if (error) notice(error);
       }
     } catch {
@@ -2104,6 +2106,7 @@ async function createBrowserWindow(services, options = {}) {
       closeBackgroundTabs();
       await browsing.clearData();
       library.clearHistory();
+      if (!privateMode) services.taskbar?.clear();
       if (privateMode) publish();
       else { services.downloads.clear(); services.publishAll(); }
     } catch {
@@ -2518,6 +2521,7 @@ async function createBrowserWindow(services, options = {}) {
   }
 
   const api = {
+    openInTab: url => addTab(url),
     window, privateMode, browsing, activeTab, toggleSite, settings, publish, updateTheme, releaseInactiveTabs,
     zoomFromSurface,
     refreshZoom(key) {

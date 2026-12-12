@@ -11,6 +11,7 @@ const { readSettings, saveSettings } = require('../src/settings.cjs');
 const { passwordOrigin, validLogin } = require('../src/password-vault.cjs');
 const { Library } = require('../src/library.cjs');
 const { PagePreloader, preloadTarget } = require('../src/page-preload.cjs');
+const { Taskbar, taskbarCommand } = require('../src/taskbar.cjs');
 const { parseSettingsURL, settingsPage } = require('../src/settings-pages.cjs');
 const { permissionValue, sitePermissionRows, validPermission } = require('../src/site-permissions.cjs');
 const { storeExtensionId, verifyCRX } = require('../src/web-store.cjs');
@@ -190,6 +191,39 @@ test('extension install requires a real store listing and a signed package', () 
   assert.equal(storeExtensionId(`http://chromewebstore.google.com/detail/${id}`), '');
   assert.equal(storeExtensionId(`https://chromewebstore.google.com:4430/detail/${id}`), '');
   assert.throws(() => verifyCRX(Buffer.from('Cr24\x03\0\0\0\x04\0\0\0\x0a\x15\0\0\0'), id), /Truncated extension header/);
+});
+
+test('Windows taskbar restores recent windows once and expires closed tabs after 15 minutes', (test) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'paper-jump-test-'));
+  const file = path.join(dir, 'recent.bin');
+  let menu, removedItems = [];
+  const shell = {
+    getJumpListSettings: () => ({ removedItems }),
+    setJumpList: entries => { menu = entries; return 'ok'; },
+  };
+  const storage = { isEncryptionAvailable: () => true, encryptString: value => Buffer.from(value),
+    decryptString: bytes => bytes.toString() };
+  const bar = new Taskbar(shell, storage, file);
+  test.after(() => { bar.clear(); fs.rmdirSync(dir); });
+  assert.deepEqual(menu[0].items.map(item => item.title), ['New Window', 'New Private Window']);
+  assert.equal(taskbarCommand(['--paper-reopen=https://example.org/']), undefined);
+  const state = { tabs: ['https://example.org/private-path', 'https://example.com/'], activeIndex: 1 };
+  bar.remember(state);
+  bar.refresh();
+  const command = menu[0].items[0].args;
+  assert.ok(!JSON.stringify(menu).includes('private-path'));
+  assert.equal(taskbarCommand([command]), command);
+  const restored = new Taskbar(shell, storage, file);
+  assert.deepEqual(restored.take(command), state);
+  assert.equal(restored.take(command), undefined);
+  bar.entries[0].time -= 15 * 60_000;
+  assert.equal(bar.take(command), undefined);
+  bar.remember(state);
+  bar.refresh();
+  removedItems = [menu[0].items[0]];
+  bar.refresh();
+  assert.equal(menu.length, 1);
+  assert.equal(fs.existsSync(file), false);
 });
 
 test('page preloading is opt-in, bounded, skips action links and omits credentials', async () => {
