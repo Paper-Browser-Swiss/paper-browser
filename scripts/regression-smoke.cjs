@@ -594,3 +594,23 @@ checks[36] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
   await input(se, 'history-filter', 'visit0');
   assert.equal(await se(size), 1);
 };
+
+checks[39] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+  await settings('extensions');
+  for (let i = 1; i <= 9; i++) {
+    const dir = path.join(profile, 'fixture-extension-' + i);
+    fs.mkdirSync(dir);
+    fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify({ manifest_version: 3, version: '1.0',
+      name: 'Fixture ' + i, action: { default_popup: 'popup.html' } }));
+    fs.writeFileSync(path.join(dir, 'popup.html'), '<title>Example</title>');
+    const ext = await b.browsing.extensions.loadExtension(dir, { allowFileAccess: false });
+    act('pin-extension', ext.id);
+  }
+  const strip = 'document.getElementById("pinned-extensions")';
+  await until(() => ux(strip + '.childElementCount === 9'));
+  assert.ok(await ux(strip + '.scrollLeft > 0'));
+  await ux(strip + '.dispatchEvent(new WheelEvent("wheel",{deltaY:-500}))');
+  assert.equal(await ux(strip + '.scrollLeft'), 0);
+  await ux(strip + '.dispatchEvent(new WheelEvent("wheel",{deltaY:120}))');
+  assert.ok(await ux(strip + '.scrollLeft > 0'));
+};

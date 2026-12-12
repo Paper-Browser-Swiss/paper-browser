@@ -160,6 +160,13 @@ document.addEventListener('pointerover', (event) => {
 });
 document.addEventListener('pointerdown', () => clearTimeout(preloadTimer));
 
+const pinned = byId('pinned-extensions');
+pinned.addEventListener('wheel', (event) => {
+  if (event.ctrlKey || event.shiftKey || event.deltaX || pinned.scrollWidth <= pinned.clientWidth) return;
+  event.preventDefault();
+  pinned.scrollLeft += event.deltaY * (event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 32 : 1);
+}, { passive: false });
+
 function render(state) {
   document.documentElement.toggleAttribute('data-energy-saver', state.savingEnergy);
   if (document.documentElement.dataset.theme !== state.theme) document.documentElement.dataset.theme = state.theme;
@@ -189,7 +196,6 @@ function render(state) {
   }
   const { active } = state;
   byId('extension-menu').hidden = !state.hasExtensions;
-  const pinned = byId('pinned-extensions');
   const pinnedItems = state.pinnedExtensions || [];
   if (JSON.stringify(pinnedItems) !== JSON.stringify(previous?.pinnedExtensions)) {
     const focused = pinned.contains(document.activeElement) && document.activeElement.dataset.extensionId;
@@ -210,6 +216,9 @@ function render(state) {
       return button;
     }));
     pinned.hidden = !pinnedItems.length;
+    if (previous && pinnedItems.length > previous.pinnedExtensions.length) {
+      pinned.scrollLeft = pinned.scrollWidth;
+    }
     if (focused) pinned.querySelector(`[data-extension-id="${focused}"]`)?.focus();
   }
   const shownURL = state.settingsURL || active.document || active.url;
