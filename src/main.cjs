@@ -328,6 +328,11 @@ async function start() {
     return entry?.trusted(event) ? entry : undefined;
   };
   ipcMain.on('paper:ready', (event) => caller(event)?.publish(undefined, true));
+  ipcMain.on('paper:scroll-position', (event, x, y) => {
+    const tab = guests.get(event.sender.id);
+    if (tab && event.senderFrame === event.sender.mainFrame && event.sender.getURL() === tab.url &&
+        Number.isFinite(x) && Number.isFinite(y)) tab.scroll = { x, y };
+  });
   ipcMain.on('paper:document-edited', (event) => {
     const tab = guests.get(event.sender.id);
     if (tab) tab.edited = tab.interacted = true;

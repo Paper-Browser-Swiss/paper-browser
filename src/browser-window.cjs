@@ -457,13 +457,25 @@ async function createBrowserWindow(services, options = {}) {
     return tab;
   }
 
+  function tabNavigation(tab) {
+    if (tab.source || tab.documentURL || tab.error || tab.hasSubmission || !webURL(tab.url)) return;
+    const page = contents(tab);
+    const live = page && !page.isDestroyed() && page.navigationHistory;
+    const entries = live ? live.getAllEntries() : tab.history?.entries;
+    const index = live ? live.getActiveIndex() : tab.history?.index;
+    if (entries?.[index]?.url !== tab.url || entries.some(item => !webURL(item.url))) return;
+    // A recently closed tab must not carry form state or a POST body into another renderer.
+    return { index, entries: entries.map(({ url, title }) => ({ url, title })), scroll: tab.scroll };
+  }
+
   function reopenTab() {
     if (clearing || !closedTabs.length) return;
-    const { url, index, source } = closedTabs.shift();
+    const { url, index, source, history } = closedTabs.shift();
     const before = [...tabs.keys()][index];
     // Insert before loading so the first published frame already has the final order and selection.
     const tab = addTab(url, false, true);
     if (source) tab.source = true;
+    if (history) tab.history = history;
     if (before !== undefined) reorderTabs({ id: tab.id, before }, false);
     selectTab(tab.id);
   }
@@ -472,13 +484,14 @@ async function createBrowserWindow(services, options = {}) {
     const page = contents(tab);
     if (tab.closePending) return;
     tab.closePending = true;
+    const history = tabNavigation(tab);
     const id = tab.id;
     const finish = () => {
       if (tabs.get(id) !== tab) return;
       guests.delete(pageId);
       tab.detach();
       delete tab.view;
-      closeTab(id, { confirmed: true });
+      closeTab(id, { confirmed: true, history });
     };
     const pageId = page.id;
     const stay = () => {
@@ -497,7 +510,7 @@ async function createBrowserWindow(services, options = {}) {
     page.close({ waitForBeforeUnload: true });
   }
 
-  function closeTab(id, { replace = true, redraw = true, index, confirmed = false } = {}) {
+  function closeTab(id, { replace = true, redraw = true, index, confirmed = false, history } = {}) {
     const tab = tabs.get(id);
     if (!tab) return;
     if (replace && !confirmed && !clearing && tab.view && tab.interacted && !contents(tab).isDestroyed()) {
@@ -515,7 +528,8 @@ async function createBrowserWindow(services, options = {}) {
     if (replace && !clearing && (!tab.url || webURL(tab.url))) {
       index ??= [...tabs.keys()].indexOf(id);
       if (!privateMode && tab.url && !tab.source) services.taskbar?.remember({ tabs: [tab.url] });
-      closedTabs.unshift({ url: settingsRoute(tab)?.url || tab.url, index, source: tab.source });
+      closedTabs.unshift({ url: settingsRoute(tab)?.url || tab.url, index, source: tab.source,
+        history: history || tabNavigation(tab) });
       closedTabs.length = Math.min(closedTabs.length, 30);
     }
     tabs.delete(id);
@@ -731,6 +745,7 @@ async function createBrowserWindow(services, options = {}) {
       const scale = settings.zoomLevels?.[webURL(url)?.origin] || 1;
       page.setZoomFactor(scale);
       setNavigation(tab, url, false);
+      delete tab.scroll;
       tab.hasSubmission = Boolean(tab.pendingSubmission);
       delete tab.pendingSubmission;
       tab.mediaAccess = false;
@@ -858,8 +873,14 @@ async function createBrowserWindow(services, options = {}) {
     const page = contents(tab);
     const history = tab.history;
     delete tab.history;
-    const loading = history && history.entries[history.index].url === url && !source
-      ? page.navigationHistory.restore(history) : page.loadURL(source ? 'view-source:' + url : url);
+    const restore = history && history.entries[history.index].url === url && !source;
+    if (restore && history.scroll) {
+      page.once('did-finish-load', () => {
+        if (page.getURL() === url) page.send('paper:restore-scroll', history.scroll);
+      });
+    }
+    const loading = restore ? page.navigationHistory.restore({ index: history.index, entries: history.entries })
+      : page.loadURL(source ? 'view-source:' + url : url);
     loading.catch((error) => {
       if (error.code !== 'ERR_ABORTED') markFailed(tab, url, errorMessage(error.code || ''));
       else if (tab.url === url && tabs.get(tab.id) === tab && !page.isDestroyed() && !page.isLoadingMainFrame()) {

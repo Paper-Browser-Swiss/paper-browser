@@ -5,6 +5,13 @@ webFrame.insertCSS('*, *::before, *::after { -webkit-app-region: none !important
 
 // Report only that a document has edits, never any field content.
 if (location.protocol === 'https:' || location.protocol === 'http:') {
+  if (process.isMainFrame) {
+    const position = () => ipcRenderer.send('paper:scroll-position', scrollX, scrollY);
+    window.addEventListener('scrollend', position);
+    ipcRenderer.once('paper:restore-scroll', (_event, { x, y }) => {
+      window.scrollTo({ left: x, top: y, behavior: 'instant' });
+    });
+  }
   const edited = () => {
     ipcRenderer.send('paper:document-edited');
     window.removeEventListener('input', edited, true);

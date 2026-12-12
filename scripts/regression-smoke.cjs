@@ -542,3 +542,25 @@ checks[44] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
   await js('document.querySelector("#link").click()');
   await until(async () => await address() === site + '/next');
 };
+
+checks[34] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+  act('new');
+  await nav(site + '/first');
+  await nav(site + '/second');
+  await nav(site + '/third');
+  act('back');
+  await until(() => tab().committed && !tab().loading && tab().url === site + '/second');
+  page().setBackgroundThrottling(false);
+  await js('window.scrollTo(0, 1100)');
+  await until(() => tab().scroll?.y === 1100);
+  tab().interacted = true;
+  act('close');
+  await until(() => b.snapshot().tabs.length === 1);
+  act('reopen');
+  await until(() => tab().committed && !tab().loading && tab().url === site + '/second');
+  assert.equal(page().navigationHistory.canGoBack(), true);
+  assert.equal(page().navigationHistory.canGoForward(), true);
+  await until(async () => await js('scrollY') === 1100, 'scroll restored');
+  act('back');
+  await until(() => tab().committed && tab().url === site + '/first');
+};
