@@ -767,6 +767,13 @@ async function createBrowserWindow(services, options = {}) {
     const frontend = page.devToolsWebContents;
     if (!frontend || !frontend.getURL().startsWith('devtools://devtools/bundled/devtools_app.html?')) return;
     void frontend.executeJavaScript(`(async () => {
+      // The bundled frontend handles keys itself while a DevTools panel has focus.
+      window.addEventListener('keydown', event => {
+        if (event.key !== 'F12' || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (!event.repeat) globalThis.InspectorFrontendHost.closeWindow();
+      }, true);
       const [common, ui] = await Promise.all([
         import('devtools://devtools/bundled/core/common/common.js'),
         import('devtools://devtools/bundled/ui/legacy/legacy.js'),
@@ -2403,6 +2410,10 @@ async function createBrowserWindow(services, options = {}) {
     }
   }
 
+  function plainF12(input) {
+    return input.type === 'keyDown' && input.key === 'F12' && !input.shift && !input.meta && !input.control && !input.alt;
+  }
+
   function installShortcuts(page) {
     const handler = (event, input) => {
       if (input.type !== 'keyDown') return;
@@ -2410,6 +2421,11 @@ async function createBrowserWindow(services, options = {}) {
       if (dialogs.isOpen) {
         event.preventDefault();
         dialogs.focus();
+        return;
+      }
+      if (plainF12(input) && !privateMode && !panel && contents(activeTab())) {
+        event.preventDefault();
+        if (!input.isAutoRepeat) perform('devtools');
         return;
       }
       const key = input.key.toLowerCase();

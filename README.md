@@ -52,6 +52,7 @@ Hold **Ctrl** and scroll over a webpage, Settings, or the address bar to change 
 | Ctrl+, | Open Settings |
 | Ctrl+Tab / Ctrl+Shift+Tab | Switch tabs |
 | Ctrl+R or F5 | Reload or stop loading |
+| F12 or Ctrl+Shift+I | Toggle Developer Tools on a regular webpage |
 | Ctrl+Shift+R or Shift+F5 | Reload and bypass the cache |
 | Shift+Delete | Hide the highlighted address-bar suggestion |
 | Ctrl+S | Save the current webpage as an MHTML archive |

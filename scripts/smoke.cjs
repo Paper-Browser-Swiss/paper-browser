@@ -313,6 +313,13 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
     } finally { if (guest.isDevToolsOpened()) guest.closeDevTools(); }
     await until(() => !guest.isDevToolsOpened(), 'closed developer tools');
 
+    guest.sendInputEvent({ type: 'keyDown', keyCode: 'F12' });
+    guest.sendInputEvent({ type: 'keyUp', keyCode: 'F12' });
+    await until(readyTools, 'F12 opens docked developer tools');
+    const frontend = guest.devToolsWebContents;
+    frontend.focus();
+    frontend.sendInputEvent({ type: 'keyDown', keyCode: 'F12' });
+    await until(() => !guest.isDevToolsOpened(), 'F12 closes developer tools from inside the tools');
     const buildMenu = Menu.buildFromTemplate;
     let websiteActions;
     Menu.buildFromTemplate = (items) => ({ popup: () => { websiteActions = items; } });
