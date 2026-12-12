@@ -1291,6 +1291,53 @@ checks[58] = async ({ s, ux, lib, site, click, win }) => {
   }
 };
 
+checks[59] = async ({ s, lib, settings, click, input, site, nav, open, act, ux }) => {
+  const { readSettings } = require('../src/settings.cjs');
+  const prefs = await settings('appearance', await open({}));
+  const control = '[data-setting=autoFavorites]';
+  assert.ok(await prefs('document.querySelector("[data-setting=autoFavorites]").checked'));
+  const stored = () => JSON.parse(fs.readFileSync(lib.file));
+  lib.saveBookmark({ url: site + '/book', title: 'Bookmark' });
+  lib.saveFavorite({ url: site + '/manual', title: 'Manual' });
+  lib.recordOpening({}, 'https://pending.example/');
+  for (let i = 0; i < 10; i++) lib.recordOpening({}, site + '/test');
+  s.publishAll();
+  const tiles = () => ux('document.querySelectorAll(".favorite-link").length');
+  await until(async () => await tiles() === 2);
+  await click(prefs, control);
+  await until(async () => await tiles() === 1);
+  assert.equal(readSettings(s.settingsPath).autoFavorites, false);
+  assert.deepEqual(stored().favoriteVisits, []);
+  assert.deepEqual(stored().homeFavorites.map(item => item.title), ['Manual']);
+  assert.deepEqual(stored().favorites.map(item => item.title), ['Bookmark']);
+  for (let i = 0; i < 10; i++) {
+    act('new');
+    await nav(site + '/off-' + i);
+  }
+  lib.flush();
+  assert.deepEqual(stored().favoriteVisits, []);
+  assert.equal(lib.favorites.length, 1);
+  assert.ok(lib.pages.length >= 10);
+  await click(prefs, '[data-setting=showFavorites]');
+  const row = 'document.querySelector("[data-setting=autoFavorites]").closest("label")';
+  await until(() => prefs(row + '.hidden'));
+  await input(prefs, 'settings-query', 'autofavourite');
+  await click(prefs, '#settings-result-list button');
+  assert.match(await prefs(row + '.querySelector(".setting-dependency").textContent'), /Show favorites/);
+  await click(prefs, control);
+  await until(() => readSettings(s.settingsPath).autoFavorites);
+  act('new');
+  await nav(site + '/hidden');
+  lib.flush();
+  assert.deepEqual(stored().favoriteVisits, []);
+  await click(prefs, '[data-setting=showFavorites]');
+  await until(() => s.settings.showFavorites);
+  act('new');
+  await nav(site + '/on');
+  lib.flush();
+  assert.equal(stored().favoriteVisits[0].count, 1);
+};
+
 // Run in Node. A separate Electron process for each case keeps profiles and windows isolated.
 if (require.main === module && !process.versions.electron) {
   const { spawnSync } = require('node:child_process');

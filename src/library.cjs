@@ -222,6 +222,15 @@ class Library {
     if (remaining.length !== this.history.length) this.#write(this.bookmarks, remaining);
   }
 
+  clearAutomaticFavorites() {
+    if (this.readError || (!this.#counts.size && !this.favorites.some(item => item.automatic))) return;
+    this.#counts.clear();
+    this.#opened = new WeakMap();
+    this.#write(this.bookmarks, this.history, this.visited, this.pages, this.dismissedSuggestions, true,
+      this.favorites.filter(item => !item.automatic));
+    this.flush();
+  }
+
   clearHistory() {
     if (this.history.length || this.visited.length || this.pages.length || this.dismissedSuggestions.size ||
         this.#counts.size || this.favorites.some(item => item.automatic)) {

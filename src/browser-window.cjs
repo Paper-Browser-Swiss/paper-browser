@@ -276,6 +276,7 @@ async function createBrowserWindow(services, options = {}) {
       searchEngines,
       settingAvailability: panel ? { 'custom-search': settings.searchEngine === 'custom', 'clear-on-exit': Boolean(settings.clearOnExit),
         'password-saving': settings.offerPasswords !== false, 'paper-start': !customStart(),
+        'home-favorites': !customStart() && settings.showFavorites !== false,
         'start-clock': !customStart() && settings.showClock !== false } : undefined,
       tabs: [...tabs.values()].map((entry) => ({
         id: entry.id, title: displayTitle(entry), paperPage: !entry.url || Boolean(entry.sections) || entry.source,
@@ -302,6 +303,7 @@ async function createBrowserWindow(services, options = {}) {
         autoSavePasswords: settings.autoSavePasswords === true,
         toolbarBookmarks: Boolean(settings.toolbarBookmarks),
         showFavorites: settings.showFavorites !== false,
+        autoFavorites: settings.autoFavorites !== false,
         showClock: settings.showClock !== false, clockFormat: settings.clockFormat || 'system',
         showBlockedRequests: settings.showBlockedRequests !== false,
       } : undefined,
@@ -844,7 +846,9 @@ async function createBrowserWindow(services, options = {}) {
             new URL(requestedOrigin).protocol === new URL(url).protocol &&
             siteKey(requestedOrigin) === tab.siteDomain ? requestedOrigin : undefined;
           tab.visitId = library.visit(url, tab.title, redirectedFrom);
-          library.recordOpening(tab, url, { restored, icon: tab.favicon });
+          if (settings.autoFavorites !== false && settings.showFavorites !== false && !customStart()) {
+            library.recordOpening(tab, url, { restored, icon: tab.favicon });
+          }
         });
       }
     });
@@ -854,7 +858,8 @@ async function createBrowserWindow(services, options = {}) {
         if (!privateMode && !tab.source && webURL(url)) {
           updateHistory(() => {
             tab.visitId = library.visit(url, page.getTitle() || tab.title);
-            if (tab.responseStatus >= 200 && tab.responseStatus < 400) {
+            if (settings.autoFavorites !== false && settings.showFavorites !== false && !customStart() &&
+                tab.responseStatus >= 200 && tab.responseStatus < 400) {
               library.recordOpening(tab, url, { sameDocument: true });
             }
           });

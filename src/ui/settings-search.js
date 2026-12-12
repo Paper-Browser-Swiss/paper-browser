@@ -9,6 +9,7 @@ function createSettingsSearch(sections, navigation, navigate) {
   const dependencies = {
     'paper-start': 'Restore the Paper start page to use this setting.',
     'start-clock': 'Enable “Show clock” to use this setting.',
+    'home-favorites': 'Enable “Show favorites” to use this setting.',
     'custom-search': 'Enable the custom search engine to use this setting.',
     'clear-on-exit': 'Turn on “Clear selected data when Paper quits” to use this setting.',
     'password-saving': 'Enable “Offer to save passwords” to use this setting.',
@@ -48,7 +49,7 @@ function createSettingsSearch(sections, navigation, navigate) {
   }
 
   function prerequisite(entry) {
-    if (entry.dependency === 'start-clock' && state.customStart) return dependencies['paper-start'];
+    if (state.customStart && ['start-clock', 'home-favorites'].includes(entry.dependency)) return dependencies['paper-start'];
     return dependencies[entry.dependency];
   }
 

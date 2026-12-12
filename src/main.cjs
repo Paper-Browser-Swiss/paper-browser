@@ -145,6 +145,7 @@ async function start() {
     () => settings.restoreSession !== false && !(settings.clearOnExit && settings.clearExitHistory));
   const documents = new Documents();
   const library = new Library(path.join(directory, 'library.json'));
+  if (settings.autoFavorites === false) library.clearAutomaticFavorites();
   const vault = new PasswordVault(path.join(directory, 'passwords.bin'), safeStorage, () => {
     for (const entry of windows.values()) entry.refreshPasswords();
   });
@@ -231,6 +232,7 @@ async function start() {
   }
 
   function configureOptions(name) {
+    if (name === 'autoFavorites' && !settings.autoFavorites) library.clearAutomaticFavorites();
     if (['restoreSession', 'clearOnExit', 'clearExitHistory'].includes(name)) state.write(snapshots());
     if (!settings.preloadPages || savingEnergy()) preloader.cancel();
     if (name === 'energySaver' && pendingRefresh && !savingEnergy()) refreshFilters();
