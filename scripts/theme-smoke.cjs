@@ -85,6 +85,10 @@ async function runThemeChecks({ window, services, inspect, click, openSettings, 
     const privatePage = privateWindow.window.webContents;
     await until(() => privatePage.executeJavaScript('document.documentElement.dataset.theme === "dark"'),
       'theme applied in a new private window');
+    assert.equal(await privatePage.executeJavaScript('!document.querySelector("#private-badge").hidden'), true);
+    assert.equal(await inspect('document.querySelector("#private-badge").hidden'), true);
+    const surface = 'getComputedStyle(document.querySelector(".chrome")).backgroundColor';
+    assert.notEqual(await privatePage.executeJavaScript(surface), await inspect(surface));
     await privatePage.executeJavaScript(`document.querySelector('#address').focus(); document.querySelector('#address').click()`);
     await wait(200);
     assert.equal(await privatePage.executeJavaScript('document.querySelector("#address").getAttribute("aria-expanded")'), 'false');

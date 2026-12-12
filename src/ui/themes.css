@@ -207,6 +207,22 @@
   --art-brightness: .52;
 }
 
+:root[data-private] {
+  --private-color: color-mix(in srgb, var(--tint) 54%, #9971ff);
+  --canvas: color-mix(in srgb, var(--private-color) 21%, #f6f4ff);
+  --haze: color-mix(in srgb, var(--private-color) 39%, white);
+  --wallpaper: var(--private-color);
+  --tab-surface: color-mix(in srgb, var(--private-color) 38%, #191529);
+  --private-badge: color-mix(in srgb, var(--private-color) 46%, #291755);
+}
+:root[data-private]:is([data-theme="dark"], [data-theme$="-dark"]) {
+  --canvas: color-mix(in srgb, var(--private-color) 22%, #0d0a19);
+  --haze: color-mix(in srgb, var(--private-color) 37%, #151026);
+  --wallpaper: color-mix(in srgb, var(--private-color) 60%, #0d0a19);
+  --tab-surface: color-mix(in srgb, var(--private-color) 12%, #090715);
+  --private-badge: color-mix(in srgb, var(--private-color) 67%, #f0eaff);
+}
+
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   :root, :root:is([data-theme="dark"], [data-theme$="-dark"]) {
     --glass: var(--panel);

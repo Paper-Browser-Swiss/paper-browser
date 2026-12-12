@@ -2415,7 +2415,7 @@ async function createBrowserWindow(services, options = {}) {
   const theme = () => appearanceTheme(settings);
   const overlay = () => ({
     color: '#00000000',
-    symbolColor: settings.themeMode === 'dark' ? '#dce1fa' : '#2c355c',
+    symbolColor: privateMode || settings.themeMode === 'dark' ? '#dce1fa' : '#2c355c',
     height: TAB_ROW_HEIGHT,
   });
   const windowIcon = () => {

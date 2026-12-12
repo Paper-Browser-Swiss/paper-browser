@@ -15,6 +15,8 @@
   window.paper.onFindResult(({ activeMatchOrdinal, matches }) => { count.textContent = `${activeMatchOrdinal} / ${matches}`; });
   window.paper.onState((state) => {
     byId('private-label').hidden = !state.privateMode;
+    byId('private-badge').hidden = !state.privateMode;
+    document.documentElement.toggleAttribute('data-private', state.privateMode);
     byId('menu').title = state.privateMode ? 'Paper menu · Private browsing' : 'Paper menu';
     byId('add-favorite').hidden = state.privateMode;
     byId('find-bar').hidden = !state.find;

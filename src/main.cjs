@@ -207,7 +207,10 @@ async function start() {
         memoryTimer.unref();
       }
     }
-    if (name === 'theme' || name === 'themeMode') for (const entry of windows.values()) entry.updateTheme();
+    if (name === 'theme' || name === 'themeMode') for (const entry of windows.values()) {
+      if (entry.privateMode) entry.settings[name] = settings[name];
+      entry.updateTheme();
+    }
     if (name === 'websiteTheme') nativeTheme.themeSource = settings.websiteTheme || 'system';
     if (name === 'secureDns') {
       const dns = settings.secureDns;

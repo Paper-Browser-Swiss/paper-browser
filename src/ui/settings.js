@@ -290,6 +290,7 @@
       return;
     }
     document.documentElement.dataset.theme = state.theme;
+    document.documentElement.toggleAttribute('data-private', state.privateMode);
     document.documentElement.toggleAttribute('data-energy-saver', state.savingEnergy);
     if (!previous) {
       searchEngine.replaceChildren(...state.searchEngines.map(({ id, label }) => new Option(label, id)));
