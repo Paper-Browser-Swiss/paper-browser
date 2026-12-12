@@ -61,7 +61,7 @@ Hold **Ctrl** and scroll over a webpage, Settings, or the address bar to change 
 
 ## Develop and build
 
-Give each requested change its own version bump and commit. [Project rules](AGENTS.md)
+Give each requested change its own commit and increment the patch number. During beta, also increment the beta counter. [Project rules](AGENTS.md)
 
 Use Git, Node.js 24 and npm on the target operating system. The first setup downloads Electron and the build tools. Install dependencies separately on each machine.
 
