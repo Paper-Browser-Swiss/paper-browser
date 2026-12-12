@@ -39,6 +39,9 @@ function resolveAddress(input, searchEngine = DEFAULT_SEARCH_ENGINE, customSearc
   if (/^https?:/i.test(value)) return website(webURL(value));
   if (value.startsWith('//')) return website(webURL(`https:${value}`));
 
+  if (/^(?:site|filetype|ext|intitle|allintitle|inurl|allinurl|intext|allintext|before|after|related|define|cache):/i.test(value)) {
+    return { url: searchTarget(value, searchEngine, customSearch), query: value };
+  }
   const authority = value.split(/[/?#]/, 1)[0];
   const hostLike = /^(?:localhost|[^\s:@]+\.[^\s:@]+|\[[\da-f:.]+\])(?::\d{1,5})?$/i;
   if (!/\s/.test(authority) && hostLike.test(authority)) {

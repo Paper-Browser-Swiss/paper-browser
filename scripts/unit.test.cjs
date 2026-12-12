@@ -657,3 +657,11 @@ test('session reader retains all windows and tabs past the original limits', () 
   const windows = Array.from({ length: 16 }, () => ({ tabs: Array(105).fill(''), activeIndex: 104 }));
   assert.deepEqual(readWindows(windows), windows);
 });
+
+test('single search operators remain queries and unsupported URL schemes remain blocked', () => {
+  for (const q of ['site:example.com', 'filetype:pdf', 'intitle:Paper', 'after:2026-01-01']) {
+    assert.deepEqual(resolveAddress(q, 'bing'), { query: q, url: searchTarget(q, 'bing') });
+  }
+  assert.equal(resolveAddress('javascript:alert(0)'), null);
+  assert.equal(resolveAddress('file:///example'), null);
+});
