@@ -605,10 +605,28 @@ async function createBrowserWindow(services, options = {}) {
     publish();
   }
 
+  // A download or a 204 response ends a provisional load without replacing the document.
+  function restoreDocument(tab, page) {
+    if (tab.committed || tab.error || tab.source || page.isDestroyed() || !tab.lastDocument) return;
+    const doc = tab.lastDocument;
+    if (page.getURL() !== doc.url) return;
+    Object.assign(tab, doc);
+    tab.committed = true;
+    tab.loading = false;
+    tab.addressRevision++;
+    delete tab.lastDocument;
+    if (tab.id === activeId) showActivePage();
+    publish();
+  }
+
   function setNavigation(tab, url, reset = true) {
     const target = webURL(url) || (tab.documentURL === url && URL.parse(url));
     if (!target) return;
     if (tab.id === activeId && tab.url !== target.href) extensionPanels?.close(false);
+    if (reset && tab.committed && !tab.source) {
+      const { url, siteOrigin, siteDomain, title, blocked, favicon, faviconSource } = tab;
+      tab.lastDocument = { url, siteOrigin, siteDomain, title, blocked, favicon, faviconSource };
+    } else if (!reset) delete tab.lastDocument;
     tab.url = target.href;
     tab.siteOrigin = target.origin;
     tab.siteDomain = siteKey(target.href);
@@ -733,6 +751,10 @@ async function createBrowserWindow(services, options = {}) {
     });
     on('did-stop-loading', () => {
       tab.loading = false;
+      if (!tab.committed && !tab.error && tab.lastDocument) {
+        restoreDocument(tab, page);
+        if (tab.committed) return;
+      }
       if (!tab.source && !tab.favicon) refreshTabFavicon(tab);
       if (!privateMode && !tab.source && tab.committed && webURL(tab.url)) {
         try { library.visit(tab.url, tab.title); } catch { /* Continue browsing if history cannot be written. */ }

@@ -117,3 +117,17 @@ checks[2] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settin
   await dialogs.respond('Leave');
   await until(() => b.snapshot().tabs.length === 1);
 };
+
+checks[3] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+  await nav(site + '/start');
+  const saved = path.join(profile, 'download-test.txt');
+  b.browsing.once('will-download', (_, item) => item.setSavePath(saved));
+  await js('location.href="/file"');
+  await until(() => fs.existsSync(saved));
+  await until(async () => tab().committed && await address() === page().getURL());
+  assert.equal(tab().title, 'Page start');
+  await js('location.href="/204"');
+  await wait(220);
+  assert.equal(await address(), site + '/start');
+  assert.equal(tab().committed, true);
+};
