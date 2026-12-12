@@ -44,6 +44,8 @@ class Downloads {
         return;
       }
       const risky = riskyFile(filename);
+      tab.downloadCount = (tab.downloadCount || 0) + 1;
+      item.once('done', () => { tab.downloadCount--; });
       const id = randomUUID();
       if (!privateMode) {
         const entry = { id, filename, item, state: 'progressing', total: 0, received: 0, paused: false };

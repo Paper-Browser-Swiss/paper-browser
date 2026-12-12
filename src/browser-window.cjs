@@ -244,6 +244,7 @@ async function createBrowserWindow(services, options = {}) {
       find: Boolean(find),
       options: panel ? {
         hardwareAcceleration: settings.hardwareAcceleration !== false,
+        memorySaver: Boolean(settings.memorySaver),
         theme: settings.theme || DEFAULT_THEME,
         themeMode: settings.themeMode || DEFAULT_THEME_MODE,
         websiteTheme: settings.websiteTheme || 'system',
@@ -389,6 +390,7 @@ async function createBrowserWindow(services, options = {}) {
         page.executeJavaScript('if (document.fullscreenElement) document.exitFullscreen()').catch(() => {});
       }
     }
+    if (previous && previous.id !== id) previous.lastActive = Date.now();
     activeId = id;
     panel = settingsRoute()?.section || '';
     clearSuggestions();
@@ -403,7 +405,7 @@ async function createBrowserWindow(services, options = {}) {
   }
 
   function addTab(url, activate = true, defer = false) {
-    const tab = { id: nextId++, title: 'New tab', url: '', error: '', loading: false, blocked: 0,
+    const tab = { id: nextId++, title: 'New tab', url: '', error: '', loading: false, blocked: 0, lastActive: Date.now(),
       committed: false, navigation: 0, addressRevision: 0 };
     tabs.set(tab.id, tab);
     const route = parseSettingsURL(url);
@@ -446,6 +448,54 @@ async function createBrowserWindow(services, options = {}) {
       page.close({ waitForBeforeUnload: false });
     }
     if (!order && redraw) publish();
+  }
+
+  function releaseInactiveTabs(now = Date.now()) {
+    if (privateMode || !settings.memorySaver || closing || clearing || savingPage || tabWindowDrag) return;
+    for (const tab of tabs.values()) {
+      if (tab.id === activeId || now - tab.lastActive < 30 * 60_000 || tab.suspending || !tab.committed ||
+          tab.error || tab.loading || tab.source || tab.documentURL || !webURL(tab.url) || tab.edited || tab.loginAttempt ||
+          tab.hasSubmission || tab.popupCount || tab.downloadCount || tab.mediaAccess || tab.playing || tab.audible ||
+          tab.fullscreen || tab.muted) continue;
+      const page = contents(tab);
+      if (!page || page.isDestroyed() || page.isDevToolsOpened() || page.isBeingCaptured() || page.isCurrentlyAudible() ||
+          page.isLoading() || page.getURL() !== tab.url) continue;
+      const history = page.navigationHistory;
+      const entries = history.getAllEntries();
+      const index = history.getActiveIndex();
+      if (entries[index]?.url !== tab.url || entries.some(entry => !webURL(entry.url))) continue;
+      // Keep navigation state only in memory. Let a page with an unload warning veto suspension.
+      const id = page.id;
+      const cancel = () => {
+        tab.suspending = false;
+        tab.edited = true;
+        page.off('destroyed', suspended);
+      };
+      const suspended = () => {
+        tab.suspending = false;
+        if (guests.get(id) !== tab) return;
+        guests.delete(id);
+        tab.detach();
+        delete tab.detach;
+        delete tab.blockedRequest;
+        delete tab.isForeground;
+        delete tab.zoomFromWheel;
+        delete tab.owner;
+        delete tab.showDialog;
+        delete tab.fail;
+        delete tab.view;
+        delete tab.passwordDocument;
+        delete tab.previousPasswordDocument;
+        tab.history = { entries, index };
+        tab.committed = false;
+        tab.deferred = true;
+        if (tab.id === activeId && !closing) selectTab(activeId);
+      };
+      tab.suspending = true;
+      page.once('will-prevent-unload', cancel);
+      page.once('destroyed', suspended);
+      page.close({ waitForBeforeUnload: true });
+    }
   }
 
   function closeBackgroundTabs() {
@@ -556,6 +606,8 @@ async function createBrowserWindow(services, options = {}) {
       const scale = settings.zoomLevels?.[webURL(url)?.origin] || 1;
       page.setZoomFactor(scale);
       setNavigation(tab, url, false);
+      tab.edited = false;
+      tab.playing = false;
       if (tab.source) return;
       tab.previousPasswordDocument = tab.passwordDocument;
       tab.passwordDocument = { frame: page.mainFrame, url, navigation: tab.navigation, seen: Date.now() };
@@ -609,6 +661,8 @@ async function createBrowserWindow(services, options = {}) {
     });
     on('page-favicon-updated', (_event, icons) => { if (!tab.source) refreshTabFavicon(tab, icons); });
     on('audio-state-changed', ({ audible }) => { tab.audible = audible; publish(); });
+    on('media-started-playing', () => { tab.playing = true; });
+    on('media-paused', () => { tab.playing = false; tab.lastActive = Date.now(); });
     on('found-in-page', (_event, result) => {
       if (find?.request === result.requestId && tab.id === activeId) window.webContents.send('paper:find-result', result);
     });
@@ -655,7 +709,11 @@ async function createBrowserWindow(services, options = {}) {
     tab.view ??= createView(tab);
     setNavigation(tab, url);
     const page = contents(tab);
-    page.loadURL(source ? 'view-source:' + url : url).catch((error) => {
+    const history = tab.history;
+    delete tab.history;
+    const loading = history && history.entries[history.index].url === url && !source
+      ? page.navigationHistory.restore(history) : page.loadURL(source ? 'view-source:' + url : url);
+    loading.catch((error) => {
       if (error.code !== 'ERR_ABORTED') markFailed(tab, url, errorMessage(error.code || ''));
     });
     if (focus && tab.id === activeId) page.focus();
@@ -878,7 +936,7 @@ async function createBrowserWindow(services, options = {}) {
   }
 
   function transferTab(tab, target, replaceBlank, focus, before = null, tabHandoff) {
-    if (closing || !target || target === api || target.window.isDestroyed() || target.browsing !== browsing ||
+    if (closing || tab.suspending || !target || target === api || target.window.isDestroyed() || target.browsing !== browsing ||
         tabs.get(tab.id) !== tab || tab.fullscreen) return false;
     const id = tab.id;
     if (id === activeId) {
@@ -2450,7 +2508,7 @@ async function createBrowserWindow(services, options = {}) {
   }
 
   const api = {
-    window, privateMode, browsing, activeTab, toggleSite, settings, publish, updateTheme,
+    window, privateMode, browsing, activeTab, toggleSite, settings, publish, updateTheme, releaseInactiveTabs,
     zoomFromSurface,
     refreshZoom(key) {
       if (zoomKey(activeTab()) !== key) return;

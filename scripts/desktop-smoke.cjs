@@ -52,6 +52,41 @@ async function checkTabClose(services, until) {
   }
 }
 
+async function checkMemorySaver(services, site, until) {
+  const browser = await services.open({ hidden: true, tabs: [site] });
+  const first = browser.activeTab();
+  const original = first.view.webContents;
+  try {
+    await until(() => first.committed && !first.loading, 'idle fixture');
+    await original.loadURL(site + '/next');
+    browser.open(site + '/draft');
+    const draft = browser.activeTab();
+    await until(() => draft.committed && !draft.loading, 'draft fixture');
+    await draft.view.webContents.executeJavaScript(`const field = document.createElement('textarea');
+      document.body.append(field); field.value = 'keep me'; field.dispatchEvent(new Event('input', { bubbles: true }))`);
+    await until(() => draft.edited, 'editing protects a background tab');
+    browser.perform('new');
+    const later = Date.now() + 31 * 60_000;
+    browser.releaseInactiveTabs(later);
+    assert.equal(first.suspending, undefined, 'opt-in only');
+    services.settings.memorySaver = true;
+    browser.releaseInactiveTabs();
+    assert.equal(first.suspending, undefined, 'freshly backgrounded tab stays live');
+    browser.releaseInactiveTabs(later);
+    await until(() => original.isDestroyed() && first.deferred, 'idle renderer is released');
+    assert.ok(!draft.view.webContents.isDestroyed());
+    await browser.window.webContents.executeJavaScript('document.querySelector(".tab-select").click()');
+    await until(() => first.committed && !first.loading && first.view?.webContents.getURL() === site + '/next',
+      'selecting a sleeping tab restores it');
+    assert.equal(first.view.webContents.navigationHistory.canGoBack(), true);
+    browser.releaseInactiveTabs(later);
+    assert.equal(first.suspending, false, 'active tab stays live');
+  } finally {
+    delete services.settings.memorySaver;
+    browser.window.close();
+  }
+}
+
 async function desktopChecks({ services, site, until, inspect }) {
   const font = "document.fonts.load('16px PaperSymbols').then(faces => faces.length)";
   assert.equal(await inspect(font), 1);
@@ -62,6 +97,7 @@ async function desktopChecks({ services, site, until, inspect }) {
   const initialPages = services.guests.size;
   const initialViews = webContents.getAllWebContents().length;
   await checkTabClose(services, until);
+  await checkMemorySaver(services, site, until);
   const tabs = Array.from({ length: 100 }, (_, index) => site + '/restored-' + index);
   const browser = await services.open({ hidden: true, restoring: true, tabs, activeIndex: 9 });
   try {

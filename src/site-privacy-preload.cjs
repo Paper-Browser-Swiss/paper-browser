@@ -3,6 +3,17 @@ const { contextBridge, ipcRenderer, webFrame } = require('electron');
 // A site's installed-app title bar must never turn part of Paper's page view into a window handle.
 webFrame.insertCSS('*, *::before, *::after { -webkit-app-region: none !important; }', { cssOrigin: 'user' });
 
+// Report only that a document has edits, never any field content.
+if (location.protocol === 'https:' || location.protocol === 'http:') {
+  const edited = () => {
+    ipcRenderer.send('paper:document-edited');
+    window.removeEventListener('input', edited, true);
+    window.removeEventListener('change', edited, true);
+  };
+  window.addEventListener('input', edited, true);
+  window.addEventListener('change', edited, true);
+}
+
 if (process.isMainFrame && (location.protocol === 'https:' || location.protocol === 'http:') &&
     ipcRenderer.sendSync('paper:restrict-fingerprinting', location.href)) {
   contextBridge.executeInMainWorld({ func: () => {

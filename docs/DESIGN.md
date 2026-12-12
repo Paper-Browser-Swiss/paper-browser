@@ -66,6 +66,8 @@ Only Paper’s own tab strip can initiate a window drag. Override website drag r
 
 Hardware acceleration defaults to on. The graphics status reports the current process. Restart Paper appears only when the saved choice differs from the setting used at launch. A restart reopens regular tabs once, even when automatic session restore is off. Private windows and unsaved edits are excluded.
 
+Memory Saver is opt-in. Once a minute, Paper checks regular background tabs that have been inactive for at least 30 minutes. It keeps active tabs, edited documents, submissions, media, calls, downloads, sign-in popups, developer tools and private sessions live. A page can veto unloading. Selecting a suspended tab restores its in-memory navigation history and reloads its current page. JavaScript state may reset.
+
 ## Mark and type
 
 Paper’s Compact mark is an upward-right plane with a broad fold. The larger filled silhouette keeps the two wings distinct at taskbar sizes. The Windows executable, installer, shortcuts and running windows always use the blue body (`#2878F1`) and cyan upper wing (`#80CCFF`), even after a theme change. The start page pairs the themed mark with the upright Paper wordmark. Settings, Paper’s own tabs and notices use the themed plane alone. [Windows app icons](https://learn.microsoft.com/en-us/windows/apps/design/style/iconography/app-icon-design)

@@ -37,6 +37,7 @@ class Permissions {
     if (permission === 'display-capture') return this.check(tab, permission, href, details);
     const kinds = permissionNames(permission, details);
     if (!origin || !kinds.length || !tab.isForeground()) return false;
+    if (permission === 'media') tab.mediaAccess = true;
     const previous = tab.settings.permissions?.[origin];
     if (kinds.some((kind) => previous?.[kind] === false)) return false;
     if (kinds.every((kind) => previous?.[kind] === true)) return true;
@@ -59,6 +60,7 @@ class Permissions {
 
   async display(tab, { securityOrigin, userGesture, videoRequested, frame }) {
     const origin = this.#origin(tab, securityOrigin, true);
+    if (origin) tab.mediaAccess = true;
     if (!origin || !videoRequested || !userGesture || !tab.isForeground() || frame !== tab.view?.webContents.mainFrame ||
         permissionValue(tab.settings, origin, 'screen') === 'block') return {};
     const navigation = tab.navigation;

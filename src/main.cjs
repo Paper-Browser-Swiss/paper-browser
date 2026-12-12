@@ -153,6 +153,7 @@ async function start() {
   let quitting = false;
   let exitCleaned = false;
   const regularWindows = () => [...windows.values()].filter((entry) => !entry.privateMode);
+  let memoryTimer;
   const snapshots = () => regularWindows().map((entry) => entry.snapshot());
   const publishAll = () => { for (const entry of windows.values()) entry.publish(); };
   const blockedRequests = new BlockedRequests(path.join(directory, 'blocked-requests.json'), () => {
@@ -176,6 +177,15 @@ async function start() {
   }
 
   function configureOptions(name) {
+    if (name === 'memorySaver') {
+      clearInterval(memoryTimer);
+      if (settings.memorySaver) {
+        memoryTimer = setInterval(() => {
+          for (const entry of regularWindows()) entry.releaseInactiveTabs();
+        }, 60_000);
+        memoryTimer.unref();
+      }
+    }
     if (name === 'theme' || name === 'themeMode') for (const entry of windows.values()) entry.updateTheme();
     if (name === 'websiteTheme') nativeTheme.themeSource = settings.websiteTheme || 'system';
     if (name === 'secureDns') {
@@ -237,6 +247,7 @@ async function start() {
     publishAll();
   });
   configureOptions('websiteTheme');
+  configureOptions('memorySaver');
   if (settings.secureDns) configureOptions('secureDns');
   for (const directory of settings.extensions || []) {
     try { await regular.extensions.loadExtension(directory, { allowFileAccess: false }); }
@@ -248,6 +259,10 @@ async function start() {
     return entry?.trusted(event) ? entry : undefined;
   };
   ipcMain.on('paper:ready', (event) => caller(event)?.publish(undefined, true));
+  ipcMain.on('paper:document-edited', (event) => {
+    const tab = guests.get(event.sender.id);
+    if (tab) tab.edited = true;
+  });
   ipcMain.on('paper:action', (event, name, value) => caller(event)?.perform(name, value));
   const settingsCaller = (event) => [...windows.values()].find((entry) => entry.trustedSettings(event));
   ipcMain.on('paper:settings-ready', (event) => settingsCaller(event)?.publish(undefined, true));
@@ -301,6 +316,7 @@ async function start() {
     settingsCaller(event)?.writeAutofillProfile(action, value) ?? false);
   app.on('before-quit', (event) => {
     quitting = true;
+    clearInterval(memoryTimer);
     blockedRequests.flush();
     library.flush();
     if (regularWindows().length) state.write(snapshots());

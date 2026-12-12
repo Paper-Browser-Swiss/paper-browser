@@ -29,7 +29,11 @@ function popupOptions(owner, features, preferences) {
 function configurePopup(popup, tab) {
   const page = popup.webContents;
   popupOpeners.set(page, tab);
-  page.once('destroyed', () => popupOpeners.delete(page));
+  tab.popupCount = (tab.popupCount || 0) + 1;
+  page.once('destroyed', () => {
+    popupOpeners.delete(page);
+    tab.popupCount--;
+  });
   if (process.platform !== 'darwin') popup.setMenu(null);
   page.setWindowOpenHandler(() => ({ action: 'deny' }));
   const restrict = (event) => {
