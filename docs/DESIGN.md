@@ -60,6 +60,8 @@ Menus open with focus on the menu itself. Pointer hover highlights only the row 
 
 Only Paper’s own tab strip can initiate a window drag. Override website drag regions even when protection is disabled, including headers directly under the bookmarks bar.
 
+“Report issue” in the main menu and About Paper opens the project’s GitHub Issues page in a new tab. Never attach browsing history, logs or diagnostics automatically.
+
 ## Mark and type
 
 Paper’s Compact mark is an upward-right plane with a broad fold. The larger filled silhouette keeps the two wings distinct at taskbar sizes. The Windows executable, installer, shortcuts and running windows always use the blue body (`#2878F1`) and cyan upper wing (`#80CCFF`), even after a theme change. The start page pairs the themed mark with the upright Paper wordmark. Settings, Paper’s own tabs and notices use the themed plane alone. [Windows app icons](https://learn.microsoft.com/en-us/windows/apps/design/style/iconography/app-icon-design)

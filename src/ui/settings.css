@@ -84,8 +84,9 @@ body.settings-document {
 .pane-heading h1 { font-size: clamp(32px, 4vw, 44px); line-height: 1.1; letter-spacing: -.052em; font-weight: 650; }
 .pane-heading h1:focus { outline: none; }
 .pane-heading p { margin: 9px 0 0; color: var(--muted); font-size: 14px; line-height: 1.45; }
-#paper-repository { color: var(--ink); font-weight: 550; text-underline-offset: 3px; cursor: pointer; }
-#paper-repository:hover { text-decoration-color: var(--accent); text-decoration-thickness: 2px; }
+.project-links { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+.project-links a { color: var(--ink); font-weight: 550; text-underline-offset: 3px; cursor: pointer; }
+.project-links a:hover { text-decoration-color: var(--accent); text-decoration-thickness: 2px; }
 .group-heading, #bookmark-manager h2 { margin: 24px 0 9px; font-size: 14px; line-height: 1.3; font-weight: 650; }
 .settings-group { background: var(--panel); border: 1px solid var(--settings-line); border-radius: 12px; }
 .setting-line {

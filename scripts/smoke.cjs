@@ -339,6 +339,7 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
       }, [[]])`);
     assert.deepEqual(groups.map((group) => group[0]), ['New tab', 'Home', 'Page', 'Settings', 'Exit']);
     assert.deepEqual(groups.at(-1), ['Exit']);
+    assert.deepEqual(groups.at(-2).slice(-2), ['Report issue', 'About Paper']);
     const quit = app.quit;
     let requestedExit = false;
     app.quit = () => { requestedExit = true; };

@@ -192,14 +192,15 @@
     settingsSearch.clear();
     act('settings-section', link.dataset.section);
   });
-  const repository = byId('paper-repository');
-  function openRepository(event) {
+  function openProjectLink(event) {
     if (event.type === 'auxclick' && event.button !== 1) return;
     event.preventDefault();
-    act('open-repository');
+    act(event.currentTarget.id === 'report-issue' ? 'report-issue' : 'open-repository');
   }
-  repository.addEventListener('click', openRepository);
-  repository.addEventListener('auxclick', openRepository);
+  for (const link of document.querySelectorAll('.project-links a')) {
+    link.addEventListener('click', openProjectLink);
+    link.addEventListener('auxclick', openProjectLink);
+  }
   for (const button of document.querySelectorAll('[data-action]')) {
     button.addEventListener('click', () => act(button.dataset.action));
   }
@@ -392,7 +393,8 @@
     if (state.panel === 'about') {
       const { chromium, electron } = state.about;
       byId('paper-version').textContent = `Version ${state.version} · Chromium ${chromium} · Electron ${electron}`;
-      repository.href = state.about.repository;
+      byId('paper-repository').href = state.about.repository;
+      byId('report-issue').href = state.about.issues;
       byId('paper-beta-note').hidden = !state.version.includes('-beta.');
     }
     window.paperLibrary.render(state, previous);

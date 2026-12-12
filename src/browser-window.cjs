@@ -43,10 +43,11 @@ const settingsActions = new Set(['settings-section', 'close-panel', 'setting', '
   'show-passwords', 'add-password', 'edit-password', 'remove-password', 'open-web-store', 'add-extension',
   'remove-extension', 'open-extension', 'extension-options', 'pin-extension', 'download-action',
   'choose-wallpaper', 'reset-wallpaper', 'site-settings', 'site-permission', 'site-reset', 'site-clear',
-  'default-browser', 'update-check', 'open-repository', 'filter-import', 'filter-update', 'suggest-close']);
+  'default-browser', 'update-check', 'open-repository', 'report-issue', 'filter-import', 'filter-update', 'suggest-close']);
 const storeInstalls = new Set();
 const isMac = process.platform === 'darwin';
 const repository = require('../package.json').homepage;
+const issues = repository + '/issues';
 const tabStripLeft = isMac ? 80 : 0;
 const uiPath = path.join(__dirname, 'ui', 'index.html');
 const uiURL = pathToFileURL(uiPath).href;
@@ -278,7 +279,7 @@ async function createBrowserWindow(services, options = {}) {
       },
     };
     if (panel) {
-      if (panel === 'about') state.about = { repository, chromium: process.versions.chrome, electron: process.versions.electron };
+      if (panel === 'about') state.about = { repository, issues, chromium: process.versions.chrome, electron: process.versions.electron };
       const revision = panel === 'bookmarks' ? library.favoritesRevision : library.revision;
       const refresh = reset || sentPanel !== panel || sentPanelRevision !== revision;
       sendSettings('paper:state', {
@@ -1351,6 +1352,7 @@ async function createBrowserWindow(services, options = {}) {
       { label: 'Settings', accelerator: 'Ctrl+,', click: () => showPanel('settings') },
       passwordMenu,
       { label: 'Extensions', enabled: !privateMode, click: () => showPanel('extensions') },
+      { label: 'Report issue', click: () => addTab(issues) },
       { label: 'About Paper', click: () => {
         showPanel('about');
         // An existing Settings tab may still be displaying search results, even on /about.
@@ -2152,6 +2154,7 @@ async function createBrowserWindow(services, options = {}) {
       case 'filter-import': case 'filter-update': void protectionAction(action).catch((error) => notice(error.message)); break;
       case 'update-check': if (panel === 'about') void checkUpdate(); break;
       case 'open-repository': if (panel === 'about') addTab(repository); break;
+      case 'report-issue': if (panel === 'about') addTab(issues); break;
       case 'hide-element': void hideElement(tab).catch(() => {}); break;
       case 'clear-site': void clearSite(siteOrigin(tab?.url), tab); break;
       case 'passkeys':
