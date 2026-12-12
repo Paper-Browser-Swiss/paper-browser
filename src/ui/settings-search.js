@@ -17,7 +17,8 @@ function createSettingsSearch(sections, navigation, navigate) {
   const entries = navigation.flatMap((link) => {
     const section = link.dataset.section;
     const pane = sections.find(({ id }) => id === section);
-    const group = link.textContent.trim();
+    const group = [...link.childNodes].filter(node => node.nodeType === Node.TEXT_NODE)
+      .map(node => node.textContent).join('').trim();
     const access = (element) => [link, element].some((node) => node.closest('[data-regular]')) ? 'regular' :
       element.closest('[data-private-only]') ? 'private' : 'all';
     const items = [...pane.querySelectorAll('.setting-line:not(#graphics-restart), .pane-actions button, .theme-picker, [data-settings-search]')].map((element) => {

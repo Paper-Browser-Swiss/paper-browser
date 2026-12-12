@@ -486,3 +486,14 @@ checks[29] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
   await ux('document.getElementById("address").dispatchEvent(new KeyboardEvent("keydown",{key:"Escape"}))');
   assert.equal(await address(), original);
 };
+
+checks[30] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+  const se = await settings('settings');
+  act('setting', { name: 'language', value: 'de' });
+  await until(() => se('document.documentElement.lang === "de"'));
+  for (const title of ['Datenschutz', 'Allgemein', 'Erweiterungen', 'Über Paper']) {
+    await input(se, 'settings-query', title);
+    const labels = await se('Array.from(document.querySelectorAll("#settings-result-list strong"),e => e.textContent)');
+    assert.ok(labels.includes(title), title);
+  }
+};
