@@ -219,3 +219,18 @@ checks[9] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settin
   await until(async () => await second(length) === 0);
   assert.deepEqual(await s.autofill.read(), {});
 };
+
+checks[10] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+  const { Library } = require('../src/library.cjs');
+  const raw = 'https://example.test/' + 'é'.repeat(3000);
+  assert.equal(lib.saveFavorite({ url: site }), '');
+  assert.ok(lib.saveFavorite({ url: raw }));
+  lib.importFavorites([{ url: raw }]);
+  const old = JSON.parse(fs.readFileSync(lib.file));
+  old.favorites.push({ id: 'old', title: 'Long link', url: new URL(raw).href });
+  fs.writeFileSync(lib.file, JSON.stringify(old));
+  const recovered = new Library(lib.file);
+  assert.equal(recovered.favorites.length, 2);
+  assert.equal(recovered.saveFavorite({ url: site + '/new' }), '');
+  assert.equal(new Library(lib.file).favorites.length, 3);
+};

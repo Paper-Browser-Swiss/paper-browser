@@ -6,6 +6,8 @@ const { isFavicon } = require('./favicon-data.cjs');
 const LIBRARY_LIMIT = 300;
 const PAGE_LIMIT = 2500;
 const ADDRESS_LIMIT = 16_384;
+// Old builds validated before percent encoding. Keep their expanded links readable and editable.
+const LEGACY_URL_LIMIT = ADDRESS_LIMIT * 9 + 32;
 const YOUTUBE = 'https://www.youtube.com';
 const GOOGLE_MAPS = 'https://maps.google.com';
 // Google also serves Maps under /maps on its main and regional search hosts.
@@ -22,7 +24,7 @@ const suggestionKey = ({ kind, id }) => kind + ':' + id;
 
 function validFavorite(entry) {
   return typeof entry?.id === 'string' && typeof entry.title === 'string' && entry.title.length <= 160 &&
-    typeof entry.url === 'string' && entry.url.length <= ADDRESS_LIMIT && webURL(entry.url)?.href === entry.url;
+    typeof entry.url === 'string' && entry.url.length <= LEGACY_URL_LIMIT && webURL(entry.url)?.href === entry.url;
 }
 
 function validSearch(entry) {
@@ -178,11 +180,11 @@ class Library {
     const known = new Set(favorites.map(({ url }) => url));
     for (const item of entries) {
       const url = typeof item.url === 'string' && item.url.length <= ADDRESS_LIMIT && webURL(item.url);
-      if (!url || known.has(url.href) || favorites.length >= 2000) continue;
+      if (!url || url.href.length > ADDRESS_LIMIT || known.has(url.href) || favorites.length >= 2000) continue;
       known.add(url.href);
       const folder = typeof item.folder === 'string' ? item.folder.trim().slice(0, 120) : '';
       const title = typeof item.title === 'string' ? item.title.trim().slice(0, 160) : '';
-      favorites.push({ id: randomUUID(), url: url.href, title: title || url.hostname, ...(folder && { folder }) });
+      favorites.push({ id: randomUUID(), url: url.href, title: title || url.hostname.slice(0, 160), ...(folder && { folder }) });
     }
     if (favorites.length > this.favorites.length) this.#write(favorites, this.history);
   }
@@ -209,6 +211,7 @@ class Library {
     const resolved = resolveAddress(input.url);
     if (!resolved || resolved.query) return 'Enter an HTTP or HTTPS website address.';
     const { url } = resolved;
+    if (url.length > ADDRESS_LIMIT) return 'This website address is too long.';
     const id = input.id ?? randomUUID();
     const slot = this.favorites.findIndex((favorite) => favorite.id === id);
     if (input.id != null && slot < 0) return 'This favorite has already been removed.';
@@ -217,7 +220,7 @@ class Library {
     }
 
     const name = typeof input.title === 'string' ? input.title.trim().slice(0, 160) : '';
-    const entry = { id, url, title: name || new URL(url).hostname };
+    const entry = { id, url, title: name || new URL(url).hostname.slice(0, 160) };
     const favorites = [...this.favorites];
     const previous = favorites[slot];
     const folder = typeof input.folder === 'string' ? input.folder.trim().slice(0, 120) : previous?.folder;
