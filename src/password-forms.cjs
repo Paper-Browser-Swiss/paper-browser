@@ -119,6 +119,13 @@ function readLogin(fields) {
 
 function fillProfile(form, login) {
   const values = { ...login, 'address-line1': login['street-address'] };
+  const [first, ...rest] = (login.name || '').split(/\s+/);
+  values['given-name'] = first;
+  values['family-name'] = rest.join(' ');
+  values.country = login['country-name'];
+  const month = login['cc-exp-month']?.padStart(2, '0');
+  const year = login['cc-exp-year'];
+  if (month && year) values['cc-exp'] = month + '/' + year.slice(-2);
   const birthday = login.bday?.split('-') || [];
   for (const [index, name] of birthdayParts.entries()) values[name] = birthday[index];
   let filled = false;
@@ -127,12 +134,20 @@ function fillProfile(form, login) {
     if (!Object.hasOwn(values, name) || !values[name] || !visibleInput(field)) continue;
     let value = values[name];
     let setter = setInputValue;
-    if (field instanceof HTMLSelectElement && !field.multiple && birthdayParts.includes(name)) {
-      const part = [...field.options].find((option) => !option.matches(':disabled') &&
-        [value, String(Number(value))].includes(option.value));
+    if (field instanceof HTMLSelectElement && !field.multiple) {
+      const candidates = [value];
+      if (birthdayParts.includes(name) || name === 'cc-exp-month') {
+        candidates.push(String(Number(value)), value.padStart(2, '0'));
+      } else if (name === 'cc-exp-year') candidates.push(value.slice(-2));
+      else if (!['country', 'country-name', 'address-level1'].includes(name)) continue;
+      const options = [...field.options].filter(option => option.value && !option.matches(':disabled'));
+      const part = options.find(option => candidates.includes(option.value)) ||
+        options.find(option => option.label.trim().toLowerCase() === value.toLowerCase());
       if (!part) continue;
       value = part.value;
       setter = setSelectValue;
+    } else if (field instanceof HTMLInputElement && name === 'cc-exp' && field.type === 'month') {
+      value = year + '-' + month;
     } else if (field instanceof HTMLTextAreaElement && name === 'street-address') {
       setter = setTextAreaValue;
     } else if (!(field instanceof HTMLInputElement) ||

@@ -318,3 +318,32 @@ checks[17] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
   await until(async () => (await first(rows)) === 0 && (await second(rows)) === 0);
   other.window.close();
 };
+
+checks[18] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+  const { testCertificate } = require('./password-smoke.cjs');const {X509Certificate} = require("node:crypto");
+  const tls=await testCertificate();const fp=new X509Certificate(tls.cert).fingerprint256;
+  const https=require("node:https").createServer(tls,(req,res)=>{res.setHeader('Content-Type','text/html');res.end('<title>Details</title><p>Example</p>')});
+  await new Promise(r=>https.listen(0,'127.0.0.1',r));const home='https://login.paper.test:'+https.address().port;
+  b.browsing.setCertificateVerifyProc(({hostname,certificate},cb)=>cb(hostname==='login.paper.test' && new X509Certificate(certificate.data).fingerprint256===fp?0:-3));
+  try {
+    await nav(home + '/checkout');
+    await s.autofill.save({ name: 'Example User', 'country-name': 'Switzerland',
+      'cc-number': '4111111111111111', 'cc-exp-month': '2', 'cc-exp-year': '2030' });
+    const body = '<form action="/finish" method="POST"><input autocomplete="given-name"><input autocomplete="family-name">' +
+      '<select autocomplete="country"><option value="">Choose</option><option value="CH">Switzerland</option></select>' +
+      '<select autocomplete="cc-exp-month"><option value="">month</option><option value="02">Feb</option></select>' +
+      '<select autocomplete="cc-exp-year"><option value="">year</option><option value="30">2030</option></select>' +
+      '<input autocomplete="cc-exp"><input type="month" autocomplete="cc-exp"><input hidden autocomplete="name"></form>';
+    await js('document.body.innerHTML=' + JSON.stringify(body) + ';document.querySelector("input").focus()');
+    act('fill-profile');
+    await dialogs.waitForDialog('Fill saved details');
+    await dialogs.respond('Fill this form');
+    await until(() => js('!!document.querySelector("input").value'));
+    assert.deepEqual(await js('Array.from(document.forms[0].elements,e=>e.value)'),
+      ['Example', 'User', 'CH', '02', '30', '02/30', '2030-02', '']);
+  } finally {
+    https.closeAllConnections();
+    https.close();
+    b.browsing.setCertificateVerifyProc(null);
+  }
+};
