@@ -2,7 +2,7 @@
   "name": "paper-browser",
   "productName": "Paper",
   "desktopName": "paper-browser.desktop",
-  "version": "0.4.73-beta.104",
+  "version": "0.4.74-beta.105",
   "private": true,
   "description": "A privacy-first Chromium browser for Windows, macOS and Linux.",
   "homepage": "https://github.com/Paper-Browser-Swiss/paper-browser",
@@ -12,6 +12,8 @@
   "scripts": {
     "start": "electron .",
     "test": "node --test scripts/unit.test.cjs",
+    "pretest:regressions": "npm run filters:compile",
+    "test:regressions": "node scripts/regression-smoke.cjs",
     "test:smoke": "electron . --paper-smoke-test",
     "filters:refresh": "node scripts/refresh-filters.cjs",
     "dist": "electron-builder --publish never",

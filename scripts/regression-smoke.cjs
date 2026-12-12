@@ -3,7 +3,6 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const http = require('node:http');
-const { app } = require('electron');
 const { setTimeout: wait } = require('node:timers/promises');
 const { dialogChecks } = require('./dialog-smoke.cjs');
 const checks = {};
@@ -18,6 +17,7 @@ async function until(test, name = 'browser state') {
 
 async function checkRegression({ services: s, window: win, activeTab: tab }) {
   const b = s.allWindows()[0], act = b.perform, ui = win.webContents, lib = s.library;
+  const { app } = require('electron');
   const profile = app.getPath('userData');
   assert.ok(!app.isPackaged && profile.includes('paper-smoke-') && lib.file.startsWith(profile));
   const server = http.createServer((req, res) => {
@@ -108,13 +108,13 @@ function prepare({ state, requestedLinks, exitDataTypes }) {
 
 module.exports = { checkRegression, prepare };
 
-checks[1] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+checks[1] = async ({ s, b, settings }) => {
   assert.equal(s.allWindows().length, 2);
   assert.deepEqual(b.snapshot(), { tabs: ['paper://settings/appearance', '', 'http://www.paper.test:1/from-mail'], activeIndex: 2 });
   assert.equal(s.allWindows()[1].snapshot().tabs[0], 'paper://settings/about');
 };
 
-checks[2] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+checks[2] = async ({ b, act, tab, win, page, js, nav, site, dialogs, key }) => {
   act('new');
   await nav(site + '/edit');
   win.show();
@@ -132,7 +132,7 @@ checks[2] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settin
   await until(() => b.snapshot().tabs.length === 1);
 };
 
-checks[3] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+checks[3] = async ({ b, tab, page, js, address, nav, site, profile }) => {
   await nav(site + '/start');
   const saved = path.join(profile, 'download-test.txt');
   b.browsing.once('will-download', (_, item) => item.setSavePath(saved));
@@ -146,7 +146,7 @@ checks[3] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settin
   assert.equal(tab().committed, true);
 };
 
-checks[4] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+checks[4] = async ({ act, tab, page, js, address, nav, site }) => {
   await nav(site + '/one');
   act('navigate', site + '/slow');
   await until(() => tab().loading);
@@ -160,7 +160,7 @@ checks[4] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settin
   await js('window.onbeforeunload = null');
 };
 
-checks[5] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+checks[5] = async ({ b, act, nav, settings, site, lib, dialogs, open }) => {
   await nav(site + '/first');
   const other = await open();
   await nav(site + '/second', other);
@@ -181,7 +181,7 @@ checks[5] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settin
   assert.equal(priv.activeTab().url, site + '/private');
 };
 
-checks[6] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+checks[6] = async ({ s, act, nav, settings, site, profile }) => {
   await nav(site + '/test?sample=only');
   const file = path.join(profile, 'session.json');
   s.saveSession();
@@ -198,7 +198,7 @@ checks[6] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settin
   assert.ok(!fs.existsSync(file));
 };
 
-checks[7] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+checks[7] = async ({ b, js, nav, site }) => {
   await nav(site.replace('www.paper.test', '127.0.0.1') + '/test');
   await js('(async()=>{const dir=await navigator.storage.getDirectory();await dir.getFileHandle("sample",{create:true});return true})()');
   const exists = () => js('navigator.storage.getDirectory().then(d=>d.getFileHandle("sample")).then(()=>true,()=>false)');
@@ -208,7 +208,7 @@ checks[7] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settin
   assert.equal(await exists(), false);
 };
 
-checks[8] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+checks[8] = async ({ b, settings, open, input }) => {
   for (const w of [b, await open({ privateMode: true })]) {
     const execute = code => w.window.webContents.executeJavaScript(code);
     await input(execute, 'search', 'private draft');
@@ -221,7 +221,7 @@ checks[8] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settin
   }
 };
 
-checks[9] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+checks[9] = async ({ s, settings, profile, open, click }) => {
   await s.autofill.save({ name: 'Sample', 'cc-number': '4111111111111111', 'cc-exp-month': '11', 'cc-exp-year': '2030' });
   const first = await settings('autofill');
   const second = await settings('autofill', await open());
@@ -232,7 +232,7 @@ checks[9] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settin
   assert.deepEqual(await s.autofill.read(), {});
 };
 
-checks[10] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+checks[10] = async ({ site, lib }) => {
   const { Library } = require('../src/library.cjs');
   const raw = 'https://example.test/' + 'é'.repeat(3000);
   assert.equal(lib.saveFavorite({ url: site }), '');
@@ -247,14 +247,14 @@ checks[10] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
   assert.equal(new Library(lib.file).favorites.length, 3);
 };
 
-checks[11] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+checks[11] = async ({ s, b, settings }) => {
   assert.equal(b.snapshot().tabs.length, 105);
   assert.equal(b.snapshot().activeIndex, 104);
   assert.equal(b.snapshot().tabs[104], 'paper://settings/history');
   assert.equal(s.guests.size, 0);
 };
 
-checks[12] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+checks[12] = async ({ nav, settings, site, lib, dialogs, click }) => {
   await nav(site + '/one');
   const history = await settings('history');
   assert.equal(lib.history.length, 0);
@@ -266,7 +266,7 @@ checks[12] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
   assert.equal(lib.pages.length, 0);
 };
 
-checks[13] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+checks[13] = async ({ tab, ux, page, js, address, nav, site, input, click }) => {
   await nav(site + '/initial');
   await input(ux, 'address', 'unfinished');
   page().focus();
@@ -275,7 +275,7 @@ checks[13] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
   assert.equal(tab().url, await address());
 };
 
-checks[14] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+checks[14] = async ({ b, tab, page, js, nav, site, input, click }) => {
   await nav(site + '/form');
   await js(`document.body.innerHTML = '<form method="post" target="_blank" action="/submit">' +
     '<input name="sample" value="ok"><button>Send</button></form>';document.querySelector('button').click()`);
@@ -283,7 +283,7 @@ checks[14] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
   assert.equal(page().getURL(), site + '/submit');
 };
 
-checks[15] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+checks[15] = async ({ act, address, nav, settings, site, dialogs }) => {
   await nav(site + '/article?' + 'a'.repeat(2300));
   act('connection', 20);
   await dialogs.waitForDialog('Site information');
@@ -291,7 +291,7 @@ checks[15] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
   await until(async () => await address() === 'paper://settings/site/' + encodeURIComponent(site), 'site settings');
 };
 
-checks[16] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+checks[16] = async ({ settings, profile, click }) => {
   const picker = require('electron').dialog;
   const original = picker.showOpenDialog;
   const csv = path.join(profile, 'fixture.csv');
@@ -306,7 +306,7 @@ checks[16] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
   }
 };
 
-checks[17] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+checks[17] = async ({ s, settings, dialogs, open, click }) => {
   const other = await open();
   const first = await settings('passwords');
   const second = await settings('passwords', other);
@@ -320,12 +320,20 @@ checks[17] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
   other.window.close();
 };
 
-checks[18] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
-  const { testCertificate } = require('./password-smoke.cjs');const {X509Certificate} = require("node:crypto");
-  const tls=await testCertificate();const fp=new X509Certificate(tls.cert).fingerprint256;
-  const https=require("node:https").createServer(tls,(req,res)=>{res.setHeader('Content-Type','text/html');res.end('<title>Details</title><p>Example</p>')});
-  await new Promise(r=>https.listen(0,'127.0.0.1',r));const home='https://login.paper.test:'+https.address().port;
-  b.browsing.setCertificateVerifyProc(({hostname,certificate},cb)=>cb(hostname==='login.paper.test' && new X509Certificate(certificate.data).fingerprint256===fp?0:-3));
+checks[18] = async ({ s, b, act, js, address, nav, profile, dialogs, input }) => {
+  const { testCertificate } = require('./password-smoke.cjs');
+  const { X509Certificate } = require('node:crypto');
+  const tls = await testCertificate();
+  const fingerprint = new X509Certificate(tls.cert).fingerprint256;
+  const https = require('node:https').createServer(tls, (req, res) => {
+    res.setHeader('Content-Type', 'text/html');
+    res.end('<title>Details</title><p>Example</p>');
+  });
+  await new Promise(resolve => https.listen(0, '127.0.0.1', resolve));
+  const home = 'https://login.paper.test:' + https.address().port;
+  b.browsing.setCertificateVerifyProc(({ hostname, certificate }, decide) => {
+    decide(hostname === 'login.paper.test' && new X509Certificate(certificate.data).fingerprint256 === fingerprint ? 0 : -3);
+  });
   try {
     await nav(home + '/checkout');
     await s.autofill.save({ name: 'Example User', 'country-name': 'Switzerland',
@@ -349,7 +357,7 @@ checks[18] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
   }
 };
 
-checks[19] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+checks[19] = async ({ s, act, tab, settings }) => {
   await s.autofill.save({ name: 'Original', organization: 'Company' });
   const se = await settings('autofill');
   const id = tab().id;
@@ -365,7 +373,7 @@ checks[19] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
   assert.equal((await s.autofill.read()).name, 'Original');
 };
 
-checks[20] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+checks[20] = async ({ act, settings, input }) => {
   const se = await settings('appearance');
   for (const section of ['history', 'history', 'downloads']) {
     await input(se, 'settings-query', 'theme');
@@ -375,7 +383,7 @@ checks[20] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
   }
 };
 
-checks[21] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+checks[21] = async ({ act, tab, win, ux, address, nav, site }) => {
   await nav(site + '/source');
   act('fullscreen');
   await until(() => win.isFullScreen() && tab().view.getBounds().y === 0);
@@ -389,7 +397,7 @@ checks[21] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
   act('fullscreen');
 };
 
-checks[22] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+checks[22] = async ({ b, tab, nav, site, open }) => {
   await nav(site + '/a');
   const other = await open();
   await nav(site + '/b', other);
@@ -403,7 +411,7 @@ checks[22] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
   other.window.close();
 };
 
-checks[23] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+checks[23] = async ({ s, b, act, tab, page, nav, settings, site }) => {
   s.settings.memorySaver = true;
   await nav(site + '/first');
   await nav(site + '/second');
@@ -416,7 +424,7 @@ checks[23] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
   assert.equal(page().navigationHistory.canGoBack(), true);
 };
 
-checks[24] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+checks[24] = async ({ s, b, act, tab, js, nav, settings, site }) => {
   s.settings.memorySaver = true;
   await nav(site + '/form');
   const old = tab();
@@ -432,7 +440,7 @@ checks[24] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
   await until(() => old.deferred);
 };
 
-checks[25] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+checks[25] = async ({ s, tab, ux, nav, settings, site, lib, click }) => {
   await nav(site + '/start');
   lib.importFavorites(Array.from({ length: 45 }, (_, i) => ({ title: 'Website ' + i, url: site + '/' + i })));
   s.settings.toolbarBookmarks = true;
@@ -444,7 +452,7 @@ checks[25] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
   await until(() => tab().committed && tab().url === site + '/44');
 };
 
-checks[26] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+checks[26] = async ({ site, lib }) => {
   const { readBookmarks, writeBookmarks } = require('../src/transfer.cjs');
   const records = ['Work', 'Work', 'Home'].map(folder => ({ url: site + '/', title: 'Example', folder }));
   const exported = writeBookmarks(records);
@@ -455,7 +463,7 @@ checks[26] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
   }
 };
 
-checks[27] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+checks[27] = async ({ act, tab, ux, input }) => {
   const id = tab().id;
   await input(ux, 'search', 'unfinished search');
   act('new');
@@ -465,7 +473,7 @@ checks[27] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
   await until(async () => await ux('document.getElementById("search").value') === '');
 };
 
-checks[28] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+checks[28] = async ({ act, ux, settings, open, input, click }) => {
   const closed = 'document.getElementById("favorite-editor").open === false';
   for (const [surface, selector] of [[ux, '#add-favorite'], [() => settings('bookmarks'), '#bookmark-add']]) {
     const execute = surface === ux ? ux : await surface();
@@ -478,7 +486,7 @@ checks[28] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
   }
 };
 
-checks[29] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+checks[29] = async ({ ux, address, settings, key, input }) => {
   await settings('appearance');
   const original = await address();
   assert.ok(original.startsWith('paper://settings/'));
@@ -487,7 +495,7 @@ checks[29] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
   assert.equal(await address(), original);
 };
 
-checks[30] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+checks[30] = async ({ act, settings, input }) => {
   const se = await settings('settings');
   act('setting', { name: 'language', value: 'de' });
   await until(() => se('document.documentElement.lang === "de"'));
@@ -498,7 +506,7 @@ checks[30] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
   }
 };
 
-checks[31] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+checks[31] = async ({ settings, input, click }) => {
   const se = await settings('settings');
   for (const [term, selector] of [['Add password','[data-action=add-password]'], ['Report issue','#report-issue'],
     ['credit card','[name=cc-number]']]) {
@@ -508,7 +516,7 @@ checks[31] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
   }
 };
 
-checks[32] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+checks[32] = async ({ act, tab, settings, open, settingsPage }) => {
   const other = await open();
   await settings('appearance');
   await settings('settings', other);
@@ -522,7 +530,7 @@ checks[32] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
   other.window.close();
 };
 
-checks[33] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+checks[33] = async ({ js, nav, settings, site, open }) => {
   const other = await open();
   const history = await settings('history', other);
   await nav(site + '/one');
@@ -532,7 +540,7 @@ checks[33] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
   other.window.close();
 };
 
-checks[44] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+checks[44] = async ({ ux, page, js, address, nav, site, input, click }) => {
   await nav(site + '/one');
   await input(ux, 'address', 'draft query');
   await ux('document.getElementById("address").select()');
@@ -543,7 +551,7 @@ checks[44] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
   await until(async () => await address() === site + '/next');
 };
 
-checks[34] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+checks[34] = async ({ b, act, tab, page, js, nav, site }) => {
   act('new');
   await nav(site + '/first');
   await nav(site + '/second');
@@ -565,7 +573,7 @@ checks[34] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
   await until(() => tab().committed && tab().url === site + '/first');
 };
 
-checks[35] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+checks[35] = async ({ act, tab, page, js, nav, site, key }) => {
   await nav(site + '/one');
   await nav(site + '/two');
   const original = tab();
@@ -581,7 +589,7 @@ checks[35] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
   assert.equal(original.url, site + '/two');
 };
 
-checks[36] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+checks[36] = async ({ settings, site, lib, input, click }) => {
   for (let i = 0; i < 413; i++) lib.visit(site + '/visit' + i, 'Visit ' + i);
   const se = await settings('history');
   const size = 'document.querySelectorAll("#visited-pages li").length';
@@ -595,7 +603,7 @@ checks[36] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
   assert.equal(await se(size), 1);
 };
 
-checks[39] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+checks[39] = async ({ b, act, ux, settings, profile }) => {
   await settings('extensions');
   for (let i = 1; i <= 9; i++) {
     const dir = path.join(profile, 'fixture-extension-' + i);
@@ -615,7 +623,7 @@ checks[39] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
   assert.ok(await ux(strip + '.scrollLeft > 0'));
 };
 
-checks[40] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+checks[40] = async ({ tab, js, nav, site, lib }) => {
   await nav(site + '/article');
   await js('document.title="Late title"');
   await until(() => lib.pages[0]?.title === 'Late title');
@@ -627,7 +635,7 @@ checks[40] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
   assert.deepEqual(lib.pages.map(p => p.title), ['Another tab', 'Updated part', 'Late title']);
 };
 
-checks[41] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+checks[41] = async ({ s, b, act, tab, address, nav, site, lib }) => {
   await nav(site + '/print');
   act('print-preview');
   await until(() => tab().documentTitle === 'Print preview' && tab().committed && !tab().loading, 'preview');
@@ -642,7 +650,7 @@ checks[41] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
   assert.ok(!lib.pages.some(item => item.url.startsWith('paper-document:')));
 };
 
-checks[42] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+checks[42] = async ({ act, win, settings, input }) => {
   win.setSize(770, 580);
   const se = await settings('appearance');
   for (const steps of [3, 2, 5, 10]) {
@@ -662,7 +670,7 @@ checks[42] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
   await until(() => se('!document.getElementById("appearance").hidden'));
 };
 
-checks[43] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+checks[43] = async ({ s, act, address, settings, open }) => {
   const other = await open({ privateMode: true });
   await settings('settings');
   act('search-engine', 'bing');
@@ -677,7 +685,7 @@ checks[43] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
   other.window.close();
 };
 
-checks[45] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+checks[45] = async ({ act, tab, page, nav, site, key }) => {
   await nav(site + '/last');
   const target = tab();
   act('new');
@@ -693,3 +701,29 @@ checks[45] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
   act('reopen');
   assert.equal(tab().url, site + '/fresh');
 };
+
+// Run in Node. A separate Electron process for each case keeps profiles and windows isolated.
+if (require.main === module && !process.versions.electron) {
+  const { spawnSync } = require('node:child_process');
+  const os = require('node:os');
+  const cases = process.argv.length > 2 ? process.argv.slice(2) : Object.keys(checks);
+  const failures = [];
+  for (const id of cases) {
+    assert.ok(Object.hasOwn(checks, id), 'Unknown browser regression ' + id);
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'paper-check-'));
+    try {
+      const result = spawnSync(require('electron'), ['.', '--paper-smoke-test'], {
+        cwd: path.resolve(__dirname, '..'), windowsHide: true, timeout: 90_000, encoding: 'utf8',
+        env: { ...process.env, PAPER_CHECK: id, TEMP: scratch, TMP: scratch, TMPDIR: scratch },
+      });
+      if (result.status !== 0 || !result.stdout?.includes('Passed browser regression ' + id)) {
+        failures.push(id);
+        console.error('Failed browser regression ' + id, result.error || '', result.stdout, result.stderr);
+      } else console.log('Passed browser regression ' + id);
+    } finally {
+      fs.rmSync(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    }
+  }
+  if (failures.length) throw new Error('Failed browser regressions ' + failures.join(', '));
+  console.log('All ' + cases.length + ' browser regressions passed.');
+}
