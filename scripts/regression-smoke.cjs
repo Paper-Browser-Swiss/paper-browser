@@ -88,6 +88,11 @@ async function checkRegression({ services: s, window: win, activeTab: tab }) {
 let exitTypes;
 function prepare({ state, requestedLinks, exitDataTypes }) {
   exitTypes = exitDataTypes;
+  if (process.env.PAPER_CHECK === '11') {
+    const tabs = Array.from({ length: 105 }, (_, i) => 'https://example.test/' + i);
+    tabs[104] = 'paper://settings/history';
+    state.write([{ tabs, activeIndex: 104 }]);
+  }
   if (process.env.PAPER_CHECK === '1') {
     state.write([{ tabs: ['paper://settings/appearance', ''], activeIndex: 1 }, { tabs: ['paper://settings/about'] }]);
     requestedLinks.push('http://www.paper.test:1/from-mail');
@@ -233,4 +238,11 @@ checks[10] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
   assert.equal(recovered.favorites.length, 2);
   assert.equal(recovered.saveFavorite({ url: site + '/new' }), '');
   assert.equal(new Library(lib.file).favorites.length, 3);
+};
+
+checks[11] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+  assert.equal(b.snapshot().tabs.length, 105);
+  assert.equal(b.snapshot().activeIndex, 104);
+  assert.equal(b.snapshot().tabs[104], 'paper://settings/history');
+  assert.equal(s.guests.size, 0);
 };

@@ -651,3 +651,9 @@ test('the update request deadline covers a host that accepts a connection but ne
     await new Promise((resolve) => server.close(resolve));
   }
 });
+
+test('session reader retains all windows and tabs past the original limits', () => {
+  const { readWindows } = require('../src/session-state.cjs');
+  const windows = Array.from({ length: 16 }, () => ({ tabs: Array(105).fill(''), activeIndex: 104 }));
+  assert.deepEqual(readWindows(windows), windows);
+});
