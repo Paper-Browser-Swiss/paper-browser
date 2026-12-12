@@ -189,7 +189,7 @@ async function runLibraryChecks({ window, activeTab, site, until, click, inspect
       await until(() => inspect('document.querySelectorAll("#bookmark-bar button").length === 1'), 'delete removes only the duplicate');
       assert.equal((await readLibrary()).favorites[0].id, original.id);
     } finally { Menu.buildFromTemplate = buildMenu; }
-    await menuItem('Show bookmarks bar');
+    await menuItem('Hide bookmarks bar');
     await bookmarkHeight(0);
     assert.equal(await inspect('document.querySelector("#bookmark-bar").inert'), true);
   } finally { window.hide(); }

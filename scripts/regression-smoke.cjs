@@ -1273,6 +1273,24 @@ checks[57] = async ({ lib, act, site, nav, js, open, click, ux }) => {
   assert.equal(lib.favorites.length, 1);
 };
 
+checks[58] = async ({ s, ux, lib, site, click, win }) => {
+  const { toolbarMenuChecks } = require('./toolbar-menu-smoke.cjs');
+  const menu = toolbarMenuChecks(win, until, selector => click(ux, selector));
+  assert.equal(lib.saveBookmark({ url: site }), '');
+  s.publishAll();
+  for (const show of [true, false]) {
+    const command = (show ? 'Show' : 'Hide') + ' bookmarks bar';
+    await menu.open();
+    assert.deepEqual((await menu.labels()).filter(label => label.endsWith(' bookmarks bar')), [command]);
+    const row = 'document.querySelector(\'button[data-label="' + command + '"]\')';
+    assert.equal(await menu.execute(row + '.getAttribute("role")'), 'menuitem');
+    assert.equal(await menu.execute(row + '.querySelector("small").childElementCount'), 0);
+    await menu.select(command);
+    await until(() => ux('document.querySelector("#bookmark-bar").inert === ' + !show));
+    assert.equal(s.settings.toolbarBookmarks, show);
+  }
+};
+
 // Run in Node. A separate Electron process for each case keeps profiles and windows isolated.
 if (require.main === module && !process.versions.electron) {
   const { spawnSync } = require('node:child_process');

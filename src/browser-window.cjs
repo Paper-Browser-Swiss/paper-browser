@@ -1707,7 +1707,7 @@ async function createBrowserWindow(services, options = {}) {
       { label: 'Search history', enabled: !privateMode, accelerator: isMac ? '⌘Y' : 'Ctrl+H', click: () => showPanel('history') },
       { label: 'Downloads', enabled: !privateMode, accelerator: 'Ctrl+J', click: () => showPanel('downloads') },
       { label: 'Bookmarks', accelerator: 'Ctrl+Shift+O', enabled: !privateMode, click: () => showPanel('bookmarks') },
-      { label: 'Show bookmarks bar', accelerator: 'Ctrl+Shift+B', type: 'checkbox', checked: Boolean(settings.toolbarBookmarks),
+      { label: settings.toolbarBookmarks ? 'Hide bookmarks bar' : 'Show bookmarks bar', accelerator: 'Ctrl+Shift+B',
         enabled: !privateMode, click: () => perform('toggle-bookmarks-bar') },
       favorite
         ? { label: 'Remove bookmark', enabled: !panel, click: () => toggleBookmark(tab) }

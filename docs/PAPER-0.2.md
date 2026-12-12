@@ -18,6 +18,8 @@ Use inline CSS, inline JavaScript and embedded data images, fonts or media. Choo
 
 ## Everyday browsing
 
+- The three-dot menu offers **Show bookmarks bar** when the bar is disabled and **Hide bookmarks bar** when enabled. Both actions use the same setting as **Ctrl+Shift+B** and the Bookmarks manager.
+
 - Paper adds the domain home page to favorites after ten separate regular tabs open it successfully. A tab counts once per domain, even across reloads, different videos, dragged tabs and history navigation. Restoring a session and private browsing do not count. Paper groups subdomains by registrable domain, keeps separate tenants on shared hosts such as GitHub Pages, and drops paths, queries and fragments. The saved link retains the scheme and explicit port.
 - Counts start after upgrade. Paper stores up to 2,500 pending domain counts and last-opened times locally. Automatic favorites and pending counts expire after three calendar months without a visit. Paper checks at launch, on resume and hourly. Save an automatic tile in its editor to keep it permanently. Removing one restarts the count. Clearing history removes pending counts and automatic tiles. Manual favorites and bookmarks stay intact.
 
