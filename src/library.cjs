@@ -80,13 +80,15 @@ class Library {
 
   constructor(file) {
     this.file = file;
+    this.bookmarks = [];
     this.favorites = [];
+    this.favoritesRevision = 0;
     this.history = [];
     this.visited = [];
     this.pages = [];
     this.dismissedSuggestions = new Set();
     this.revision = 0;
-    this.favoritesRevision = 0;
+    this.bookmarksRevision = 0;
     if (!file) return;
     try {
       const contents = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -94,8 +96,20 @@ class Library {
           !contents.favorites.every(validFavorite) || !contents.history.every(validSearch)) {
         throw new Error('Paper could not read its search history and favorites.');
       }
-      this.favorites = contents.favorites.map(({ icon, ...entry }) =>
+      this.bookmarks = contents.favorites.map(({ icon, ...entry }) =>
         isFavicon(icon) ? { ...entry, icon } : entry);
+      // Keep the legacy "favorites" field for bookmarks, including folders, duplicates and IDs.
+      // Only a missing Home list means an upgrade. An empty one is a deliberate choice.
+      if (contents.homeFavorites === undefined) {
+        this.favorites = this.bookmarks.map(({ url, title, icon }) => ({
+          id: randomUUID(), url, title, ...(icon && { icon }),
+        }));
+      } else {
+        this.favorites = contents.homeFavorites.map(({ icon, ...entry }) => {
+          if (!validFavorite(entry)) throw new Error('Invalid Home favorite');
+          return isFavicon(icon) ? { ...entry, icon } : entry;
+        });
+      }
       this.history = contents.history.slice(0, LIBRARY_LIMIT);
       if (Array.isArray(contents.dismissedSuggestions)) {
         this.dismissedSuggestions = new Set(contents.dismissedSuggestions.filter((key) => typeof key === 'string' &&
@@ -114,18 +128,24 @@ class Library {
     }
   }
 
-  #write(favorites, history, visited = this.visited, pages = this.pages, dismissedSuggestions = this.dismissedSuggestions, defer = false) {
+  #write(bookmarks, history, visited = this.visited, pages = this.pages, dismissedSuggestions = this.dismissedSuggestions,
+    defer = false, home = this.favorites) {
     if (this.readError) throw new Error('Paper could not read its search history and favorites.');
     if (defer) {
       this.flushTimer ??= setTimeout(() => this.flush(), 250);
     } else {
-      this.#persist(favorites, history, visited, pages, dismissedSuggestions);
+      this.#persist(bookmarks, history, visited, pages, dismissedSuggestions, home);
     }
-    if (this.favorites !== favorites) {
+    if (this.bookmarks !== bookmarks) {
+      this.bookmarksRevision++;
+      this.bookmarkIndex = undefined;
+    }
+    this.bookmarks = bookmarks;
+    if (this.favorites !== home) {
+      this.favorites = home;
       this.favoritesRevision++;
-      this.favoriteIndex = undefined;
+      this.homeIndex = undefined;
     }
-    this.favorites = favorites;
     this.history = history;
     this.visited = visited;
     if (this.pages !== pages) {
@@ -137,10 +157,10 @@ class Library {
     this.revision++;
   }
 
-  #persist(favorites, history, visited, pages, dismissedSuggestions) {
+  #persist(bookmarks, history, visited, pages, dismissedSuggestions, homeFavorites = this.favorites) {
     const temporary = this.file + '.tmp';
     fs.writeFileSync(temporary, JSON.stringify({
-      version: 1, favorites, history, visited, pages, dismissedSuggestions: [...dismissedSuggestions],
+      version: 1, favorites: bookmarks, homeFavorites, history, visited, pages, dismissedSuggestions: [...dismissedSuggestions],
     }), { mode: 0o600 });
     fs.renameSync(temporary, this.file);
     clearTimeout(this.flushTimer);
@@ -150,7 +170,7 @@ class Library {
   flush() {
     if (!this.flushTimer) return;
     try {
-      this.#persist(this.favorites, this.history, this.visited, this.pages, this.dismissedSuggestions);
+      this.#persist(this.bookmarks, this.history, this.visited, this.pages, this.dismissedSuggestions);
     } catch {
       this.flushTimer = undefined;
     }
@@ -162,17 +182,17 @@ class Library {
     const existing = this.history.find((search) => fold(search.query) === key);
     const previous = this.history.filter((search) => search !== existing);
     const updated = { id: existing?.id || randomUUID(), query, used: Date.now() };
-    this.#write(this.favorites, [updated, ...previous].slice(0, LIBRARY_LIMIT));
+    this.#write(this.bookmarks, [updated, ...previous].slice(0, LIBRARY_LIMIT));
   }
 
   removeSearch(id) {
     const remaining = this.history.filter((item) => item.id !== id);
-    if (remaining.length !== this.history.length) this.#write(this.favorites, remaining);
+    if (remaining.length !== this.history.length) this.#write(this.bookmarks, remaining);
   }
 
   clearHistory() {
     if (this.history.length || this.visited.length || this.pages.length || this.dismissedSuggestions.size) {
-      this.#write(this.favorites, [], [], [], new Set());
+      this.#write(this.bookmarks, [], [], [], new Set());
     }
   }
 
@@ -182,7 +202,7 @@ class Library {
     const key = page ? hiddenPage(page.url) : suggestionKey(item);
     if (this.dismissedSuggestions.has(key)) return;
     const dismissed = new Set([key, ...this.dismissedSuggestions].slice(0, LIBRARY_LIMIT));
-    this.#write(this.favorites, this.history, this.visited, this.pages, dismissed);
+    this.#write(this.bookmarks, this.history, this.visited, this.pages, dismissed);
   }
 
   visit(address, title = '', redirectedFrom) {
@@ -208,7 +228,7 @@ class Library {
     if (repeat && name === previous.title && visited === this.visited) return previous.id;
     const entry = { id: repeat ? previous.id : randomUUID(), url: url.href, title: name, used: repeat ? previous.used : used };
     const pages = [entry, ...(repeat ? this.pages.slice(1) : this.pages)].slice(0, PAGE_LIMIT);
-    this.#write(this.favorites, this.history, visited, pages, this.dismissedSuggestions, true);
+    this.#write(this.bookmarks, this.history, visited, pages, this.dismissedSuggestions, true);
     return entry.id;
   }
 
@@ -218,11 +238,11 @@ class Library {
     if (index === -1 || this.pages[index].title === title) return;
     const pages = this.pages.slice();
     pages[index] = { ...pages[index], title };
-    this.#write(this.favorites, this.history, this.visited, pages, this.dismissedSuggestions, true);
+    this.#write(this.bookmarks, this.history, this.visited, pages, this.dismissedSuggestions, true);
   }
 
-  importFavorites(entries) {
-    const favorites = [...this.favorites];
+  importBookmarks(entries) {
+    const favorites = [...this.bookmarks];
     // Consume one matching existing bookmark per record so repeating an import is idempotent.
     const key = ({ url, title, folder }) => JSON.stringify([url, title, folder || '']);
     const remaining = new Map();
@@ -240,7 +260,7 @@ class Library {
       if (remaining.get(id)) remaining.set(id, remaining.get(id) - 1);
       else favorites.push({ id: randomUUID(), ...record });
     }
-    if (favorites.length > this.favorites.length) this.#write(favorites, this.history);
+    if (favorites.length > this.bookmarks.length) this.#write(favorites, this.history);
   }
 
   #hasYouTubeSearch() {
@@ -258,7 +278,15 @@ class Library {
     return null;
   }
 
-  saveFavorite(input, icon) {
+  saveBookmark(input, icon) {
+    return this.#saveLink(input, icon, false);
+  }
+
+  saveFavorite(input) {
+    return this.#saveLink(input, undefined, true);
+  }
+
+  #saveLink(input, icon, home) {
     if (typeof input?.url !== 'string' || input.url.length > ADDRESS_LIMIT) {
       return 'Enter a website address.';
     }
@@ -267,49 +295,68 @@ class Library {
     const { url } = resolved;
     if (url.length > ADDRESS_LIMIT) return 'This website address is too long.';
     const id = input.id ?? randomUUID();
-    const slot = this.favorites.findIndex((favorite) => favorite.id === id);
-    if (input.id != null && slot < 0) return 'This favorite has already been removed.';
-    if (this.favorites[slot]?.url !== url && this.favorites.some((favorite) => favorite.url === url)) {
-      return 'This site is already in favorites.';
+    const items = home ? this.favorites : this.bookmarks;
+    const slot = items.findIndex(item => item.id === id);
+    if (input.id != null && slot < 0) return home ? 'This favorite has already been removed.' : 'This bookmark has already been removed.';
+    if (items[slot]?.url !== url && items.some(item => item.url === url)) {
+      return home ? 'This site is already in favorites.' : 'This page is already bookmarked.';
     }
 
     const name = typeof input.title === 'string' ? input.title.trim().slice(0, 160) : '';
     const entry = { id, url, title: name || new URL(url).hostname.slice(0, 160) };
-    const favorites = [...this.favorites];
-    const previous = favorites[slot];
+    const updated = [...items];
+    const previous = updated[slot];
     const folder = typeof input.folder === 'string' ? input.folder.trim().slice(0, 120) : previous?.folder;
-    if (folder) entry.folder = folder;
+    if (!home && folder) entry.folder = folder;
+    if (home) {
+      const { origin } = new URL(url);
+      icon = this.bookmarkIcon(origin) || this.visited.find(site => site.origin === origin)?.icon;
+    }
     if (isFavicon(icon)) entry.icon = icon;
     else if (previous?.icon && new URL(previous.url).origin === new URL(url).origin) entry.icon = previous.icon;
-    if (slot < 0) favorites.push(entry);
-    else favorites[slot] = entry;
-    this.#write(favorites, this.history);
+    if (slot < 0) updated.push(entry);
+    else updated[slot] = entry;
+    if (home) this.#saveHome(updated);
+    else this.#write(updated, this.history);
     return '';
+  }
+
+  #saveHome(home) {
+    this.#write(this.bookmarks, this.history, this.visited, this.pages, this.dismissedSuggestions, false, home);
   }
 
   removeFavorite(id) {
-    const remaining = this.favorites.filter((item) => item.id !== id);
-    if (remaining.length !== this.favorites.length) this.#write(remaining, this.history);
+    const remaining = this.favorites.filter(item => item.id !== id);
+    if (remaining.length !== this.favorites.length) this.#saveHome(remaining);
   }
 
-  duplicateFavorite(id) {
-    const index = this.favorites.findIndex((item) => item.id === id);
+  savedLink(id) {
+    return this.bookmarks.find(item => item.id === id) || this.favorites.find(item => item.id === id);
+  }
+
+  removeBookmark(id) {
+    const remaining = this.bookmarks.filter((item) => item.id !== id);
+    if (remaining.length !== this.bookmarks.length) this.#write(remaining, this.history);
+  }
+
+  duplicateBookmark(id) {
+    const index = this.bookmarks.findIndex((item) => item.id === id);
     if (index < 0) return 'This bookmark has already been removed.';
-    if (this.favorites.length >= 2000) return 'Remove a bookmark before creating another.';
-    const copy = { ...this.favorites[index], id: randomUUID() };
-    this.#write(this.favorites.toSpliced(index + 1, 0, copy), this.history);
+    if (this.bookmarks.length >= 2000) return 'Remove a bookmark before creating another.';
+    const copy = { ...this.bookmarks[index], id: randomUUID() };
+    this.#write(this.bookmarks.toSpliced(index + 1, 0, copy), this.history);
     return '';
   }
 
-  moveFavorite(change) {
+  moveBookmark(change) {
     const { id, anchor, before } = change || {};
     if (typeof id !== 'string' || typeof anchor !== 'string' || typeof before !== 'boolean' || id === anchor) return;
-    const from = this.favorites.findIndex((entry) => entry.id === id);
-    const near = this.favorites.findIndex((entry) => entry.id === anchor);
+    const from = this.bookmarks.findIndex((entry) => entry.id === id);
+    const near = this.bookmarks.findIndex((entry) => entry.id === anchor);
     if (from < 0 || near < 0) return 'The bookmarks changed before the move could be saved.';
     const to = near - Number(from < near) + Number(!before);
     if (to === from) return;
-    const favorites = [...this.favorites];
+    const favorites = [...this.bookmarks];
     const [bookmark] = favorites.splice(from, 1);
     favorites.splice(to, 0, bookmark);
     this.#write(favorites, this.history);
@@ -318,13 +365,18 @@ class Library {
   rememberIcon(origin, icon) {
     if (!isFavicon(icon)) return;
     const index = this.#bookmarkIndex();
-    const updated = index.origins.has(origin) ? this.favorites.map((entry, i) =>
-      index.entries[i].origin === origin && entry.icon !== icon ? { ...entry, icon } : entry) : this.favorites;
+    const home = this.#homeIndex();
+    const tiles = home.origins.has(origin) ? this.favorites.map((entry, i) =>
+      home.entries[i].origin === origin && entry.icon !== icon ? { ...entry, icon } : entry) : this.favorites;
+    const changedTiles = tiles !== this.favorites && tiles.some((entry, i) => entry !== this.favorites[i]);
+    const updated = index.origins.has(origin) ? this.bookmarks.map((entry, i) =>
+      index.entries[i].origin === origin && entry.icon !== icon ? { ...entry, icon } : entry) : this.bookmarks;
     const visited = this.visited.map((entry) => entry.origin === origin && entry.icon !== icon
       ? { ...entry, icon } : entry);
-    const changed = updated !== this.favorites && updated.some((entry, i) => entry !== this.favorites[i]);
-    if (changed || visited.some((entry, index) => entry !== this.visited[index])) {
-      this.#write(changed ? updated : this.favorites, this.history, visited, this.pages, this.dismissedSuggestions, true);
+    const changed = updated !== this.bookmarks && updated.some((entry, i) => entry !== this.bookmarks[i]);
+    if (changed || changedTiles || visited.some((entry, index) => entry !== this.visited[index])) {
+      this.#write(changed ? updated : this.bookmarks, this.history, visited, this.pages, this.dismissedSuggestions, true,
+        changedTiles ? tiles : this.favorites);
     }
   }
 
@@ -334,7 +386,7 @@ class Library {
     return Object.fromEntries(icons);
   }
 
-  hasFavorite(url) {
+  hasBookmark(url) {
     return this.#bookmarkIndex().urls.has(url);
   }
 
@@ -343,19 +395,25 @@ class Library {
   }
 
   #bookmarkIndex() {
-    if (this.favoriteIndex) return this.favoriteIndex;
+    return this.bookmarkIndex ??= this.#index(this.bookmarks);
+  }
+
+  #homeIndex() {
+    return this.homeIndex ??= this.#index(this.favorites);
+  }
+
+  #index(items) {
     const origins = new Set();
     const urls = new Set();
     const icons = new Map();
-    const entries = this.favorites.map(({ id, title, url, icon }) => {
+    const entries = items.map(({ id, title, url, icon }) => {
       const { origin, host } = new URL(url);
       urls.add(url);
       origins.add(origin);
       if (icon) icons.set(origin, icon);
       return { id, title, url, origin, host };
     });
-    this.favoriteIndex = { origins, urls, icons, entries };
-    return this.favoriteIndex;
+    return { origins, urls, icons, entries };
   }
 
   #searchEntries(index) {
@@ -375,9 +433,11 @@ class Library {
     }));
     if (!includeWebsites) return searches;
     const favoriteURLs = this.#bookmarkIndex().urls;
-    const sites = this.visited.filter(({ origin }) => !favoriteURLs.has(origin + '/') && visible('site', origin)).slice(0, 6)
+    const homeURLs = this.#homeIndex().urls;
+    const sites = this.visited.filter(({ origin }) => !favoriteURLs.has(origin + '/') && !homeURLs.has(origin + '/') && visible('site', origin)).slice(0, 6)
       .map(({ origin }) => ({ id: origin, kind: 'site', label: displaySite(origin, ''), hint: 'Recent site' }));
-    const favorites = this.favorites.filter(({ id }) => visible('favorite', id)).slice(0, 6).map(({ id, title, url }) => ({
+    const favorites = [...this.bookmarks, ...this.favorites.filter(item => !favoriteURLs.has(item.url))]
+      .filter(({ id }) => visible('favorite', id)).slice(0, 6).map(({ id, title, url }) => ({
       id, kind: 'favorite', label: title, hint: displaySite(url, ''),
     }));
     return [...searches.slice(0, 3), ...sites.slice(0, 2), ...favorites.slice(0, 1),
@@ -451,8 +511,10 @@ class Library {
     };
     if (includeWebsites) {
       const index = this.#bookmarkIndex();
+      const home = this.#homeIndex();
       const display = /^https?:/i.test(term) ? 'origin' : /^www\./i.test(term) ? 'host' : 'site';
-      for (const entry of this.#searchEntries(index)) {
+      for (const source of [index, home]) for (const entry of this.#searchEntries(source)) {
+        if (source === home && matchedBookmarks.has(entry.url)) continue;
         const site = entry[display].value;
         const rank = Math.min(score(entry.titleField), score(entry.urlField), score(entry[display]));
         if (Number.isFinite(rank)) matchedBookmarks.add(entry.url);
@@ -464,7 +526,7 @@ class Library {
         origins.push(YOUTUBE);
       }
       for (const origin of origins) {
-        if (index.origins.has(origin)) continue;
+        if (index.origins.has(origin) || home.origins.has(origin)) continue;
         const site = displaySite(origin, term);
         offer(score(searchField(site)), 'site', origin, site, 'Website', site);
       }

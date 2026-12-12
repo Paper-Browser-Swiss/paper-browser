@@ -2,6 +2,8 @@
 
 ## Customize the start page
 
+- **Add favorite** makes a Home shortcut. The address bar star, bookmarks bar, folders and bookmark import/export work on a separate list. On upgrade, each existing bookmark gets its own manual Home copy, including duplicate entries. Editing or deleting either copy leaves the other intact. The legacy `library.json` field `favorites` still holds bookmarks for compatibility. The new `homeFavorites` array holds the tiles. An empty array stays empty on restart.
+
 - **Appearance → Start page → Show clock** displays local time at the upper left, including in private windows. The default **Match system** uses the system hour cycle at launch. You can choose 12-hour or 24-hour instead. Hiding the clock preserves this choice. The clock updates at minute boundaries and stops when the page is hidden.
 
 - **Settings → Appearance → Start page → Show favorites** hides or restores the whole favorites area, including Add favorite. It starts on in regular windows. Bookmarks, their toolbar and address suggestions stay available.

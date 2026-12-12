@@ -235,16 +235,16 @@ checks[9] = async ({ s, settings, profile, open, click }) => {
 checks[10] = async ({ site, lib }) => {
   const { Library } = require('../src/library.cjs');
   const raw = 'https://example.test/' + 'é'.repeat(3000);
-  assert.equal(lib.saveFavorite({ url: site }), '');
-  assert.ok(lib.saveFavorite({ url: raw }));
-  lib.importFavorites([{ url: raw }]);
+  assert.equal(lib.saveBookmark({ url: site }), '');
+  assert.ok(lib.saveBookmark({ url: raw }));
+  lib.importBookmarks([{ url: raw }]);
   const old = JSON.parse(fs.readFileSync(lib.file));
   old.favorites.push({ id: 'old', title: 'Long link', url: new URL(raw).href });
   fs.writeFileSync(lib.file, JSON.stringify(old));
   const recovered = new Library(lib.file);
-  assert.equal(recovered.favorites.length, 2);
-  assert.equal(recovered.saveFavorite({ url: site + '/new' }), '');
-  assert.equal(new Library(lib.file).favorites.length, 3);
+  assert.equal(recovered.bookmarks.length, 2);
+  assert.equal(recovered.saveBookmark({ url: site + '/new' }), '');
+  assert.equal(new Library(lib.file).bookmarks.length, 3);
 };
 
 checks[11] = async ({ s, b, settings }) => {
@@ -442,7 +442,7 @@ checks[24] = async ({ s, b, act, tab, js, nav, settings, site }) => {
 
 checks[25] = async ({ s, tab, ux, nav, settings, site, lib, click }) => {
   await nav(site + '/start');
-  lib.importFavorites(Array.from({ length: 45 }, (_, i) => ({ title: 'Website ' + i, url: site + '/' + i })));
+  lib.importBookmarks(Array.from({ length: 45 }, (_, i) => ({ title: 'Website ' + i, url: site + '/' + i })));
   s.settings.toolbarBookmarks = true;
   s.publishAll();
   await until(() => ux('document.querySelectorAll(".bookmark-item").length === 45'));
@@ -457,9 +457,9 @@ checks[26] = async ({ site, lib }) => {
   const records = ['Work', 'Work', 'Home'].map(folder => ({ url: site + '/', title: 'Example', folder }));
   const exported = writeBookmarks(records);
   for (let i = 0; i < 2; i++) {
-    lib.importFavorites(readBookmarks(exported));
-    assert.deepEqual(lib.favorites.map(({ url, title, folder }) => ({ url, title, folder })), records);
-    assert.equal(new Set(lib.favorites.map(x => x.id)).size, 3);
+    lib.importBookmarks(readBookmarks(exported));
+    assert.deepEqual(lib.bookmarks.map(({ url, title, folder }) => ({ url, title, folder })), records);
+    assert.equal(new Set(lib.bookmarks.map(x => x.id)).size, 3);
   }
 };
 
@@ -1071,6 +1071,7 @@ checks[52] = async ({ b, win, act, tab, nav, lib, ux, input, js, site, address, 
 checks[53] = async ({ s, ux, lib, settings, click, open, site, act }) => {
   const { readSettings } = require('../src/settings.cjs');
   assert.equal(lib.saveFavorite({ title: 'Example', url: site }), '');
+  assert.equal(lib.saveBookmark({ title: 'Bookmark', url: site + '/book' }), '');
   s.publishAll();
   const tiles = 'document.querySelectorAll("#favorite-list li").length';
   const visible = '!!document.querySelector(".favorites").getClientRects().length';
@@ -1082,12 +1083,13 @@ checks[53] = async ({ s, ux, lib, settings, click, open, site, act }) => {
   assert.equal(readSettings(s.settingsPath).showFavorites, false);
   act('toggle-bookmarks-bar');
   await until(() => ux('!!document.querySelector(".bookmark-item")'), 'independent bookmarks bar');
-  assert.equal(lib.saveFavorite({ title: 'Another', url: site + '/two' }), '');
+  assert.equal(lib.saveBookmark({ title: 'Another', url: site + '/two' }), '');
   s.publishAll();
   await until(() => ux('document.querySelectorAll(".bookmark-item").length === 2'));
   assert.equal(await ux(tiles), 0);
   await toggle();
-  await until(() => ux(visible + ' && ' + tiles + ' === 2'), 'restore current favorites');
+  await until(() => ux(visible + ' && ' + tiles + ' === 1'), 'restore only Home favorites');
+  assert.equal(await ux('document.querySelector(".favorite-link > span:last-child").textContent'), 'Example');
   assert.equal(readSettings(s.settingsPath).showFavorites, true);
 };
 
@@ -1202,6 +1204,43 @@ checks[55] = async ({ s, b, win, profile, act, ux, site, open, settings, click, 
   } finally {
     dialog.showOpenDialog = original;
   }
+};
+
+checks[56] = async ({ s, lib, act, ux, settings, open, click, input, site, nav }) => {
+  const manager = await settings('bookmarks', await open({}));
+  const save = async (execute, url, title) => {
+    await input(execute, 'favorite-url', url);
+    await input(execute, 'favorite-name', title);
+    await click(execute, '#favorite-form [type=submit]');
+    await until(() => execute('!document.getElementById("favorite-editor").open'));
+  };
+  await click(manager, '#bookmark-add');
+  assert.equal(await manager('document.getElementById("favorite-title").textContent'), 'Add bookmark');
+  await save(manager, site + '/one', 'Saved');
+  assert.equal(lib.favorites.length, 0);
+  await click(ux, '#add-favorite');
+  assert.ok(await ux('document.getElementById("favorite-folder").hidden'));
+  await save(ux, site + '/one', 'Tile');
+  assert.notEqual(lib.favorites[0].id, lib.bookmarks[0].id);
+  await click(ux, '.favorite-edit');
+  await save(ux, site + '/two', 'Updated');
+  assert.equal(lib.bookmarks[0].title, 'Saved');
+  await click(ux, '.favorite-link');
+  await until(() => s.allWindows()[0].activeTab().committed);
+  assert.equal(lib.hasBookmark(site + '/two'), false);
+  act('toggle-bookmark');
+  assert.equal(lib.bookmarks.length, 2);
+  assert.equal(lib.favorites.length, 1);
+  act('new');
+  await until(() => ux('!!document.querySelector(".favorite-edit")'));
+  await click(ux, '.favorite-edit');
+  await click(ux, '#remove-favorite');
+  await until(() => !lib.favorites.length);
+  assert.equal(lib.bookmarks.length, 2);
+  await nav(site + '/one');
+  act('toggle-bookmark');
+  assert.equal(lib.bookmarks.length, 1);
+  assert.equal(lib.favorites.length, 0);
 };
 
 // Run in Node. A separate Electron process for each case keeps profiles and windows isolated.

@@ -26,6 +26,13 @@
   const urlInput = byId('favorite-url');
   const nameInput = byId('favorite-name');
   const folderInput = byId('favorite-folder');
+  folderInput.hidden = Boolean(favorites);
+  folderInput.labels[0].hidden = Boolean(favorites);
+  function editorLabels() {
+    byId('favorite-title').textContent = favorites ? t(editedId ? 'Edit favorite' : 'Add favorite') :
+      t(editedId ? 'Edit bookmark' : 'Add bookmark');
+    editor.querySelector('[type=submit]').textContent = t(favorites ? 'Save favorite' : 'Save bookmark');
+  }
   const editorError = byId('favorite-error');
   let dateFormat;
   let editedId;
@@ -83,7 +90,7 @@
   function showEditor(entry) {
     window.paper.action('suggest-close');
     editedId = entry?.id;
-    byId('favorite-title').textContent = t(entry ? 'Edit favorite' : 'Add favorite');
+    editorLabels();
     byId('remove-favorite').hidden = !entry;
     urlInput.value = entry?.url || '';
     nameInput.value = entry?.title || '';
@@ -198,10 +205,11 @@
     render(state, previous) {
       if (state.language !== previous?.language) {
         dateFormat = new Intl.DateTimeFormat(state.language, { dateStyle: 'medium', timeStyle: 'short' });
-        if (editor.open) byId('favorite-title').textContent = t(editedId ? 'Edit favorite' : 'Add favorite');
+        if (editor.open) editorLabels();
       }
       if (favorites) {
         favorites.closest('.favorites').hidden = !state.showFavorites;
+        if (!state.showFavorites) dismissEditor();
         if (!state.showFavorites && previous?.showFavorites) renderFavorites([]);
         if (state.showFavorites && !state.panel && !state.active.url && state.favorites) renderFavorites(state.favorites);
       }

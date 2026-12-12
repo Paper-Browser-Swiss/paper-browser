@@ -406,7 +406,8 @@ async function start() {
     ipcMain.on(channel, (event, ...args) => { for (const entry of windows.values()) entry[method](event, ...args); });
   }
   ipcMain.handle('paper:edit-favorite', (event, change) =>
-    (caller(event) || settingsCaller(event))?.editFavorite(change) ?? 'Open a regular new tab or Bookmarks to edit favorites.');
+    caller(event)?.editFavorite(change, false) ?? settingsCaller(event)?.editFavorite(change, true) ??
+    'Open a regular new tab or Bookmarks to edit favorites.');
   ipcMain.handle('paper:write-autofill-profile', (event, action, value) =>
     settingsCaller(event)?.writeAutofillProfile(action, value) ?? false);
   app.on('before-quit', (event) => {

@@ -151,8 +151,8 @@ async function createBrowserWindow(services, options = {}) {
   let attached;
   let nextId = 1;
   let blockUpdate;
+  let sentBookmarksRevision;
   let sentFavoritesRevision;
-  let sentAllFavorites = false;
   let sentPanel;
   let sentPanelRevision;
   let sentTabs;
@@ -267,7 +267,7 @@ async function createBrowserWindow(services, options = {}) {
       blockedRequests: !privateMode && settings.showBlockedRequests !== false ? services.blockedRequests.total : null,
       libraryRevision: library.revision,
       libraryError: library.readError,
-      favoritesRevision: library.favoritesRevision,
+      bookmarksRevision: library.bookmarksRevision,
       toolbarBookmarks: !privateMode && Boolean(settings.toolbarBookmarks),
       showFavorites: !privateMode && !customStart() && settings.showFavorites !== false,
       startClock: settings.showClock === false ? null :
@@ -314,7 +314,7 @@ async function createBrowserWindow(services, options = {}) {
         url: tab.source ? 'view-source:' + tab.url : tab.url,
         zoom: zoom?.percent ?? 100,
         source: tab.source,
-        bookmarked: !privateMode && tab.committed && !tab.source && library.hasFavorite(tab.url),
+        bookmarked: !privateMode && tab.committed && !tab.source && library.hasBookmark(tab.url),
         document: tab.url === tab.documentURL ? tab.documentTitle : '',
         addressRevision: tab.addressRevision,
         error: tab.error,
@@ -329,11 +329,11 @@ async function createBrowserWindow(services, options = {}) {
     if (panel) {
       if (panel === 'performance') state.graphics = services.graphicsStatus();
       if (panel === 'about') state.about = { repository, issues, chromium: process.versions.chrome, electron: process.versions.electron };
-      const revision = panel === 'bookmarks' ? library.favoritesRevision : library.revision;
+      const revision = panel === 'bookmarks' ? library.bookmarksRevision : library.revision;
       const refresh = reset || sentPanel !== panel || sentPanelRevision !== revision;
       sendSettings('paper:state', {
         ...state, tabs: undefined, pinnedExtensions: undefined,
-        ...(refresh && panel === 'bookmarks' && { favorites: library.favorites }),
+        ...(refresh && panel === 'bookmarks' && { bookmarks: library.bookmarks }),
         ...(refresh && panel === 'history' && {
           searchHistory: library.history, visitHistory: library.pages, historyIcons: library.historyIcons(),
         }),
@@ -348,12 +348,14 @@ async function createBrowserWindow(services, options = {}) {
     }
     sentPanel = panel;
     const home = !panel && !tab.url && state.showFavorites;
-    if (!state.showFavorites) sentAllFavorites = false;
-    if ((home || state.toolbarBookmarks) && (reset || sentFavoritesRevision !== library.favoritesRevision ||
-        (home && !sentAllFavorites))) {
+    if (!state.showFavorites) sentFavoritesRevision = undefined;
+    if (home && (reset || sentFavoritesRevision !== library.favoritesRevision)) {
       state.favorites = library.favorites;
       sentFavoritesRevision = library.favoritesRevision;
-      sentAllFavorites = home;
+    }
+    if (state.toolbarBookmarks && (reset || sentBookmarksRevision !== library.bookmarksRevision)) {
+      state.bookmarks = library.bookmarks;
+      sentBookmarksRevision = library.bookmarksRevision;
     }
     if (!reset && !tabHandoff && sentTabs?.length === state.tabs.length && state.tabs.every((item, i) => {
       const last = sentTabs[i];
@@ -1682,7 +1684,7 @@ async function createBrowserWindow(services, options = {}) {
     if (!window || window.isDestroyed()) return;
     const tab = activeTab();
     const address = settingsRoute(tab)?.url || (tab?.source ? 'view-source:' + tab.url : tab?.url);
-    const favorite = !privateMode && isWebPage(tab) && library.favorites.find((entry) => entry.url === tab.url);
+    const favorite = !privateMode && isWebPage(tab) && library.bookmarks.find((entry) => entry.url === tab.url);
     showMenu([
       { label: 'New tab', accelerator: 'Ctrl+T', click: () => perform('new') },
       { label: 'New window', accelerator: 'Ctrl+N', click: () => services.open({ privateMode }) },
@@ -1698,7 +1700,7 @@ async function createBrowserWindow(services, options = {}) {
       favorite
         ? { label: 'Remove bookmark', enabled: !panel, click: () => toggleBookmark(tab) }
         : { label: 'Bookmark this page', enabled: !privateMode && isWebPage(tab),
-          click: () => favoritePage(tab) },
+          click: () => bookmarkPage(tab) },
       { type: 'separator' },
       { label: 'Page', submenu: [
         { label: 'Find in page', accelerator: 'Ctrl+F', click: () => perform('find') },
@@ -1843,18 +1845,18 @@ async function createBrowserWindow(services, options = {}) {
     }
   }
 
-  function favoritePage(tab) {
+  function bookmarkPage(tab) {
     if (privateMode) return;
     if (panel || tab !== activeTab() || !tab?.committed) return;
-    const error = updateLibrary(() => library.saveFavorite({ url: tab.url, title: tab.title }, tab.favicon));
+    const error = updateLibrary(() => library.saveBookmark({ url: tab.url, title: tab.title }, tab.favicon));
     notice(error || 'Bookmark added.');
   }
 
   function toggleBookmark(tab) {
     if (privateMode || !isWebPage(tab)) return;
-    const bookmark = library.favorites.find(({ url }) => url === tab.url);
-    if (!bookmark) return favoritePage(tab);
-    const error = updateLibrary(() => library.removeFavorite(bookmark.id));
+    const bookmark = library.bookmarks.find(({ url }) => url === tab.url);
+    if (!bookmark) return bookmarkPage(tab);
+    const error = updateLibrary(() => library.removeBookmark(bookmark.id));
     notice(error || 'Bookmark removed.');
   }
 
@@ -1870,25 +1872,25 @@ async function createBrowserWindow(services, options = {}) {
         buttons: ['Cancel', 'Save'], cancelId: 0 });
       if (response !== 1 || !values) return;
       const [title, url, folder] = values;
-      detail = updateLibrary(() => library.saveFavorite({ id: bookmark.id, title, url, folder }));
+      detail = updateLibrary(() => library.saveBookmark({ id: bookmark.id, title, url, folder }));
       if (!detail) return;
-      if (!library.favorites.some(({ id }) => id === bookmark.id)) { notice(detail); return; }
+      if (!library.bookmarks.some(({ id }) => id === bookmark.id)) { notice(detail); return; }
       fields = fields.map((field, index) => ({ ...field, value: values[index] }));
     }
   }
 
   function bookmarkMenu(id) {
     if (privateMode || !settings.toolbarBookmarks) return;
-    const bookmark = library.favorites.find((entry) => entry.id === id);
+    const bookmark = library.bookmarks.find((entry) => entry.id === id);
     if (!bookmark) return;
     nativeMenu([
       { label: 'Edit', click: () => void editBookmark(bookmark) },
       { label: 'Duplicate', click: () => {
-        const error = updateLibrary(() => library.duplicateFavorite(id));
+        const error = updateLibrary(() => library.duplicateBookmark(id));
         if (error) notice(error);
       } },
       { label: 'Delete', click: () => {
-        const error = updateLibrary(() => library.removeFavorite(id));
+        const error = updateLibrary(() => library.removeBookmark(id));
         if (error) notice(error);
       } },
     ]);
@@ -1933,7 +1935,7 @@ async function createBrowserWindow(services, options = {}) {
 
   function openLibraryItem({ kind, id }, background = false) {
     if (kind === 'favorite') {
-      const item = library.favorites.find((entry) => entry.id === id);
+      const item = library.savedLink(id);
       if (!item || clearing) return;
       if (background) addTab(item.url, false);
       else visit({ url: item.url });
@@ -2000,9 +2002,9 @@ async function createBrowserWindow(services, options = {}) {
     if (privateMode || panel !== (action.endsWith('bookmarks') ? 'bookmarks' : 'passwords')) return;
     if (action === 'import-bookmarks') {
       const data = await chooseText(window, ['html', 'htm'], t('Browser data'));
-      if (data) { library.importFavorites(readBookmarks(data.text)); services.publishAll(); layout(); }
+      if (data) { library.importBookmarks(readBookmarks(data.text)); services.publishAll(); layout(); }
     } else if (action === 'export-bookmarks') {
-      await saveText(window, 'Paper bookmarks.html', writeBookmarks(library.favorites));
+      await saveText(window, 'Paper bookmarks.html', writeBookmarks(library.bookmarks));
     } else if (action === 'import-passwords') {
       const data = await chooseText(window, ['csv', 'json'], t('Browser data'));
       if (data) {
@@ -2763,7 +2765,7 @@ async function createBrowserWindow(services, options = {}) {
       case 'clear-history': if (panel === 'history') clearSearchHistory(); break;
       case 'preload-favorite': {
         if (privateMode || clearing || !settings.preloadPages || !window.isFocused()) break;
-        const item = library.favorites.find(entry => entry.id === value);
+        const item = library.savedLink(value);
         if (item) void services.preloader.warm(item.url);
         break;
       }
@@ -2773,7 +2775,7 @@ async function createBrowserWindow(services, options = {}) {
       case 'bookmark-menu': bookmarkMenu(value); break;
       case 'reorder-bookmark': {
         if (privateMode || !settings.toolbarBookmarks) break;
-        const error = updateLibrary(() => library.moveFavorite(value));
+        const error = updateLibrary(() => library.moveBookmark(value));
         if (error) notice(error);
         break;
       }
@@ -2951,6 +2953,7 @@ async function createBrowserWindow(services, options = {}) {
   const updateLanguage = () => {
     if (closing || window.isDestroyed()) return;
     if (privateMode) window.setTitle(t('Paper · Private browsing'));
+    sentBookmarksRevision = undefined;
     sentFavoritesRevision = undefined;
     tabCard.hide();
     clearSuggestions();
@@ -3111,10 +3114,11 @@ async function createBrowserWindow(services, options = {}) {
     trusted, trustedSettings, writeAutofillProfile,
     settingsAction(name, value) { if (settingsActions.has(name)) perform(name, value); },
     perform, passwordIntent,
-    editFavorite(change) {
-      if (privateMode || dialogs.isOpen || (panel !== 'bookmarks' && (panel || activeTab()?.url))) return 'Open Bookmarks or a normal new tab to edit favorites.';
-      if (change?.remove === true) return updateLibrary(() => library.removeFavorite(change.id));
-      return updateLibrary(() => library.saveFavorite(change));
+    editFavorite(change, bookmark) {
+      if (privateMode || dialogs.isOpen || (bookmark ? panel !== 'bookmarks' :
+          panel || activeTab()?.url || customStart() || settings.showFavorites === false)) return 'Open Bookmarks or a normal new tab to edit favorites.';
+      if (bookmark) return updateLibrary(() => change?.remove === true ? library.removeBookmark(change.id) : library.saveBookmark(change));
+      return updateLibrary(() => change?.remove === true ? library.removeFavorite(change.id) : library.saveFavorite(change));
     },
     pickSuggestion(event, token, index) {
       if (suggestions.isSender(event)) suggestions.pick(token, index);

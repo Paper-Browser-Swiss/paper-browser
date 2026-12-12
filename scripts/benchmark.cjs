@@ -14,7 +14,7 @@ async function benchmark({ window, services }) {
   const startupMs = Math.round(performance.now() - started);
   const { library } = services;
   const url = index => 'https://www.site' + index + '.example/foo/bar';
-  library.importFavorites(Array.from({ length: 2000 }, (_, index) => ({
+  library.importBookmarks(Array.from({ length: 2000 }, (_, index) => ({
     title: 'Test bookmark ' + index, url: url(index),
   })));
   library.pages = Array.from({ length: 2500 }, (_, index) => ({
@@ -37,7 +37,7 @@ async function benchmark({ window, services }) {
   ui.send = function (channel, payload, ...rest) {
     if (channel === 'paper:state') {
       stateMessages++;
-      bookmarkRecords += payload.favorites?.length || 0;
+      bookmarkRecords += payload.bookmarks?.length || 0;
     }
     return send.call(this, channel, payload, ...rest);
   };

@@ -226,6 +226,11 @@ async function runLibraryChecks({ window, activeTab, site, until, click, inspect
     pressSearch();
     await until(() => searchHasOutline(false), 'clicking the already-focused search clears its ring');
   } finally { window.hide(); }
+  assert.equal(await inspect('document.querySelectorAll(".favorite-link").length'), 0);
+  await click('#add-favorite');
+  await inspect('document.querySelector("#favorite-url").value = ' + JSON.stringify(first.url) + ';' +
+    'document.querySelector("#favorite-name").value = "Home copy";' +
+    'document.querySelector("#favorite-form").requestSubmit()');
   await until(() => inspect('document.querySelectorAll(".favorite-link").length === 1'), 'favorite on start page');
   await until(() => inspect('document.querySelector(".favorite-initial img")?.naturalWidth === 32'),
     'saved favorite favicon on the start page');
@@ -512,7 +517,8 @@ async function runLibraryChecks({ window, activeTab, site, until, click, inspect
   await panels.respond('Clear history');
   await until(async () => (await readLibrary()).history.length === 0, 'history cleared');
   assert.deepEqual((await readLibrary()).visited, []);
-  assert.equal((await readLibrary()).favorites.length, 2);
+  assert.equal((await readLibrary()).favorites.length, 1);
+  assert.equal((await readLibrary()).homeFavorites.length, 2);
   await settings.click('#close-settings');
 
   await click('.tab.active .tab-close');

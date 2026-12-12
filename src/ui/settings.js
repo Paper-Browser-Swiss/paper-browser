@@ -151,13 +151,13 @@
 
   function showBookmarks() {
     const groups = new Map();
-    for (const entry of state.favorites) {
+    for (const entry of state.bookmarks) {
       const folder = entry.folder || '';
       if (!groups.has(folder)) groups.set(folder, []);
       groups.get(folder).push(entry);
     }
     const manager = byId('bookmark-manager');
-    byId('bookmarks-empty').hidden = Boolean(state.favorites.length);
+    byId('bookmarks-empty').hidden = Boolean(state.bookmarks.length);
     manager.replaceChildren();
     for (const [folder, entries] of [...groups].sort(([left], [right]) => left.localeCompare(right))) {
       const heading = document.createElement('h2');
@@ -400,7 +400,7 @@
   window.paper.onState((next) => {
     const previous = state;
     state = next.panel === previous?.panel ? { ...previous, ...next } : next;
-    if ((state.panel === 'history' && !state.visitHistory) || (state.panel === 'bookmarks' && !state.favorites)) {
+    if ((state.panel === 'history' && !state.visitHistory) || (state.panel === 'bookmarks' && !state.bookmarks)) {
       state = previous;
       return;
     }
@@ -509,7 +509,7 @@
     toggleBar.textContent = t(state.toolbarBookmarks ? 'Hide bookmarks bar' : 'Show bookmarks bar');
     toggleBar.setAttribute('aria-pressed', String(state.toolbarBookmarks));
     if (state.panel === 'history' && (changedLanguage || previous?.panel !== 'history' || previous.libraryRevision !== state.libraryRevision)) showHistory();
-    if (state.panel === 'bookmarks' && (changedLanguage || previous?.panel !== 'bookmarks' || previous.favoritesRevision !== state.favoritesRevision)) showBookmarks();
+    if (state.panel === 'bookmarks' && (changedLanguage || previous?.panel !== 'bookmarks' || previous.bookmarksRevision !== state.bookmarksRevision)) showBookmarks();
     if (state.panel === 'downloads') showDownloads();
     if (state.panel === 'extensions' && (changedLanguage || previous?.panel !== 'extensions' ||
         JSON.stringify(previous.extensions) !== JSON.stringify(state.extensions))) {

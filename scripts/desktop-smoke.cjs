@@ -387,11 +387,14 @@ async function desktopChecks({ services, site, until, inspect }) {
     await until(() => services.preloader.allowed(), 'opt-in enables preloading');
     await settings.click('[data-setting="preloadPages"]');
     await until(() => !services.preloader.allowed(), 'preloading disabled again');
-    services.library.importFavorites(Array.from({ length: 145 }, (_, i) => ({
+    services.library.importBookmarks(Array.from({ length: 145 }, (_, i) => ({
       title: 'Bookmark ' + i, url: 'https://site' + i + '.example/',
     })));
     await settings.select('bookmarks');
     assert.equal(await settings.inspect('document.querySelectorAll("#bookmark-manager li").length'), 145);
+    for (let i = 0; i < 145; i++) {
+      assert.equal(services.library.saveFavorite({ title: 'Tile ' + i, url: 'https://home' + i + '.example/' }), '');
+    }
     await settings.select('history');
     browser.publish();
     assert.equal(await settings.inspect('document.querySelectorAll("#visited-pages li").length > 0'), true);

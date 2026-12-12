@@ -121,7 +121,32 @@ test('search history records query input separately from ordinary navigation', (
   assert.equal(resolveAddress('//example.org/paper').query, null);
 });
 
-test('library persists favorites and searches and offers local matches', (test) => {
+test('older libraries keep every bookmark and receive exactly one independent copy on Home', t => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'paper-split-'));
+  const file = path.join(directory, 'library.json');
+  t.after(() => { fs.unlinkSync(file); fs.rmdirSync(directory); });
+  const url = 'https://example.org/path';
+  const bookmarks = ['A', 'B'].map(folder => ({ id: folder, folder, title: 'Example', url }));
+  fs.writeFileSync(file, JSON.stringify({ version: 1, favorites: bookmarks, history: [] }));
+  const lib = new Library(file);
+  assert.deepEqual(lib.bookmarks, bookmarks);
+  assert.deepEqual(lib.favorites.map(item => item.url), [url, url]);
+  assert.equal(new Set([...lib.favorites, ...bookmarks].map(item => item.id)).size, 4);
+  assert.equal(lib.saveFavorite({ ...lib.favorites[1], title: 'Tile' }), '');
+  assert.deepEqual(new Library(file).bookmarks, bookmarks);
+  lib.removeBookmark('A');
+  assert.equal(lib.favorites.length, 2);
+  for (const item of lib.favorites) lib.removeFavorite(item.id);
+  lib.importBookmarks([{ url: 'https://new.example/' }]);
+  assert.deepEqual(new Library(file).favorites, []);
+  assert.equal(lib.bookmarks.length, 2);
+  assert.equal(lib.saveFavorite({ url, title: 'Tile' }), '');
+  assert.equal(lib.suggest('example.org').length, 1);
+  assert.equal(lib.suggest('tile')[0].id, lib.favorites[0].id);
+  assert.equal(lib.savedLink(lib.favorites[0].id).url, url);
+});
+
+test('library persists bookmarks and searches and offers local matches', (test) => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'paper-library-test-'));
   test.after(() => {
     for (const name of fs.readdirSync(directory)) fs.unlinkSync(path.join(directory, name));
@@ -129,9 +154,9 @@ test('library persists favorites and searches and offers local matches', (test) 
   });
   const file = path.join(directory, 'library.json');
   const library = new Library(file);
-  assert.equal(library.saveFavorite({ url: 'example.org/paper', title: 'Paper archive' }), '');
-  assert.equal(library.saveFavorite({ url: 'javascript:alert(1)' }), 'Enter an HTTP or HTTPS website address.');
-  assert.ok(library.saveFavorite({ url: 'https://example.org/paper' }));
+  assert.equal(library.saveBookmark({ url: 'example.org/paper', title: 'Paper archive' }), '');
+  assert.equal(library.saveBookmark({ url: 'javascript:alert(1)' }), 'Enter an HTTP or HTTPS website address.');
+  assert.ok(library.saveBookmark({ url: 'https://example.org/paper' }));
   library.search('paper folds');
   library.search('glass art');
   library.search('Paper Folds');
@@ -139,7 +164,7 @@ test('library persists favorites and searches and offers local matches', (test) 
   assert.deepEqual(reopened.suggest('pap').map(({ label }) => label), ['Paper archive', 'Paper Folds']);
   assert.equal(reopened.history.length, 2);
   assert.deepEqual(reopened.suggest('unmatched'), []);
-  assert.equal(reopened.saveFavorite({ ...reopened.favorites[0], title: 'Archive' }), '');
+  assert.equal(reopened.saveBookmark({ ...reopened.bookmarks[0], title: 'Archive' }), '');
   reopened.removeSearch(reopened.history[0].id);
   reopened.clearHistory();
   assert.deepEqual(new Library(file).suggest('archive').map(({ kind }) => kind), ['favorite']);
@@ -160,14 +185,14 @@ test('batched page visits flush on exit and cannot undo newer edits or a history
   library.flush();
   assert.equal(new Library(file).pages.length, 2);
   library.visit('https://three.example/');
-  library.saveFavorite({ url: 'https://three.example/', title: 'Three' });
+  library.saveBookmark({ url: 'https://three.example/', title: 'Three' });
   assert.equal(new Library(file).pages.length, 3);
   library.visit('https://four.example/');
   library.clearHistory();
   library.flush();
   const reopened = new Library(file);
   assert.deepEqual(reopened.pages, []);
-  assert.equal(reopened.hasFavorite('https://three.example/'), true);
+  assert.equal(reopened.hasBookmark('https://three.example/'), true);
 });
 
 test('suggestions rank later exact matches first and invalidate the index after bookmark edits', (test) => {
@@ -178,7 +203,7 @@ test('suggestions rank later exact matches first and invalidate the index after 
     fs.rmdirSync(directory);
   });
   const library = new Library(file);
-  library.importFavorites(Array.from({ length: 15 }, (_, i) => ({
+  library.importBookmarks(Array.from({ length: 15 }, (_, i) => ({
     url: 'https://www.site' + i + '.example/', title: 'Article ' + i,
   })));
   library.search('article');
@@ -186,8 +211,8 @@ test('suggestions rank later exact matches first and invalidate the index after 
   assert.deepEqual(matches.map(item => item.label), ['article', 'Article 0', 'Article 1', 'Article 2', 'Article 3', 'Article 4']);
   library.dismissSuggestion(matches[1]);
   assert.equal(library.suggest('article').at(-1).label, 'Article 5');
-  library.saveFavorite({ ...library.favorites[1], url: 'https://new.example/', title: 'New' });
-  assert.equal(library.hasFavorite('https://www.site1.example/'), false);
+  library.saveBookmark({ ...library.bookmarks[1], url: 'https://new.example/', title: 'New' });
+  assert.equal(library.hasBookmark('https://www.site1.example/'), false);
   assert.equal(library.suggest('new')[0].inline, 'new.example');
 });
 
@@ -212,7 +237,7 @@ test('local site completions keep only the origin and support a previous YouTube
   assert.deepEqual(reopened.recentSuggestions().map(({ kind, label, inline }) => [kind, label, inline]), [
     ['search', 'YouTube', undefined], ['site', 'example.org', undefined],
   ]);
-  assert.equal(reopened.saveFavorite({ url: 'https://www.example.org/', title: 'Example' }), '');
+  assert.equal(reopened.saveBookmark({ url: 'https://www.example.org/', title: 'Example' }), '');
   assert.deepEqual(reopened.recentSuggestions().map(({ kind }) => kind), ['search', 'favorite']);
   reopened.clearHistory();
   assert.equal(reopened.resolveSite('https://www.youtube.com'), null);
@@ -241,7 +266,7 @@ test('visited host labels outrank repeated searches in the address bar only', (t
   library.search('docs');
   library.visit('https://docs.example.org/a-document');
   assert.equal(library.suggest('docs')[0].inline, 'docs.example.org');
-  library.importFavorites(Array.from({ length: 6 }, (_, i) => ({
+  library.importBookmarks(Array.from({ length: 6 }, (_, i) => ({
     title: 'Docs', url: 'https://example.org/file-' + i,
   })));
   assert.equal(library.suggest('docs')[0].inline, 'docs.example.org');
@@ -306,9 +331,9 @@ test('address history keeps strong matches amid searches, bookmarks and frequent
   assert.equal(results.length, 6);
   assert.deepEqual(results.filter(item => item.kind === 'page').map(item => item.label), ['Paper Browser', 'Paper planes']);
   assert.equal(lib.suggest('git')[0].inline, 'github.com');
-  lib.saveFavorite({ url, title: 'Paper Browser' });
+  lib.saveBookmark({ url, title: 'Paper Browser' });
   assert.equal(lib.suggest('paper').filter(item => item.label === 'Paper Browser').length, 1);
-  lib.saveFavorite({ ...lib.favorites[0], title: 'Code' });
+  lib.saveBookmark({ ...lib.bookmarks[0], title: 'Code' });
   lib.visit(url, 'Folding tutorial');
   assert.equal(lib.suggest('folding')[0].label, 'Folding tutorial');
   lib.visit('https://docs.example.org/caf%C3%A9?session=sensitive#hidden', 'Renamed page');

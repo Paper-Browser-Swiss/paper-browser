@@ -144,7 +144,7 @@
 
   let visibleItems = [];
   window.paper.onState((state) => {
-    if (state.favorites) visibleItems = state.favorites;
+    if (state.bookmarks) visibleItems = state.bookmarks;
     const shown = Boolean(state.toolbarBookmarks && visibleItems.length);
     if (!shown) finish();
     bar.inert = !shown;
