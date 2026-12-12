@@ -454,3 +454,13 @@ checks[26] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
     assert.equal(new Set(lib.favorites.map(x => x.id)).size, 3);
   }
 };
+
+checks[27] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+  const id = tab().id;
+  await input(ux, 'search', 'unfinished search');
+  act('new');
+  await until(async () => await ux('document.getElementById("search").value') === '');
+  await input(ux, 'search', 'second draft');
+  act('select', id);
+  await until(async () => await ux('document.getElementById("search").value') === '');
+};

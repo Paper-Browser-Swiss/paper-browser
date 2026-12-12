@@ -179,6 +179,7 @@ function render(state) {
     lastSuggestionEdit++;
     renderSuggestions(null);
   }
+  if (previous?.activeId !== state.activeId || state.active.url || state.panel) search.value = '';
   currentState = state;
   const home = byId('home');
   if (previous?.wallpaperURL !== state.wallpaperURL) {
