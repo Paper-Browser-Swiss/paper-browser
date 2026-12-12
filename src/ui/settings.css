@@ -23,6 +23,7 @@ body.settings-document:lang(de) { grid-template-columns: clamp(196px, 24vw, 244p
 .settings-rail {
   min-height: 0;
   overflow: auto;
+  user-select: none;
   padding: 24px 13px;
   border-right: 1px solid var(--settings-line);
   background: color-mix(in srgb, var(--canvas) 58%, var(--panel));

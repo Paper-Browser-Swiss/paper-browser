@@ -42,6 +42,22 @@ function settingsChecks(window, until) {
     try {
       await until(() => window.isFocused(), 'focused Settings test window');
       contents.focus();
+      const general = '#settings-nav [data-section="settings"]';
+      const appearance = '#settings-nav [data-section="appearance"]';
+      const start = await getPoint(general);
+      const end = await getPoint('#settings-nav [data-section="privacy"]');
+      contents.sendInputEvent({ type: 'mouseDown', ...start, button: 'left', clickCount: 1 });
+      contents.sendInputEvent({ type: 'mouseMove', ...end, modifiers: ['leftButtonDown'] });
+      contents.sendInputEvent({ type: 'mouseUp', ...end, button: 'left', clickCount: 1 });
+      assert.equal(await inspect('window.getSelection().toString()'), '');
+      await clickControl(appearance);
+      await until(() => visible('appearance'), 'sidebar pointer navigation');
+      await inspect('document.querySelector(' + JSON.stringify(appearance) + ').focus()');
+      tab(['shift']);
+      await until(() => hasFocus(general), 'keyboard navigation between sidebar entries');
+      assert.equal(await outline(general), 'solid');
+      for (const type of ['keyDown', 'keyUp']) contents.sendInputEvent({ type, keyCode: 'Enter' });
+      await until(() => visible('settings'), 'Enter activates a sidebar link');
       await clickControl('#settings-query');
       await until(() => hasFocus('#settings-query'), 'pointer focus on the Settings search input');
       assert.equal(await outline('.settings-search'), 'none');

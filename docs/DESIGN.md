@@ -42,6 +42,8 @@ Show a dependent control in its section only while the feature that uses it is e
 
 ## Keyboard focus
 
+Treat the Settings sidebar as navigation. Disable text selection and native dragging for its labels, icons and logo. Keep links clickable, keyboard accessible and visibly marked when active. Leave text selection and editing available in the settings content.
+
 Show a visible focus ring when someone navigates Paper controls with the keyboard, including the start-page search, address bar, and Settings. Keep the ring hidden when a mouse click or tap focuses a control, including text fields and selects. Preserve the caret, normal text selection, and each control's selected state. Use the system highlight color for the keyboard ring in Windows high contrast mode.
 
 ## Hover and cursors

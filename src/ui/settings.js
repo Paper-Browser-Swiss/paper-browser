@@ -188,11 +188,14 @@
     }
   }
 
-  for (const link of navigation) link.addEventListener('click', (event) => {
-    event.preventDefault();
-    settingsSearch.clear();
-    act('settings-section', link.dataset.section);
-  });
+  for (const link of navigation) {
+    link.draggable = false;
+    link.addEventListener('click', (event) => {
+      event.preventDefault();
+      settingsSearch.clear();
+      act('settings-section', link.dataset.section);
+    });
+  }
   function openProjectLink(event) {
     if (event.type === 'auxclick' && event.button !== 1) return;
     event.preventDefault();

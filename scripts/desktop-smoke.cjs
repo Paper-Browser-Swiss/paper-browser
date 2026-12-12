@@ -270,6 +270,9 @@ async function desktopChecks({ services, site, until, inspect }) {
     browser.perform('settings');
     const settings = settingsChecks(browser.window, until);
     await until(() => settings.visible('settings'), 'trusted Settings page');
+    assert.ok(await settings.inspect(`Array.from(document.querySelectorAll('.settings-rail a, .settings-rail img'))
+      .every(item => !item.draggable && getComputedStyle(item).userSelect === 'none')`),
+      'sidebar links and logo cannot be selected or dragged');
     assert.equal(await settings.inspect(font), 1);
     assert.equal(await settings.inspect('Boolean(document.querySelector("[data-windows]"))'), windows);
     const setLanguage = async code => {
