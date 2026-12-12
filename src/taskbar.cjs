@@ -1,3 +1,4 @@
+const { translate } = require('./ui/language.js');
 const fs = require('node:fs');
 const { randomUUID } = require('node:crypto');
 const { webURL } = require('./urls.cjs');
@@ -19,7 +20,8 @@ function snapshot({ tabs, activeIndex = 0 }) {
 }
 
 class Taskbar {
-  constructor(app, storage, file) {
+  constructor(app, storage, file, settings = {}) {
+    this.settings = settings;
     this.app = app;
     this.storage = storage;
     this.file = file;
@@ -77,17 +79,18 @@ class Taskbar {
       if (!this.entries.length || !this.storage.isEncryptionAvailable()) fs.rmSync(this.file, { force: true });
       else writeJSON(this.file, this.storage.encryptString(JSON.stringify(this.entries)).toString('base64'));
     } catch { /* Continue with in-memory entries only. */ }
+    const t = key => translate(this.settings.language, key);
     const task = (title, args) => ({ type: 'task', program: process.execPath, args, title,
       iconPath: process.execPath, iconIndex: 0 });
     const tasks = { type: 'tasks', items: [
-      task('New Window', windowsTasks[0]), task('New Private Window', windowsTasks[1]),
+      task(t('New Window'), windowsTasks[0]), task(t('New Private Window'), windowsTasks[1]),
     ] };
     const recent = this.entries.map(({ id, tabs, activeIndex }) => {
       const host = new URL(tabs[activeIndex]).hostname;
-      return task(tabs.length === 1 ? host.slice(0, 120) : `Window · ${tabs.length} tabs · ${host.slice(0, 92)}`, prefix + id);
+      return task(tabs.length === 1 ? host.slice(0, 120) : `${t('Window')} · ${tabs.length} tabs · ${host.slice(0, 92)}`, prefix + id);
     });
     try {
-      const categories = recent.length ? [{ type: 'custom', name: 'Recently closed', items: recent }, tasks] : [tasks];
+      const categories = recent.length ? [{ type: 'custom', name: t('Recently closed'), items: recent }, tasks] : [tasks];
       if (this.app.setJumpList(categories) !== 'ok' && recent.length) this.app.setJumpList([tasks]);
     } catch { /* A system policy may prevent customization. */ }
   }

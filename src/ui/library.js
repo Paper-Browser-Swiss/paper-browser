@@ -1,4 +1,5 @@
 (() => {
+  const { t } = window.paperLanguage;
   const byId = (id) => document.getElementById(id);
   document.body.insertAdjacentHTML('beforeend', `
     <dialog class="favorite-editor" id="favorite-editor" aria-labelledby="favorite-title" closedby="any">
@@ -26,7 +27,7 @@
   const nameInput = byId('favorite-name');
   const folderInput = byId('favorite-folder');
   const editorError = byId('favorite-error');
-  const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+  let dateFormat;
   let editedId;
   let saving = false;
 
@@ -75,7 +76,7 @@
   function showEditor(entry) {
     window.paper.action('suggest-close');
     editedId = entry?.id;
-    byId('favorite-title').textContent = entry ? 'Edit favorite' : 'Add favorite';
+    byId('favorite-title').textContent = t(entry ? 'Edit favorite' : 'Add favorite');
     byId('remove-favorite').hidden = !entry;
     urlInput.value = entry?.url || '';
     nameInput.value = entry?.title || '';
@@ -93,7 +94,7 @@
       if (!editor.open) return;
       if (!error) editor.close();
       else {
-        editorError.textContent = error;
+        editorError.textContent = t(error);
         editorError.hidden = false;
       }
     } finally {
@@ -103,8 +104,8 @@
 
   function favoriteTile(entry) {
     const row = document.createElement('li');
-    const open = button('Open ' + entry.title, 'favorite-link');
-    const edit = button('Edit ' + entry.title, 'favorite-edit', '\uE70F');
+    const open = button(t('Open') + ' ' + entry.title, 'favorite-link');
+    const edit = button(t('Edit') + ' ' + entry.title, 'favorite-edit', '\uE70F');
     const icon = document.createElement('span');
     const label = document.createElement('span');
     icon.className = 'favorite-initial';
@@ -124,7 +125,7 @@
     open.dataset.bookmarkId = entry.id;
     open.title = entry.url;
     open.append(icon, label);
-    edit.title = 'Edit favorite';
+    edit.title = t('Edit favorite');
     open.addEventListener('click', () => window.paper.action('open-favorite', entry.id));
     edit.addEventListener('click', () => showEditor(entry));
     row.append(open, edit);
@@ -157,18 +158,18 @@
     byId('clear-history').disabled = !items.length;
     const empty = byId('history-empty');
     empty.hidden = Boolean(items.length);
-    empty.textContent = readError ? 'Paper couldn’t read the saved search history.' : 'No searches yet.';
+    empty.textContent = t(readError ? 'Paper couldn’t read the saved search history.' : 'No searches yet.');
     history.replaceChildren(...items.map(({ id, query, used }) => {
       const row = document.createElement('li');
-      const open = button('Search again for ' + query, 'history-query');
-      const remove = button('Remove ' + query + ' from history', 'icon-button', '\uE8BB');
+      const open = button(t('Search again for') + ' ' + query, 'history-query');
+      const remove = button(t('Remove {query} from history', { query }), 'icon-button', '\uE8BB');
       const text = document.createElement('bdi');
       const date = document.createElement('time');
       text.textContent = query;
       date.textContent = dateFormat.format(new Date(used));
       open.append(text, date);
       open.addEventListener('click', () => window.paper.action('repeat-search', id));
-      remove.title = 'Remove search';
+      remove.title = t('Remove search');
       remove.addEventListener('click', () => window.paper.action('remove-search', id));
       row.append(open, remove);
       return row;
@@ -187,9 +188,13 @@
     edit: showEditor,
     bookmarkIcon,
     render(state, previous) {
+      if (state.language !== previous?.language) {
+        dateFormat = new Intl.DateTimeFormat(state.language, { dateStyle: 'medium', timeStyle: 'short' });
+        if (editor.open) byId('favorite-title').textContent = t(editedId ? 'Edit favorite' : 'Add favorite');
+      }
       if (favorites && !state.panel && !state.active.url && state.favorites) renderFavorites(state.favorites);
       if (history && state.panel === 'history' && (previous?.panel !== 'history' ||
-          state.libraryRevision !== previous.libraryRevision)) {
+          state.language !== previous.language || state.libraryRevision !== previous.libraryRevision)) {
         renderHistory(state.searchHistory, state.libraryError);
       }
       if (state.panel !== 'bookmarks' && (state.panel || state.active.url) && editor.open) editor.close();

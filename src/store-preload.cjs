@@ -37,7 +37,7 @@ if (window === window.top && location.origin === store) {
     }
     const installed = state?.id === id && state.installed;
     const busy = state?.id === id && state.busy;
-    const label = installed ? 'Added to Paper' : busy ? 'Checking extension' : 'Add to Paper';
+    const label = state?.labels?.[installed ? 2 : busy ? 1 : 0] || 'Add to Paper';
     if (button.textContent !== label) button.textContent = label;
     button.disabled = Boolean(installed || busy);
     button.setAttribute('aria-busy', String(busy));

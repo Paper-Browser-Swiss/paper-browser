@@ -3,6 +3,7 @@
     document.querySelectorAll('[data-windows]').forEach((control) => control.remove());
     document.querySelector('[data-action="update-check"]').textContent = 'View releases';
   }
+  const { t, setLanguage } = window.paperLanguage;
   const byId = (id) => document.getElementById(id);
   const act = (name, value) => window.paper.action(name, value);
   const sections = [...document.querySelectorAll('.settings-pane:not(#settings-results)')];
@@ -20,7 +21,7 @@
   let savingProfile = false;
   let profileSource;
   let profileLoad = 0;
-  const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+  let dateFormat;
   let state;
   const siteControls = new Map();
   const permissionLabels = { ask: 'Ask', allow: 'Allow', block: 'Block', interaction: 'After interaction' };
@@ -30,7 +31,7 @@
     const element = document.createElement('button');
     element.className = 'settings-button';
     element.type = 'button';
-    element.textContent = label;
+    element.textContent = t(label);
     element.addEventListener('click', callback);
     return element;
   }
@@ -76,7 +77,7 @@
     manager.replaceChildren();
     for (const [folder, entries] of [...groups].sort(([left], [right]) => left.localeCompare(right))) {
       const heading = document.createElement('h2');
-      heading.textContent = folder || 'Unfiled';
+      heading.textContent = folder || t('Unfiled');
       const list = document.createElement('ul');
       list.className = 'history-list';
       list.append(...entries.map((entry) => {
@@ -100,7 +101,7 @@
       if (entry.state === 'progressing' && !entry.paused) actions.push(action('Pause', 'pause'));
       if ((entry.paused || entry.state === 'interrupted') && entry.canResume) actions.push(action('Resume', 'resume'));
       if (entry.state === 'progressing') actions.push(action('Cancel', 'cancel'));
-      let detail = entry.paused ? 'Paused' : entry.state;
+      let detail = t(entry.paused ? 'Paused' : entry.state);
       if (entry.state === 'progressing') detail = entry.total ? `${Math.floor(entry.received * 100 / entry.total)}% · ${detail}` :
         `${(entry.received / 1048576).toFixed(1)} MB · ${detail}`;
       return row(entry.filename, detail, ...actions);
@@ -117,11 +118,11 @@
         const caption = document.createElement('span');
         const select = document.createElement('select');
         line.className = 'setting-line';
-        caption.textContent = label;
+        caption.textContent = t(label);
         select.dataset.permission = id;
         select.append(new Option('', 'default'));
-        if (allow) select.append(new Option('Allow', 'allow'));
-        select.append(new Option('Block', 'block'));
+        if (allow) select.append(new Option(t('Allow'), 'allow'));
+        select.append(new Option(t('Block'), 'block'));
         select.addEventListener('pointerenter', (event) => select.toggleAttribute('data-pointer-hover', event.pointerType !== 'touch'));
         select.addEventListener('pointerleave', () => select.removeAttribute('data-pointer-hover'));
         select.addEventListener('change', () => act('site-permission', { origin: site.origin, id, value: select.value }));
@@ -133,7 +134,7 @@
     }
     for (const { id, value, fallback } of site.rules) {
       const select = siteControls.get(id);
-      select.options[0].textContent = 'Default (' + permissionLabels[fallback] + ')';
+      select.options[0].textContent = t('Default') + ' (' + t(permissionLabels[fallback]) + ')';
       select.value = value;
     }
     byId('site-reset').disabled = !site.changed;
@@ -145,7 +146,7 @@
     passwordList.replaceChildren();
     passwordList.hidden = true;
     passwordStatus.hidden = !open;
-    passwordStatus.textContent = open ? 'Loading saved logins' : '';
+    passwordStatus.textContent = open ? t('Loading saved logins') : '';
     if (open) act('show-passwords');
   }
 
@@ -155,7 +156,7 @@
     const query = passwordFilter.value.trim().toLowerCase();
     const matches = logins.filter(({ origin, username }) => origin.toLowerCase().includes(query) ||
       username.toLowerCase().includes(query));
-    passwordStatus.textContent = error || (!logins.length ? 'Saved logins will appear here.' :
+    passwordStatus.textContent = t(error) || t(!logins.length ? 'Saved logins will appear here.' :
       matches.length ? '' : 'No saved logins match your filter.');
     passwordStatus.hidden = !passwordStatus.textContent;
     passwordList.hidden = !matches.length;
@@ -163,12 +164,12 @@
     passwordList.replaceChildren(...matches.map(({ id, origin, username, icon }) => {
       const host = new URL(origin).host;
       const account = document.createElement('bdi');
-      account.textContent = username || 'Password only';
+      account.textContent = username || t('Password only');
       const controls = document.createElement('div');
       controls.className = 'login-controls';
       for (const [label, action] of [['View & edit', 'edit-password'], ['Remove', 'remove-password']]) {
         const control = button(label, () => act(action, id));
-        control.setAttribute('aria-label', label + ' saved login for ' + host + ' · ' + account.textContent);
+        control.setAttribute('aria-label', t(label) + ' · ' + t('saved login for') + ' ' + host + ' · ' + account.textContent);
         control.dataset.loginAction = id + '-' + action;
         controls.append(control);
       }
@@ -289,17 +290,23 @@
       state = previous;
       return;
     }
+    const changedLanguage = setLanguage(state.language);
+    if (changedLanguage) {
+      dateFormat = new Intl.DateTimeFormat(state.language, { dateStyle: 'medium', timeStyle: 'short' });
+      document.title = byId(state.panel)?.querySelector('h1')?.textContent + ' · Paper';
+      if (savedLogins) renderPasswords();
+    }
     document.documentElement.dataset.theme = state.theme;
     document.documentElement.toggleAttribute('data-private', state.privateMode);
     document.documentElement.toggleAttribute('data-energy-saver', state.savingEnergy);
-    if (!previous) {
-      searchEngine.replaceChildren(...state.searchEngines.map(({ id, label }) => new Option(label, id)));
+    if (!previous || changedLanguage) {
+      searchEngine.replaceChildren(...state.searchEngines.map(({ id, label }) => new Option(t(label), id)));
       searchEngine.disabled = state.privateMode;
       document.querySelectorAll('[data-regular]').forEach((entry) => { entry.hidden = state.privateMode; });
       document.querySelectorAll('[data-private-only]').forEach((entry) => { entry.hidden = !state.privateMode; });
     }
-    if (state.panel === 'site') showSiteSettings(state.site, previous?.site);
-    if (state.panel === 'sites' && JSON.stringify(state.managedOrigins) !== JSON.stringify(previous?.managedOrigins)) {
+    if (state.panel === 'site') showSiteSettings(state.site, changedLanguage ? undefined : previous?.site);
+    if (state.panel === 'sites' && (changedLanguage || JSON.stringify(state.managedOrigins) !== JSON.stringify(previous?.managedOrigins))) {
       byId('sites-empty').hidden = Boolean(state.managedOrigins.length);
       byId('sites-list').replaceChildren(...state.managedOrigins.map((origin) =>
         row(new URL(origin).host, origin, button('Settings', () => act('site-settings', origin)))));
@@ -323,19 +330,19 @@
       else clearProfileFields();
     }
     searchEngine.value = state.searchEngine;
-    byId('search-engine-help').textContent = state.searchEngine === 'custom' && !state.options?.customSearch
+    byId('search-engine-help').textContent = t(state.searchEngine === 'custom' && !state.options?.customSearch
       ? 'Add a custom URL to use this engine. Searches use Google in the meantime.'
-      : 'Used by the address bar and start page.';
+      : 'Used by the address bar and start page.');
     if (state.options) for (const control of fields) {
       const value = state.options[control.dataset.setting];
       if (control.type === 'checkbox') control.checked = Boolean(value);
       else if (control.type === 'radio') control.checked = control.value === value;
-      else if (document.activeElement !== control) control.value = value || '';
+      else if (control.tagName === 'SELECT' || document.activeElement !== control) control.value = value || '';
     }
     if (state.panel === 'performance') {
-      byId('energy-status').textContent = state.savingEnergy ? 'Active on battery. Animations and background activity are reduced.' :
-        'Reduce animations and background activity while on battery.';
-      byId('graphics-status').textContent = state.graphics.status;
+      byId('energy-status').textContent = t(state.savingEnergy ? 'Active on battery. Animations and background activity are reduced.' :
+        'Reduce animations and background activity while on battery.');
+      byId('graphics-status').textContent = t(state.graphics.status);
       byId('graphics-restart').hidden = !state.graphics.restart;
     }
     const filtering = Boolean(state.pendingFilter);
@@ -360,16 +367,16 @@
       choose.disabled = reset.disabled = state.wallpaperBusy;
       choose.setAttribute('aria-busy', String(state.wallpaperBusy));
       reset.setAttribute('aria-busy', String(state.wallpaperBusy));
-      const status = state.wallpaperBusy ? 'Updating wallpaper' : state.wallpaperURL ? 'Custom image' : 'Theme background';
+      const status = t(state.wallpaperBusy ? 'Updating wallpaper' : state.wallpaperURL ? 'Custom image' : 'Theme background');
       if (byId('wallpaper-status').textContent !== status) byId('wallpaper-status').textContent = status;
     }
     const toggleBar = byId('bookmark-toolbar-toggle');
-    toggleBar.textContent = state.toolbarBookmarks ? 'Hide bookmarks bar' : 'Show bookmarks bar';
+    toggleBar.textContent = t(state.toolbarBookmarks ? 'Hide bookmarks bar' : 'Show bookmarks bar');
     toggleBar.setAttribute('aria-pressed', String(state.toolbarBookmarks));
-    if (state.panel === 'history' && (previous?.panel !== 'history' || previous.libraryRevision !== state.libraryRevision)) showHistory();
-    if (state.panel === 'bookmarks' && (previous?.panel !== 'bookmarks' || previous.favoritesRevision !== state.favoritesRevision)) showBookmarks();
+    if (state.panel === 'history' && (changedLanguage || previous?.panel !== 'history' || previous.libraryRevision !== state.libraryRevision)) showHistory();
+    if (state.panel === 'bookmarks' && (changedLanguage || previous?.panel !== 'bookmarks' || previous.favoritesRevision !== state.favoritesRevision)) showBookmarks();
     if (state.panel === 'downloads') showDownloads();
-    if (state.panel === 'extensions' && (previous?.panel !== 'extensions' ||
+    if (state.panel === 'extensions' && (changedLanguage || previous?.panel !== 'extensions' ||
         JSON.stringify(previous.extensions) !== JSON.stringify(state.extensions))) {
       byId('extensions-empty').hidden = Boolean(state.extensions.length);
       const list = byId('extension-list');
@@ -379,7 +386,7 @@
         controls.className = 'extension-controls';
         const add = (label, action) => {
           const control = button(label, () => act(action, id));
-          control.setAttribute('aria-label', label + ' ' + name);
+          control.setAttribute('aria-label', t(label) + ' ' + name);
           control.dataset.extensionAction = id + '-' + action;
           controls.append(control);
           return control;

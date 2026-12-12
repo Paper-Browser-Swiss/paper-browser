@@ -13,8 +13,9 @@ class Passwords {
   #requests = new Map();
   #working = false;
 
-  constructor(vault, { getWindow, currentPage, settingsVisible, showDialog, sendSaved, notify }) {
+  constructor(vault, { getWindow, currentPage, settingsVisible, showDialog, sendSaved, notify, t = key => key }) {
     this.vault = vault;
+    this.t = t;
     this.getWindow = getWindow;
     this.currentPage = currentPage;
     this.settingsVisible = settingsVisible;
@@ -98,7 +99,7 @@ class Passwords {
     }
     if (!this.#isCurrent(context)) return unavailable;
     const accounts = logins.map(({ id, username }) => ({
-      label: 'Fill ' + displayName(username).replaceAll('&', '&&'),
+      label: this.t('Fill') + ' ' + (username ? displayName(username).replaceAll('&', '&&') : this.t('Password only')),
       click: () => this.#fill(context, id),
     }));
     return {
@@ -144,7 +145,7 @@ class Passwords {
   async suggestions(context) {
     const logins = await this.vault.list(context.origin);
     return this.#isCurrent(context) ? logins.slice(0, 6).map(({ id, username }) =>
-      ({ id, kind: 'password', label: displayName(username), hint: 'Saved login' })) : [];
+      ({ id, kind: 'password', label: username ? displayName(username) : this.t('Password only'), hint: 'Saved login' })) : [];
   }
 
   fillSuggestion(context, id) { return this.#fill(context, id); }

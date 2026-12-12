@@ -1,3 +1,4 @@
+const { translate } = require('./ui/language.js');
 const { desktopCapturer } = require('electron');
 const { webURL } = require('./urls.cjs');
 const { sitePermissions, permissionValue } = require('./site-permissions.cjs');
@@ -42,8 +43,13 @@ class Permissions {
     if (kinds.some((kind) => previous?.[kind] === false)) return false;
     if (kinds.every((kind) => previous?.[kind] === true)) return true;
     const navigation = tab.navigation;
-    const labels = kinds.map((kind) => sitePermissions[kind].label.toLowerCase());
-    const { response } = await tab.showDialog({ title: 'Website permission', message: `Allow access to ${labels.join(' and ')}?`,
+    const language = tab.settings.language;
+    const labels = kinds.map((kind) => language === 'de' ? translate(language, sitePermissions[kind].label) :
+      sitePermissions[kind].label.toLowerCase());
+    const message = translate(language, 'Allow access to {permissions}?', {
+      permissions: labels.join(' ' + translate(language, 'and') + ' '),
+    });
+    const { response } = await tab.showDialog({ title: 'Website permission', message,
       detail: origin, buttons: ['Cancel', 'Block', 'Allow once', 'Always allow'], cancelId: 0 });
     if (navigation !== tab.navigation || !tab.isForeground()) return false;
     if (kinds.some((kind) => tab.settings.permissions?.[origin]?.[kind] === false)) return false;
@@ -67,7 +73,7 @@ class Permissions {
     const sources = (await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 0, height: 0 } })).slice(0, 15);
     if (!sources.length || navigation !== tab.navigation || !tab.isForeground()) return {};
     const { response } = await tab.showDialog({ title: 'Share your screen', message: origin,
-      detail: 'Choose the screen or window to share.', buttons: ['Cancel', ...sources.map(({ name }) => name.slice(0, 120))], cancelId: 0 });
+      detail: 'Choose the screen or window to share.', literalChoices: true, buttons: ['Cancel', ...sources.map(({ name }) => name.slice(0, 120))], cancelId: 0 });
     return navigation === tab.navigation && tab.isForeground() && permissionValue(tab.settings, origin, 'screen') !== 'block' &&
       sources[response - 1] ? { video: sources[response - 1] } : {};
   }

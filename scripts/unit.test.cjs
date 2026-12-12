@@ -264,6 +264,17 @@ test('legacy site exceptions survive adding or updating the search preference', 
   assert.deepEqual(readSettings(file), { searchEngine: 'brave', siteExceptions: new Set(['example.org']) });
 });
 
+test('Paper accepts only English and German and preserves literal user input in UI labels', () => {
+  const { validateSetting } = require('../src/settings.cjs');
+  const { translate } = require('../src/ui/language.js');
+  for (const code of ['en', 'de']) assert.equal(validateSetting('language', code), code);
+  for (const other of [null, true, {}, 'auto', 'fr', 'DE']) assert.equal(validateSetting('language', other), undefined);
+  assert.equal(translate(undefined, 'Settings'), 'Settings');
+  assert.equal(translate('de', 'Settings'), 'Einstellungen');
+  assert.equal(translate('de', 'Search {engine} or type a URL', { engine: 'Settings' }), 'Mit Settings suchen oder URL eingeben');
+  assert.equal(translate('de', 'constructor'), 'constructor');
+});
+
 test('custom search preference survives choosing another provider and can be set before its URL', (test) => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'paper-custom-search-test-'));
   const file = path.join(directory, 'settings.json');

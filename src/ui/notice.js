@@ -6,6 +6,7 @@ window.paperNotice.onContent((value) => {
     card.removeAttribute('data-visible');
     return;
   }
+  window.paperLanguage.setLanguage(value.language);
   document.documentElement.dataset.theme = value.theme;
   message.textContent = value.message;
   message.scrollTop = 0;

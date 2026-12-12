@@ -71,8 +71,13 @@ function settingsChecks(window, until) {
       await hover(toggleRow + ' > span');
       assert.notEqual(await background(toggleRow), toggleRowColor);
       tab();
-      await until(() => hasFocus('#search-engine'), 'Tab moves from search to the search engine select');
+      await until(() => hasFocus('#language'), 'Tab moves from search to the language select');
+      assert.equal(await outline('#language'), 'solid');
+      tab();
+      await until(() => hasFocus('#search-engine'), 'Tab moves to the search engine select');
       assert.equal(await outline('#search-engine'), 'solid');
+      tab(['shift']);
+      await until(() => hasFocus('#language'), 'Shift+Tab returns to the language select');
       tab(['shift']);
       await until(() => hasFocus('#settings-query'), 'Shift+Tab returns to Settings search');
       assert.equal(await outline('.settings-search'), 'solid');

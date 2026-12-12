@@ -3,8 +3,8 @@ const { dialog } = require('electron');
 
 const LIMIT = 12 * 1024 * 1024;
 
-async function chooseText(window, extensions) {
-  const result = await dialog.showOpenDialog(window, { properties: ['openFile'], filters: [{ name: 'Browser data', extensions }] });
+async function chooseText(window, extensions, label = 'Browser data') {
+  const result = await dialog.showOpenDialog(window, { properties: ['openFile'], filters: [{ name: label, extensions }] });
   if (result.canceled || !result.filePaths[0] || window.isDestroyed()) return;
   const file = result.filePaths[0];
   if ((await fs.stat(file)).size > LIMIT) throw new Error('Choose a browser export under 12 MB.');

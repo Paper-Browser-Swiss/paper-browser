@@ -14,6 +14,7 @@ const sections = new Map([
 const preferenceSections = new Set(['settings', 'appearance', 'performance', 'privacy', 'passwords', 'about']);
 const privateSections = new Set(['settings', 'about', 'sites', 'site']);
 const assets = new Map([
+  ['language.js', 'text/javascript'],
   ['settings.css', 'text/css'], ['style.css', 'text/css'], ['themes.css', 'text/css'],
   ['settings.js', 'text/javascript'], ['settings-search.js', 'text/javascript'], ['library.js', 'text/javascript'], ['logo.png', 'image/png'],
   ['extension-icon.js', 'text/javascript'], ['focus-modality.js', 'text/javascript'],

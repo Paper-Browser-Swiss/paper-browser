@@ -1,3 +1,4 @@
+const { t, setLanguage } = window.paperLanguage;
 const byId = (id) => document.getElementById(id);
 const sheet = byId('sheet');
 let current;
@@ -8,7 +9,7 @@ const protectionSwitch = byId('protection-switch');
 const protectionRestore = byId('protection-restore');
 const zoomControls = byId('zoom-controls');
 const zoomButtons = ['zoom-out', 'zoom-in', 'zoom-reset'].map(byId);
-const numberFormat = new Intl.NumberFormat();
+let numberFormat;
 let menuLevels = [];
 
 function menuGlyph(code) {
@@ -92,7 +93,7 @@ function showMenuLevel(focusLabel, focusAction, enterSubmenu = false) {
     back.type = 'button';
     back.className = 'menu-back';
     back.append(menuGlyph('\uE76B'), document.createTextNode(title));
-    back.setAttribute('aria-label', 'Back from ' + title);
+    back.setAttribute('aria-label', t('Back from') + ' ' + title);
     back.addEventListener('click', (event) => {
       const { trigger } = menuLevels.pop();
       showMenuLevel(event.detail === 0 ? trigger : undefined);
@@ -158,9 +159,9 @@ function showMenuLevel(focusLabel, focusAction, enterSubmenu = false) {
       button.type = 'button';
       button.className = 'extension-pin';
       button.dataset.menuAction = String(pin.action);
-      button.title = (pin.checked ? 'Unpin ' : 'Pin ') + item.dataset.label;
+      button.title = t(pin.checked ? 'Unpin' : 'Pin') + ' ' + item.dataset.label;
       button.setAttribute('role', 'menuitemcheckbox');
-      button.setAttribute('aria-label', 'Pin ' + item.dataset.label);
+      button.setAttribute('aria-label', t('Pin') + ' ' + item.dataset.label);
       button.setAttribute('aria-checked', String(pin.checked));
       button.append(menuGlyph(pin.checked ? '\uE841' : '\uE718'));
       button.addEventListener('click', () => window.paperDialog.finish(current.token, pin.action));
@@ -184,9 +185,9 @@ function renderProtection(protection, isNew) {
   byId('protection-site').hidden = !protection.site;
   protectionSwitch.disabled = !protection.site;
   protectionSwitch.setAttribute('aria-checked', String(protection.enabled));
-  const summary = !protection.site ? 'Open a website to manage its protection.' : protection.enabled
-    ? numberFormat.format(protection.blocked) + (protection.blocked === 1 ? ' request blocked on this page' : ' requests blocked on this page')
-    : 'Blocking is paused for this site.';
+  const summary = !protection.site ? t('Open a website to manage its protection.') : protection.enabled
+    ? numberFormat.format(protection.blocked) + ' ' + t(protection.blocked === 1 ? 'request blocked on this page' : 'requests blocked on this page')
+    : t('Blocking is paused for this site.');
   const summaryField = byId('protection-summary');
   if (summaryField.textContent !== summary) summaryField.textContent = summary;
   byId('protection-actions').hidden = !protection.canRestore;
@@ -210,6 +211,7 @@ function renderZoom(content, isNew) {
 }
 
 window.paperDialog.onContent((content) => {
+  if (setLanguage(content.language)) numberFormat = new Intl.NumberFormat(content.language);
   const isNew = content.token !== current?.token;
   const focusAction = !isNew && document.activeElement?.matches(':focus-visible') && document.activeElement.dataset.menuAction;
   current = content;
@@ -230,9 +232,9 @@ window.paperDialog.onContent((content) => {
   if (content.siteInfo) {
     const { left, connection, origin, overrides, protection } = content.siteInfo;
     sheet.style.setProperty('--site-left', `${left}px`);
-    byId('site-connection').textContent = connection;
+    byId('site-connection').textContent = t(connection);
     byId('site-address-info').textContent = origin;
-    byId('site-permissions-info').textContent = `Ads and trackers: ${protection} · ${overrides} permission overrides`;
+    byId('site-permissions-info').textContent = `${t('Ads and trackers')}: ${t(protection)} · ${overrides} ${t('permission overrides')}`;
   }
   sheet.classList.toggle('credential-prompt', Boolean(content.credentials && !content.credentialEditor));
   sheet.classList.toggle('credential-editor', Boolean(content.credentialEditor));
@@ -242,20 +244,20 @@ window.paperDialog.onContent((content) => {
   zoomControls.hidden = !content.zoom;
   actions.hidden = Boolean(content.protection || content.zoom);
   if (content.zoom) {
-    byId('sheet-title').textContent = content.title;
+    byId('sheet-title').textContent = t(content.title);
     renderZoom(content, isNew);
     return;
   }
   if (content.protection) {
     sheet.style.setProperty('--menu-right', `${content.right}px`);
-    byId('sheet-title').textContent = content.title;
+    byId('sheet-title').textContent = t(content.title);
     renderProtection(content.protection, isNew);
     return;
   }
   if (content.menu) {
     sheet.style.setProperty('--menu-right', `${content.right}px`);
     actions.setAttribute('role', 'menu');
-    menuLevels = [{ entries: content.menu, title: content.title }];
+    menuLevels = [{ entries: content.menu, title: t(content.title) }];
     showMenuLevel(undefined, focusAction);
     if (content.point) {
       const { x, y } = content.point;
@@ -270,7 +272,7 @@ window.paperDialog.onContent((content) => {
     const input = document.createElement('input');
     input.id = 'sheet-field-' + index;
     where.htmlFor = input.id;
-    where.textContent = label;
+    where.textContent = t(label);
     input.type = password ? 'password' : 'text';
     input.autocomplete = 'off';
     input.spellcheck = false;
@@ -284,12 +286,12 @@ window.paperDialog.onContent((content) => {
       const reveal = document.createElement('button');
       reveal.type = 'button';
       reveal.append(menuGlyph('\uE890'));
-      reveal.setAttribute('aria-label', 'Show password');
+      reveal.setAttribute('aria-label', t('Show password'));
       reveal.setAttribute('aria-controls', input.id);
       reveal.addEventListener('click', () => {
         const showing = input.type === 'password';
         input.type = showing ? 'text' : 'password';
-        reveal.setAttribute('aria-label', showing ? 'Hide password' : 'Show password');
+        reveal.setAttribute('aria-label', t(showing ? 'Hide password' : 'Show password'));
         reveal.toggleAttribute('data-visible', showing);
       });
       input.replaceWith(control);
@@ -303,25 +305,25 @@ window.paperDialog.onContent((content) => {
     submit.hidden = true;
     fields.append(submit);
   }
-  byId('sheet-title').textContent = content.title;
-  byId('sheet-message').textContent = content.message || '';
+  byId('sheet-title').textContent = t(content.title);
+  byId('sheet-message').textContent = (content.literalMessage ? content.message : t(content.message)) || '';
   byId('sheet-message').hidden = !content.message;
   const detail = byId('sheet-detail');
-  detail.textContent = content.detail || '';
+  detail.textContent = t(content.detail) || '';
   detail.hidden = !content.detail;
   const rows = byId('sheet-rows');
   rows.hidden = !content.rows?.length;
   rows.replaceChildren(...(content.rows || []).flatMap(([name, value]) => {
     const label = document.createElement('dt');
     const description = document.createElement('dd');
-    label.textContent = name;
-    description.textContent = value;
+    label.textContent = t(name);
+    description.textContent = value === 'Unavailable' ? t(value) : value;
     return [label, description];
   }));
   const buttons = content.buttons.map((label, index) => {
     const button = document.createElement('button');
     button.type = 'button';
-    button.textContent = label;
+    button.textContent = content.literalChoices && index > 0 ? label : t(label);
     if (index === content.buttons.length - 1) button.className = 'primary';
     button.addEventListener('click', () => choose(index));
     return button;

@@ -9,6 +9,8 @@ body.settings-document {
   background: var(--settings-background);
   font-size: 14px;
 }
+body.settings-document:lang(de) { grid-template-columns: clamp(196px, 24vw, 244px) minmax(0, 1fr); }
+.settings-document:lang(de) .setting-line > span { overflow-wrap: anywhere; }
 .settings-document::before, .settings-document::after { display: none; }
 .settings-document[data-pointer-focus] { --settings-focus-ring: none; }
 .settings-document :is(input, select, textarea):focus { outline: none; }

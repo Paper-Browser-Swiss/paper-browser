@@ -72,7 +72,7 @@ class Downloads {
         let done = false;
         item.once('done', () => { done = true; });
         item.pause();
-        void tab.showDialog({ title: 'Potentially dangerous download', message: filename,
+        void tab.showDialog({ title: 'Potentially dangerous download', message: filename, literalMessage: true,
           detail: 'This file can run code on your computer. Keep it only if you trust its source.',
           buttons: ['Cancel download', 'Keep download'], cancelId: 0,
         }).then(({ response }) => {

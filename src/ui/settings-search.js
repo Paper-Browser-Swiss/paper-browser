@@ -1,4 +1,6 @@
 function createSettingsSearch(sections, navigation, navigate) {
+  const { t, translate } = window.paperLanguage;
+  const keywords = (...values) => values.flatMap(value => [value, translate('de', value)]).join(' ').toLowerCase();
   const input = document.getElementById('settings-query');
   const results = document.getElementById('settings-results');
   const list = document.getElementById('settings-result-list');
@@ -22,9 +24,9 @@ function createSettingsSearch(sections, navigation, navigate) {
       const title = element.getAttribute('aria-label') || element.querySelector('span, legend')?.childNodes[0]?.textContent.trim() || element.textContent.trim();
       const help = element.querySelector('small')?.textContent || '';
       return { element, section, group, title, access: access(element), dependency: element.dataset.requires,
-        words: [title, group, help, element.dataset.searchTerms].join(' ').toLowerCase() };
+        words: keywords(title, group, help, element.dataset.searchTerms) };
     });
-    return [{ element: pane.querySelector('h1'), section, title: group, access: access(pane), words: group.toLowerCase() }, ...items];
+    return [{ element: pane.querySelector('h1'), section, title: group, access: access(pane), words: keywords(group) }, ...items];
   });
 
   for (const entry of entries.filter(({ dependency }) => dependency)) {
@@ -61,7 +63,7 @@ function createSettingsSearch(sections, navigation, navigate) {
     }
     results.hidden = !searching;
     if (!searching) { lastResults = undefined; return; }
-    const key = JSON.stringify([terms, state.privateMode, state.settingAvailability]);
+    const key = JSON.stringify([terms, state.language, state.privateMode, state.settingAvailability]);
     if (key === lastResults) return;
     lastResults = key;
     const matches = entries.filter((entry) => available(entry) && terms.every((term) => entry.words.includes(term)));
@@ -73,9 +75,9 @@ function createSettingsSearch(sections, navigation, navigate) {
       const detail = document.createElement('small');
       open.type = 'button';
       open.dataset.result = String(entries.indexOf(entry));
-      title.textContent = entry.title;
+      title.textContent = t(entry.title);
       const locked = entry.dependency && !state.settingAvailability[entry.dependency];
-      detail.textContent = [entry.group, locked && dependencies[entry.dependency]].filter(Boolean).join(' · ');
+      detail.textContent = [t(entry.group), locked && t(dependencies[entry.dependency])].filter(Boolean).join(' · ');
       detail.hidden = !detail.textContent;
       open.append(title, detail);
       open.addEventListener('click', () => {
@@ -88,7 +90,7 @@ function createSettingsSearch(sections, navigation, navigate) {
       return row;
     }));
     if (focused) list.querySelector(`[data-result="${focused}"]`)?.focus();
-    count.textContent = `${matches.length} ${matches.length === 1 ? 'result' : 'results'}`;
+    count.textContent = `${matches.length} ${t(matches.length === 1 ? 'result' : 'results')}`;
     empty.hidden = Boolean(matches.length);
   }
 

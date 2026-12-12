@@ -6,7 +6,7 @@ const dialogPath = path.join(__dirname, 'ui', 'dialog.html');
 const dialogURL = pathToFileURL(dialogPath).href;
 
 class Dialogs {
-  constructor(window, webPreferences, top, toolbarHeight, beforeShow, theme, toolbarChanged) {
+  constructor(window, webPreferences, top, toolbarHeight, beforeShow, theme, toolbarChanged, language) {
     this.window = window;
     this.webPreferences = webPreferences;
     this.top = top;
@@ -14,6 +14,7 @@ class Dialogs {
     this.toolbarChanged = toolbarChanged;
     this.beforeShow = beforeShow;
     this.theme = theme;
+    this.language = language;
     this.serial = 0;
   }
 
@@ -74,7 +75,7 @@ class Dialogs {
     this.raise();
     if (this.ready) {
       const { resolve, previousFocus, onMenuAction, ...content } = this.current;
-      this.view.webContents.send('paper:dialog-content', { ...content, top: this.top - this.view.getBounds().y, theme: this.theme() });
+      this.view.webContents.send('paper:dialog-content', { ...content, top: this.top - this.view.getBounds().y, theme: this.theme(), language: this.language() });
       this.view.webContents.focus();
     }
   }

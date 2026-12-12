@@ -1,3 +1,4 @@
+const { translate } = require('./ui/language.js');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -99,7 +100,7 @@ async function start() {
     ]));
   }
   const directory = app.getPath('userData');
-  const taskbar = windowsShell ? new Taskbar(app, safeStorage, path.join(directory, 'recently-closed.bin')) : null;
+  const taskbar = windowsShell ? new Taskbar(app, safeStorage, path.join(directory, 'recently-closed.bin'), settings) : null;
   const temp = app.getPath('temp');
   const updates = new Updates(temp, { openProgress: (job) => createUpdateWindow(job, settings) });
   if (updates.supported && !smokeTest) void cleanUpdateWindows(temp);
@@ -213,6 +214,13 @@ async function start() {
         memoryTimer.unref();
       }
     }
+    if (name === 'language') {
+      for (const entry of windows.values()) {
+        if (entry.privateMode) entry.settings.language = settings.language;
+        entry.updateLanguage();
+      }
+      taskbar?.refresh();
+    }
     if (name === 'theme' || name === 'themeMode') for (const entry of windows.values()) {
       if (entry.privateMode) entry.settings[name] = settings[name];
       entry.updateTheme();
@@ -249,7 +257,7 @@ async function start() {
     wallpaper,
     open: (options) => createBrowserWindow(services, options).catch((error) => {
       console.error(error);
-      if (!smokeTest) dialog.showErrorBox('Paper couldn’t open a window', error.message);
+      if (!smokeTest) dialog.showErrorBox(translate(settings.language, 'Paper couldn’t open a window'), error.message);
       else throw error;
     }),
     allWindows: () => [...windows.values()],
@@ -433,7 +441,7 @@ if (smokeTest || app.requestSingleInstanceLock()) {
   });
   app.whenReady().then(start).catch((error) => {
     console.error(error);
-    if (!smokeTest) dialog.showErrorBox('Paper couldn’t start', error.message);
+    if (!smokeTest) dialog.showErrorBox(translate(settings.language, 'Paper couldn’t start'), error.message);
     app.exit(1);
   });
 } else app.quit();

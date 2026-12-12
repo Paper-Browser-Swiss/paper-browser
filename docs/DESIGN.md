@@ -64,6 +64,10 @@ Only Paper’s own tab strip can initiate a window drag. Override website drag r
 
 “Report issue” in the main menu and About Paper opens the project’s GitHub Issues page in a new tab. Never attach browsing history, logs or diagnostics automatically.
 
+## Interface language
+
+Settings → General → Language offers English (the default) and Deutsch. Changes apply immediately across regular and private windows. Paper stores the choice locally in settings.json. Website language preferences, addresses, page content and user-entered text stay unchanged. Settings search accepts both English and German labels. Use the shared language catalog for Paper controls and accessible labels, and keep untrusted text separate from translation keys.
+
 ## Performance
 
 Hardware acceleration defaults to on. The graphics status reports the current process. Restart Paper appears only when the saved choice differs from the setting used at launch. A restart reopens regular tabs once, even when automatic session restore is off. Private windows and unsaved edits are excluded.

@@ -23,11 +23,12 @@ internal sealed class PaperUpdateWindow : Window
     private readonly TranslateTransform movement = new TranslateTransform();
     private readonly Button close;
     private bool canClose;
+    private readonly bool german;
 
     [STAThread]
     private static void Main(string[] args)
     {
-        bool applying = args.Length == 6 && args[0] == "apply";
+        bool applying = (args.Length == 6 || args.Length == 7) && args[0] == "apply";
         bool legacy = args.Length == 4 && args[0] == "legacy";
         int processId;
         if (!(applying || legacy) || !Int32.TryParse(args[1], out processId) || processId <= 0 ||
@@ -39,6 +40,7 @@ internal sealed class PaperUpdateWindow : Window
     private PaperUpdateWindow(string[] arguments, int processId)
     {
         args = arguments;
+        german = args.Length == 7 && args[6] == "de";
         bool dark = args[0] == "apply" && args[5] == "dark";
         Brush surface = Paint(dark ? "#20232E" : "#F7F9FE", SystemColors.WindowBrush);
         Brush ink = Paint(dark ? "#F1F4FC" : "#18223B", SystemColors.WindowTextBrush);
@@ -46,7 +48,7 @@ internal sealed class PaperUpdateWindow : Window
         Brush accent = Paint(dark ? "#A9BDFF" : "#315FDE", SystemColors.HighlightBrush);
         Brush trackPaint = Paint(dark ? "#363C4E" : "#E2E9FA", SystemColors.ControlDarkBrush);
         Brush rim = Paint(dark ? "#465068" : "#D7E0F2", SystemColors.WindowTextBrush);
-        Title = "Paper update";
+        Title = german ? "Paper-Update" : "Paper update";
         Width = 398;
         Height = 238;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -62,7 +64,7 @@ internal sealed class PaperUpdateWindow : Window
         var body = new StackPanel { Width = TrackWidth, Margin = new Thickness(0, 18, 0, 14) };
         var logo = new Image { Width = 56, Height = 47, HorizontalAlignment = HorizontalAlignment.Center,
             Stretch = Stretch.Uniform, Source = LoadLogo() };
-        var heading = new TextBlock { Text = "Updating Paper", FontSize = 23, FontWeight = FontWeights.SemiBold,
+        var heading = new TextBlock { Text = german ? "Paper wird aktualisiert" : "Updating Paper", FontSize = 23, FontWeight = FontWeights.SemiBold,
             Foreground = ink, TextAlignment = TextAlignment.Center, Margin = new Thickness(0, 1, 0, 0) };
         var version = new TextBlock { Text = args[3].Replace("-beta.", " Beta "), Foreground = muted,
             FontSize = 12, TextAlignment = TextAlignment.Center, Margin = new Thickness(0, 3, 0, 16) };
@@ -90,7 +92,7 @@ internal sealed class PaperUpdateWindow : Window
             BorderBrush = rim, BorderThickness = new Thickness(1), Child = body,
             Effect = new DropShadowEffect { Color = Colors.Black, Opacity = 0.23, ShadowDepth = 3, BlurRadius = 17 } };
         FontFamily = new FontFamily("Segoe UI");
-        if (args[0] == "legacy") Stage("Installing update");
+        if (args[0] == "legacy") Stage(german ? "Update wird installiert" : "Installing update");
         else Download(0);
         ContentRendered += async (sender, eventArgs) =>
         {
@@ -101,7 +103,7 @@ internal sealed class PaperUpdateWindow : Window
             }
             catch
             {
-                Failure("Paper couldn’t finish updating.");
+                Failure(german ? "Update fehlgeschlagen." : "Paper couldn’t finish updating.");
             }
         };
     }
@@ -132,7 +134,7 @@ internal sealed class PaperUpdateWindow : Window
 
     private void Download(int percent)
     {
-        status.Text = "Downloading update";
+        status.Text = german ? "Update wird geladen" : "Downloading update";
         percentage.Text = percent.ToString(CultureInfo.InvariantCulture) + "%";
         fill.Width = TrackWidth * percent / 100;
     }
@@ -156,10 +158,10 @@ internal sealed class PaperUpdateWindow : Window
         {
             string line = await Task.Run(() => Console.In.ReadLine());
             if (line == null || line == "cancel") { Finish(); return; }
-            if (line == "verify") Stage("Verifying download");
+            if (line == "verify") Stage(german ? "Download wird geprüft" : "Verifying download");
             if (line == "install")
             {
-                Stage("Installing update");
+                Stage(german ? "Update wird installiert" : "Installing update");
                 await Install(parent);
                 return;
             }
@@ -171,15 +173,15 @@ internal sealed class PaperUpdateWindow : Window
 
     private async Task Install(int parent)
     {
-        if (!await WaitForExit(parent, 30000)) { Failure("Paper is still open. Try the update again."); return; }
+        if (!await WaitForExit(parent, 30000)) { Failure(german ? "Paper ist noch geöffnet. Versuche es erneut." : "Paper is still open. Try the update again."); return; }
         string installer = Path.Combine(folder, "Paper-Setup-" + args[3] + "-x64.exe");
         bool installed = await Task.Run(() => InstallVerified(installer, args[4]));
-        if (installed) Stage("Opening Paper");
+        if (installed) Stage(german ? "Paper wird geöffnet" : "Opening Paper");
         try { Process.Start(new ProcessStartInfo(args[2], "--updated") {
             UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(args[2]) }); }
-        catch { Failure("Paper couldn’t reopen."); return; }
+        catch { Failure(german ? "Neustart fehlgeschlagen." : "Paper couldn’t reopen."); return; }
         if (await WaitForPaper() && installed) Finish();
-        else Failure(installed ? "Paper is taking longer to open." : "Paper couldn’t install this update.");
+        else Failure(installed ? german ? "Paper braucht länger zum Starten." : "Paper is taking longer to open." : german ? "Installation fehlgeschlagen." : "Paper couldn’t install this update.");
     }
 
     private static bool InstallVerified(string installer, string digest)
@@ -209,12 +211,12 @@ internal sealed class PaperUpdateWindow : Window
         if (!await WaitForExit(installer, 240000) ||
             FileVersionInfo.GetVersionInfo(args[2]).FileVersion != args[3])
         {
-            Failure("Paper couldn’t install this update.");
+            Failure(german ? "Installation fehlgeschlagen." : "Paper couldn’t install this update.");
             return;
         }
-        Stage("Opening Paper");
+        Stage(german ? "Paper wird geöffnet" : "Opening Paper");
         if (await WaitForPaper()) Finish();
-        else Failure("Paper is taking longer to open.");
+        else Failure(german ? "Paper braucht länger zum Starten." : "Paper is taking longer to open.");
     }
 
     private static Task<bool> WaitForExit(int pid, int timeout)

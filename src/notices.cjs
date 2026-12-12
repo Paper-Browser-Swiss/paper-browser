@@ -9,10 +9,11 @@ const shadowGutter = { inline: 14, bottom: 18 };
 const minimumHeight = 77;
 
 class Notices {
-  constructor(window, preferences, theme) {
+  constructor(window, preferences, theme, language) {
     this.window = window;
     this.preferences = preferences;
     this.theme = theme;
+    this.language = language;
     this.height = minimumHeight;
   }
 
@@ -42,7 +43,7 @@ class Notices {
   present() {
     if (!this.ready || !this.message || this.window.isDestroyed()) return;
     this.raise();
-    this.view.webContents.send('paper:notice-content', { message: this.message, theme: this.theme() });
+    this.view.webContents.send('paper:notice-content', { message: this.message, theme: this.theme(), language: this.language() });
   }
 
   raise() {

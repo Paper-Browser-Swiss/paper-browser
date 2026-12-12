@@ -37,7 +37,7 @@ async function createUpdateWindow({ folder, version, sha256 }, settings, { paren
   await fs.writeFile(helper, packaged, { flag: 'wx', mode: 0o700 });
   const logo = await fs.readFile(path.join(__dirname, 'ui', logoFile));
   await fs.writeFile(path.join(folder, 'logo.png'), logo, { flag: 'wx', mode: 0o600 });
-  const child = spawn(helper, ['apply', String(parent), executable, version, sha256, settings.themeMode || 'light'], {
+  const child = spawn(helper, ['apply', String(parent), executable, version, sha256, settings.themeMode || 'light', settings.language || 'en'], {
     detached: true, stdio: ['pipe', 'pipe', 'ignore'], cwd: folder,
   });
   child.stdin.on('error', () => {});

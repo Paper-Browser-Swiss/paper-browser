@@ -1,8 +1,10 @@
+const { t, setLanguage } = window.paperLanguage;
 const list = document.getElementById('suggestions');
 let currentToken;
 let currentButtons = [];
 
-window.suggestions.onItems(({ token, items, selected, field, theme }) => {
+window.suggestions.onItems(({ token, items, selected, field, theme, language }) => {
+  setLanguage(language);
   document.documentElement.dataset.theme = theme;
   if (token !== currentToken) {
     currentToken = token;
@@ -20,7 +22,7 @@ window.suggestions.onItems(({ token, items, selected, field, theme }) => {
       icon.dataset.icon = { favorite: 'star', search: 'history', site: '' }[kind] ?? 'search';
       name.textContent = label;
       name.className = 'label';
-      source.textContent = hint;
+      source.textContent = kind === 'favorite' ? hint : t(hint);
       source.className = 'hint';
       button.append(icon, name, source);
       button.addEventListener('click', () => window.suggestions.pick(token, index));
@@ -30,8 +32,8 @@ window.suggestions.onItems(({ token, items, selected, field, theme }) => {
         const close = document.createElement('span');
         dismiss.type = 'button';
         dismiss.className = 'suggestion-dismiss';
-        dismiss.title = 'Remove suggestion';
-        dismiss.setAttribute('aria-label', 'Remove suggestion for ' + label);
+        dismiss.title = t('Remove suggestion');
+        dismiss.setAttribute('aria-label', t('Remove suggestion for') + ' ' + label);
         close.className = 'glyph';
         close.setAttribute('aria-hidden', 'true');
         close.dataset.icon = 'close';

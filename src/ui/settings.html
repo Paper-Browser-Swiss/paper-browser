@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="/assets/themes.css">
   <link rel="stylesheet" href="/assets/style.css">
   <link rel="stylesheet" href="/assets/settings.css">
+  <script src="/assets/language.js" defer></script>
   <script src="/assets/focus-modality.js" defer></script>
   <script src="/assets/library.js" defer></script>
   <script src="/assets/extension-icon.js" defer></script>
@@ -46,6 +47,13 @@
       <section id="settings" class="settings-pane" aria-labelledby="general-title" hidden>
         <header class="pane-heading"><h1 id="general-title" tabindex="-1">General</h1></header>
         <div class="settings-group">
+          <label class="setting-line" data-regular data-search-terms="language sprache deutsch englisch german english">
+            <span>Language<small>Choose the language for Paper’s menus and settings.</small></span>
+            <select id="language" data-setting="language" translate="no">
+              <option value="en" lang="en">English</option>
+              <option value="de" lang="de">Deutsch</option>
+            </select>
+          </label>
           <label class="setting-line" for="search-engine"><span>Search engine<small id="search-engine-help">Used by the address bar and start page.</small></span><select id="search-engine"></select></label>
           <label class="setting-line" data-regular data-requires="custom-search" hidden><span>Custom search URL</span><input data-setting="customSearch" placeholder="https://example.com/search?q={query}"></label>
           <label class="setting-line" data-regular data-requires="custom-search" hidden><span>Custom search keyword</span><input data-setting="searchKeyword" placeholder="Keyword"></label>

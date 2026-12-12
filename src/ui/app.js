@@ -1,12 +1,12 @@
+const { t, setLanguage } = window.paperLanguage;
 document.documentElement.dataset.platform = window.paper.platform;
 const byId = (id) => document.getElementById(id);
-const shortcutKey = window.paper.platform === 'darwin' ? '⌘' : 'Ctrl+';
-byId('new-tab').title = 'New tab (' + shortcutKey + 'T)';
+const shortcutKey = () => window.paper.platform === 'darwin' ? '⌘' : t('Ctrl') + '+';
 const address = byId('address');
 const search = byId('search');
 const tabs = byId('tabs');
 const tabElements = new Map();
-const formatCount = new Intl.NumberFormat();
+let formatCount;
 const act = (name, value) => window.paper.action(name, value);
 let currentState;
 let addressEdited = false;
@@ -50,7 +50,6 @@ function makeTab(id) {
   closeIcon.textContent = '\uE8BB';
   close.append(closeIcon);
   mute.append(muteIcon);
-  close.title = 'Close tab';
   select.append(symbol, favicon, name);
   row.append(select, mute, close);
   row.addEventListener('contextmenu', (event) => { event.preventDefault(); act('tab-menu', id); });
@@ -90,9 +89,10 @@ function syncTabs(state) {
     if (reconcileOrder && tabs.children[index] !== view.row) tabs.insertBefore(view.row, tabs.children[index] || null);
     view.row.classList.toggle('active', selected);
     view.select.setAttribute('aria-pressed', String(selected));
-    if (view.name.textContent !== tab.title) {
+    if (view.name.textContent !== tab.title || state.language !== currentState?.language) {
+      view.close.title = t('Close tab');
       view.name.textContent = tab.title;
-      view.close.setAttribute('aria-label', 'Close ' + tab.title);
+      view.close.setAttribute('aria-label', t('Close') + ' ' + tab.title);
     }
     const icon = tab.paperPage ? '' : '\uE774';
     view.symbol.classList.toggle('paper-tab-icon', tab.paperPage);
@@ -103,7 +103,7 @@ function syncTabs(state) {
     if (siteIcon && view.favicon.getAttribute('src') !== siteIcon) view.favicon.src = siteIcon;
     if (!siteIcon && view.favicon.hasAttribute('src')) view.favicon.removeAttribute('src');
     view.mute.hidden = !tab.audible && !tab.muted;
-    view.mute.title = tab.muted ? 'Unmute tab' : 'Mute tab';
+    view.mute.title = t(tab.muted ? 'Unmute tab' : 'Mute tab');
     view.mute.setAttribute('aria-label', view.mute.title);
     view.muteIcon.textContent = tab.muted ? '\uE74F' : '\uE767';
     view.muteIcon.dataset.icon = tab.muted ? 'muted' : 'volume';
@@ -142,9 +142,14 @@ function render(state) {
   if (document.documentElement.dataset.theme !== state.theme) document.documentElement.dataset.theme = state.theme;
   const previous = currentState;
   if (!previous && !state.tabs) return;
+  const languageChanged = setLanguage(state.language);
+  if (languageChanged) {
+    formatCount = new Intl.NumberFormat(state.language);
+    byId('new-tab').title = t('New tab') + ' (' + shortcutKey() + 'T)';
+  }
   const tabsChanged = Boolean(state.tabs);
   state.tabs ??= previous?.tabs || [];
-  if (tabsChanged || state.activeId !== previous?.activeId) syncTabs(state);
+  if (languageChanged || tabsChanged || state.activeId !== previous?.activeId) syncTabs(state);
   if (state.activeId !== previous?.activeId || state.panel !== previous?.panel ||
       state.active.addressRevision !== previous?.active.addressRevision) {
     addressEdited = false;
@@ -184,9 +189,9 @@ function render(state) {
   }
   const shownURL = state.settingsURL || active.document || active.url;
   if (!addressEdited && address.value !== shownURL) address.value = shownURL;
-  if (state.searchEngine !== previous?.searchEngine) {
+  if (languageChanged || state.searchEngine !== previous?.searchEngine) {
     const engine = state.searchEngines.find(({ id }) => id === state.searchEngine && id !== 'custom');
-    address.placeholder = engine ? `Search ${engine.label} or type a URL` : 'Search or type a URL';
+    address.placeholder = engine ? t('Search {engine} or type a URL', { engine: engine.label }) : t('Search or type a URL');
   }
   const connection = byId('connection');
   const siteControls = /^https?:\/\//i.test(shownURL) && !active.document;
@@ -198,23 +203,23 @@ function render(state) {
   const zoom = byId('page-zoom');
   zoom.hidden = active.zoom === 100;
   zoom.toggleAttribute('data-zoom-out', active.zoom < 100);
-  zoom.title = `Page zoom (${active.zoom}%)`;
+  zoom.title = `${t('Page zoom')} (${active.zoom}%)`;
   zoom.setAttribute('aria-label', zoom.title);
   if (active.zoom !== previous?.active.zoom) document.documentElement.style.setProperty('--page-zoom', active.zoom / 100);
   byId('back').disabled = !active.canGoBack;
   byId('forward').disabled = !active.canGoForward;
 
   const reload = byId('reload');
-  const label = active.loading ? 'Stop loading' : 'Reload';
+  const label = t(active.loading ? 'Stop loading' : 'Reload');
   reload.disabled = !shownURL;
-  reload.title = active.loading ? label : label + ' (' + shortcutKey + 'R)';
+  reload.title = active.loading ? label : label + ' (' + shortcutKey() + 'R)';
   reload.setAttribute('aria-label', label);
   reload.firstElementChild.textContent = String.fromCodePoint(active.loading ? 0xe71a : 0xe72c);
   reload.firstElementChild.dataset.icon = active.loading ? '' : 'reload';
   byId('loading').hidden = Boolean(state.panel) || !active.loading;
 
   const bookmark = byId('bookmark');
-  const bookmarkLabel = active.bookmarked ? 'Remove bookmark' : 'Bookmark this page';
+  const bookmarkLabel = t(active.bookmarked ? 'Remove bookmark' : 'Bookmark this page');
   bookmark.hidden = Boolean(state.panel || state.privateMode || !active.committed || !active.url || active.document ||
     active.error || active.source);
   bookmark.title = bookmarkLabel;
@@ -225,7 +230,7 @@ function render(state) {
   const protection = byId('protection');
   protection.hidden = Boolean(state.panel);
   protection.classList.toggle('paused', !active.protected);
-  protection.title = active.protected ? 'Paper protection' : 'Ad and tracker blocking paused for this site';
+  protection.title = t(active.protected ? 'Paper protection' : 'Ad and tracker blocking paused for this site');
   protection.setAttribute('aria-label', protection.title);
   const badge = byId('blocked-count');
   badge.hidden = !active.blocked || !active.protected;
@@ -235,10 +240,10 @@ function render(state) {
   byId('start-blocked').hidden = blockedCount === null;
   if (blockedCount !== null && blockedCount !== previous?.blockedRequests) {
     byId('start-blocked-total').textContent = formatCount.format(blockedCount);
-    byId('start-blocked-label').textContent = blockedCount === 1 ? 'ad or tracker blocked' : 'ads and trackers blocked';
+    byId('start-blocked-label').textContent = t(blockedCount === 1 ? 'ad or tracker blocked' : 'ads and trackers blocked');
   }
   byId('error').hidden = Boolean(state.panel) || !active.error;
-  byId('error-message').textContent = active.error;
+  byId('error-message').textContent = t(active.error);
   window.paperLibrary.render(state, previous);
 }
 
@@ -276,7 +281,7 @@ function renderSuggestions(state) {
     input.setAttribute('aria-expanded', String(state?.field === input.id));
   }
   const announcement = byId('suggestion-announcement');
-  announcement.textContent = state ? (state.label || state.count + ' suggestions available') : '';
+  announcement.textContent = state ? (state.label || state.count + ' ' + t('suggestions available')) : '';
 }
 
 function bindSearch(form, input, anchor = form) {

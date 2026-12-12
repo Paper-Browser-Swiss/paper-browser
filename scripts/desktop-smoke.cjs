@@ -191,6 +191,36 @@ async function desktopChecks({ services, site, until, inspect }) {
     await until(() => settings.visible('settings'), 'trusted Settings page');
     assert.equal(await settings.inspect(font), 1);
     assert.equal(await settings.inspect('Boolean(document.querySelector("[data-windows]"))'), windows);
+    const setLanguage = async code => {
+      await settings.inspect(`(() => {
+        const picker = document.getElementById('language');
+        picker.value = ${JSON.stringify(code)};
+        picker.dispatchEvent(new Event('change', { bubbles: true }));
+      })()`);
+      await until(async () => await inspect('document.documentElement.lang') === code &&
+        await settings.inspect('document.documentElement.lang') === code, 'apply language across windows');
+      assert.equal(require('../src/settings.cjs').readSettings(services.settingsPath).language, code);
+    };
+    assert.deepEqual(await settings.inspect('Array.from(document.querySelectorAll("#language option"), o => o.value)'), ['en', 'de']);
+    assert.equal(await settings.inspect('document.getElementById("language").value'), 'en');
+    await setLanguage('de');
+    assert.equal(await settings.inspect('document.getElementById("general-title").textContent'), 'Allgemein');
+    assert.equal(await inspect('document.getElementById("reload").getAttribute("aria-label")'), 'Neu laden');
+    await settings.inspect(`(() => {
+      const query = document.getElementById('settings-query');
+      query.value = 'Sprache';
+      query.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+    assert.equal(await settings.inspect('document.querySelector("#settings-result-list strong").textContent'), 'Sprache');
+    await settings.click('#settings-result-list button');
+    await until(() => settings.visible('settings'), 'language setting revealed');
+    const loaded = new Promise(resolve => settings.page().once('did-finish-load', resolve));
+    settings.page().reload();
+    await loaded;
+    await until(() => settings.inspect('document.documentElement.lang === "de" && document.getElementById("language").value === "de"'),
+      'reload in German');
+    await setLanguage('en');
+    assert.equal(await settings.inspect('document.getElementById("general-title").textContent'), 'General');
     await settings.select('performance');
     const gpu = '[data-setting="hardwareAcceleration"]';
     const restartVisible = () => settings.inspect('!document.getElementById("graphics-restart").hidden');
