@@ -199,7 +199,7 @@ async function checkSingleTabDrag({ services, site, until }) {
 }
 
 async function checkTabSwapOverlap({ services, site, until }) {
-  const source = await services.open({ hidden: true, tabs: [site, site + '/next'] });
+  const source = await services.open({ hidden: true, tabs: [site, site + '/next'], activeIndex: 1 });
   const { window } = source;
   const chrome = window.webContents;
   const inspect = (code) => chrome.executeJavaScript(code);
@@ -230,7 +230,9 @@ async function checkTabSwapOverlap({ services, site, until }) {
     const coverage = Math.min(first.width, second.width) * 0.55;
     const forwardThreshold = second.left - first.width + coverage;
     const reverseThreshold = first.left + second.width - coverage;
+    assert.equal(source.activeTab().id, second.id);
     mouse('mouseDown', Math.round(first.left + grab));
+    await until(() => source.activeTab().id === first.id, 'press activates a background tab before movement');
     await dragTo(forwardThreshold - 4);
     assert.equal(await neighborLeft(), second.left, 'just under 55% overlap keeps the right tab in place');
     assert.equal(await plusVisibility(), 'hidden');
@@ -251,6 +253,13 @@ async function checkTabSwapOverlap({ services, site, until }) {
     await until(async () => (await plusVisibility()) === 'visible', 'new-tab button returns after the spring settles');
     assert.equal(await inspect(`document.querySelector('[data-tab-id="${first.id}"]').style.translate`), '');
     await until(() => source.snapshot().tabs.at(-1) === site + '/', 'overlap-based order persists');
+    assert.equal(source.activeTab().id, first.id, 'the reordered tab stays selected');
+    const other = { x: Math.round(first.left + grab), y, button: 'middle', clickCount: 1 };
+    chrome.sendInputEvent({ type: 'mouseDown', ...other });
+    assert.equal(source.activeTab().id, first.id);
+    chrome.sendInputEvent({ type: 'mouseUp', ...other });
+    await until(() => source.snapshot().tabs.length === 1, 'middle-click closes the background tab');
+    assert.equal(source.activeTab().id, first.id);
     console.log('Tab overlap verified 55% swaps in both directions, unchanged DOM order while held, and the new-tab button returning after settling.');
   } finally {
     if (!window.isDestroyed()) window.close();

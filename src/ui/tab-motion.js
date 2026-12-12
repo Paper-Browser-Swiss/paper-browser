@@ -295,6 +295,8 @@ function createTabMotion(strip, send, restore) {
       grabX: event.clientX - box.left, grabY: event.clientY - box.top, lastTime: performance.now(),
       lastX: event.clientX, velocity: 0 };
     select.setPointerCapture(event.pointerId);
+    // A reorder captures the pointer on the strip and never clicks the original button.
+    if (!row.classList.contains('active')) send('select', drag.id);
   });
 
   strip.addEventListener('pointermove', (event) => {
