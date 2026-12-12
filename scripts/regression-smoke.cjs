@@ -364,3 +364,13 @@ checks[19] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
   assert.equal(await se('document.querySelector("[name=organization]").value'), 'Changed');
   assert.equal((await s.autofill.read()).name, 'Original');
 };
+
+checks[20] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+  const se = await settings('appearance');
+  for (const section of ['history', 'history', 'downloads']) {
+    await input(se, 'settings-query', 'theme');
+    act(section);
+    await until(() => se('!document.getElementById("' + section + '").hidden'));
+    assert.equal(await se('document.getElementById("settings-query").value'), '');
+  }
+};

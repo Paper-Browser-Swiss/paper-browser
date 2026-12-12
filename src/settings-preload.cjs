@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld('paper', {
   onState: (callback) => on('paper:state', callback),
   onProfileCleared: callback => on('paper:profile-cleared', callback),
   onHidden: (callback) => on('paper:settings-hidden', callback),
+  onClearSearch: (callback) => on('paper:clear-settings-search', callback),
   onFocusAbout: (callback) => on('paper:focus-about', callback),
   onSavedPasswords: (callback) => on('paper:saved-passwords', callback),
 });

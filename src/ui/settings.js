@@ -280,6 +280,7 @@
     profile.reset();
   }
 
+  window.paper.onClearSearch(settingsSearch.clear);
   window.paper.onFocusAbout(() => {
     settingsSearch.clear();
     byId('settings-content').scrollTop = 0;

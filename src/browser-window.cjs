@@ -1603,7 +1603,7 @@ async function createBrowserWindow(services, options = {}) {
     tab.addressRevision++;
   }
 
-  function showPanel(next) {
+  function showPanel(next, fromSettings = false) {
     const current = activeTab();
     if (!next) {
       if (!current?.sections) return;
@@ -1622,6 +1622,7 @@ async function createBrowserWindow(services, options = {}) {
     const page = settingsPage(next);
     if (!page || (privateMode && !privateSections.has(page.section))) return;
     const existing = current?.sections ? current : [...tabs.values()].find((tab) => tab.sections);
+    if (existing && !fromSettings) sendSettings('paper:clear-settings-search');
     if (existing && existing !== current) existing.returnTo = current?.id;
     const reuseBlank = !existing && current && !current.view && !current.url;
     const tab = existing || (reuseBlank ? current : addTab(undefined, false));
@@ -2404,7 +2405,7 @@ async function createBrowserWindow(services, options = {}) {
         if (panel === 'extensions') openExtension(value, action === 'extension-options' ? 'options' : 'popup'); break;
       case 'open-web-store': if (!privateMode && panel === 'extensions') addTab(WEB_STORE + '/'); break;
       case 'close-panel': if (panel === value) showPanel(''); break;
-      case 'settings-section': if (panel) showPanel(value); break;
+      case 'settings-section': if (panel) showPanel(value, true); break;
       case 'choose-wallpaper': case 'reset-wallpaper': void changeWallpaper(action); break;
       case 'setting': changeOption(value); break;
       case 'restart-graphics':
