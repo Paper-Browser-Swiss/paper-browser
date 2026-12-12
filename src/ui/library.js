@@ -154,8 +154,8 @@
     appendBatch();
   }
 
-  function renderHistory(items, readError) {
-    byId('clear-history').disabled = !items.length;
+  function renderHistory(items, readError, visits) {
+    byId('clear-history').disabled = !items.length && !visits.length;
     const empty = byId('history-empty');
     empty.hidden = Boolean(items.length);
     empty.textContent = t(readError ? 'Paper couldn’t read the saved search history.' : 'No searches yet.');
@@ -195,7 +195,7 @@
       if (favorites && !state.panel && !state.active.url && state.favorites) renderFavorites(state.favorites);
       if (history && state.panel === 'history' && (previous?.panel !== 'history' ||
           state.language !== previous.language || state.libraryRevision !== previous.libraryRevision)) {
-        renderHistory(state.searchHistory, state.libraryError);
+        renderHistory(state.searchHistory, state.libraryError, state.visitHistory);
       }
       if (state.panel !== 'bookmarks' && (state.panel || state.active.url) && editor.open) editor.close();
     },

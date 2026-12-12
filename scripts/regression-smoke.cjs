@@ -246,3 +246,15 @@ checks[11] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
   assert.equal(b.snapshot().tabs[104], 'paper://settings/history');
   assert.equal(s.guests.size, 0);
 };
+
+checks[12] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+  await nav(site + '/one');
+  const history = await settings('history');
+  assert.equal(lib.history.length, 0);
+  assert.equal(await history('document.getElementById("clear-history").disabled'), false);
+  await click(history, '#clear-history');
+  await dialogs.waitForDialog('Clear search history');
+  await dialogs.respond('Clear history');
+  await until(() => history('document.getElementById("clear-history").disabled'));
+  assert.equal(lib.pages.length, 0);
+};
