@@ -1873,6 +1873,7 @@ async function createBrowserWindow(services, options = {}) {
     try {
       saveSettings(settingsPath, { ...settings, searchEngine: engine });
       settings.searchEngine = engine;
+      services.configureOptions('searchEngine');
     } catch {
       notice('Paper couldn’t save your search preference.');
     }

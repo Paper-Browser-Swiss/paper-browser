@@ -229,6 +229,11 @@ async function start() {
         memoryTimer.unref();
       }
     }
+    if (['searchEngine', 'searchKeyword', 'customSearch'].includes(name)) {
+      for (const entry of windows.values()) {
+        if (entry.privateMode) entry.settings[name] = settings[name];
+      }
+    }
     if (name === 'language') {
       for (const entry of windows.values()) {
         if (entry.privateMode) entry.settings.language = settings.language;

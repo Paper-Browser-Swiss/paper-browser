@@ -661,3 +661,18 @@ checks[42] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
   await se('document.getElementById("compact-sections").value="appearance";document.getElementById("compact-sections").dispatchEvent(new Event("change"))');
   await until(() => se('!document.getElementById("appearance").hidden'));
 };
+
+checks[43] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+  const other = await open({ privateMode: true });
+  await settings('settings');
+  act('search-engine', 'bing');
+  await until(() => other.window.webContents.executeJavaScript('document.querySelector("#address").placeholder.includes("Bing")'));
+  act('setting', { name: 'customSearch', value: 'https://example.test/?q={query}' });
+  act('setting', { name: 'searchKeyword', value: 'test' });
+  act('search-engine', 'custom');
+  assert.equal(other.settings.searchEngine, 'custom');
+  assert.equal(other.settings.customSearch, 'https://example.test/?q={query}');
+  assert.equal(other.settings.searchKeyword, 'test');
+  assert.notEqual(other.settings.permissions, s.settings.permissions);
+  other.window.close();
+};
