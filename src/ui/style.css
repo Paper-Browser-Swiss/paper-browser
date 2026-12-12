@@ -349,6 +349,13 @@ input {
   outline: 0;
 }
 .address input { font-size: 13px; user-select: text; }
+@media (forced-colors: none) {
+  #address[data-prefix]:not(:focus) {
+    background-image: linear-gradient(to right, var(--muted) var(--prefix-width), var(--ink) var(--prefix-width));
+    background-clip: text;
+    color: transparent;
+  }
+}
 input::placeholder { color: var(--muted); opacity: 1; }
 #address::selection, #search::selection { background: #075ac8; color: #fff; }
 

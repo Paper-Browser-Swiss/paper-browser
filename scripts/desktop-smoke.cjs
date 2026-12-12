@@ -167,6 +167,11 @@ async function desktopChecks({ services, site, until, inspect }) {
       header.remove();
       return region;
     })()`), 'no-drag', 'webpage headers cannot capture clicks to move the browser');
+    await until(() => browser.window.webContents.executeJavaScript(`(() => {
+      const address = document.getElementById('address');
+      return address.value.startsWith('http://') && address.hasAttribute('data-prefix') &&
+        parseFloat(address.style.getPropertyValue('--prefix-width')) > 0;
+    })()`), 'the address field marks its scheme without changing the URL');
     const select = async (position) => {
       await browser.window.webContents.executeJavaScript(
         'document.querySelector(".tab:nth-child(' + position + ') .tab-select").click()');

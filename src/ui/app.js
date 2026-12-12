@@ -10,6 +10,27 @@ let formatCount;
 const act = (name, value) => window.paper.action(name, value);
 let currentState;
 let addressEdited = false;
+let displayedPrefix;
+function tintAddressPrefix() {
+  const prefix = !addressEdited && !currentState?.active.document &&
+    /^(?:https?|paper):\/\//i.exec(address.value)?.[0];
+  if (displayedPrefix === prefix) return;
+  displayedPrefix = prefix;
+  if (!prefix) {
+    address.style.removeProperty('--prefix-width');
+    address.removeAttribute('data-prefix');
+    return;
+  }
+  const measure = document.createElement('canvas').getContext('2d');
+  if (!measure) return;
+  measure.font = getComputedStyle(address).font;
+  address.style.setProperty('--prefix-width', measure.measureText(prefix).width + 'px');
+  address.setAttribute('data-prefix', '');
+}
+document.fonts.ready.then(() => {
+  displayedPrefix = undefined;
+  tintAddressPrefix();
+});
 let suggestionState;
 let inlineEdit;
 let lastSuggestionEdit = 0;
@@ -192,6 +213,7 @@ function render(state) {
   }
   const shownURL = state.settingsURL || active.document || active.url;
   if (!addressEdited && address.value !== shownURL) address.value = shownURL;
+  tintAddressPrefix();
   if (languageChanged || state.searchEngine !== previous?.searchEngine) {
     const engine = state.searchEngines.find(({ id }) => id === state.searchEngine && id !== 'custom');
     address.placeholder = engine ? t('Search {engine} or type a URL', { engine: engine.label }) : t('Search or type a URL');
@@ -430,9 +452,12 @@ for (const id of ['protection', 'extension-menu', 'menu']) {
   });
 }
 
-address.addEventListener('input', () => { addressEdited = true; });
+address.addEventListener('input', () => { addressEdited = true; tintAddressPrefix(); });
 address.addEventListener('focus', () => { if (!addressEdited) address.select(); });
-address.addEventListener('blur', () => { if (!addressEdited) address.scrollLeft = 0; });
+address.addEventListener('blur', () => {
+  if (!addressEdited) address.scrollLeft = 0;
+  tintAddressPrefix();
+});
 window.paper.onBlurAddress(() => {
   // The page and toolbar have separate documents, so page clicks can leave a DOM selection behind.
   if (document.activeElement !== address) return;
