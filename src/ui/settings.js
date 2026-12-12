@@ -330,6 +330,10 @@
       else if (control.type === 'radio') control.checked = control.value === value;
       else if (document.activeElement !== control) control.value = value || '';
     }
+    if (state.panel === 'performance') {
+      byId('graphics-status').textContent = state.graphics.status;
+      byId('graphics-restart').hidden = !state.graphics.restart;
+    }
     const filtering = Boolean(state.pendingFilter);
     refreshFilters.disabled = importFilters.disabled = filtering;
     refreshFilters.setAttribute('aria-busy', String(state.pendingFilter === 'filter-update'));

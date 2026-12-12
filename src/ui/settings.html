@@ -20,6 +20,7 @@
     <nav aria-label="Settings sections" id="settings-nav">
       <a href="/" data-section="settings" aria-current="page"><span class="glyph" aria-hidden="true">&#xE713;</span>General</a>
       <a href="/appearance" data-section="appearance" data-regular><span class="glyph" data-icon="appearance" aria-hidden="true">&#xE790;</span>Appearance</a>
+      <a href="/performance" data-section="performance" data-regular><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 19a10 10 0 1 1 16 0H4Z"/><path d="m12 13 5-5"/><circle cx="12" cy="13" r="1"/></svg>Performance</a>
       <a href="/privacy" data-section="privacy" data-regular><span class="glyph" data-icon="shield" aria-hidden="true">&#xEA18;</span>Privacy</a>
       <a href="/sites" data-section="sites"><span class="glyph" aria-hidden="true">&#xE774;</span>Site settings</a>
       <a href="/passwords" data-section="passwords" data-regular><span class="glyph" aria-hidden="true">&#xE8D7;</span>Passwords</a>
@@ -95,6 +96,18 @@
         <h2 class="group-heading">Websites</h2>
         <div class="settings-group">
           <label class="setting-line"><span>Website theme<small>Used by sites set to their system appearance.</small></span><select data-setting="websiteTheme"><option value="system">Match system</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+        </div>
+      </section>
+      <section id="performance" class="settings-pane" aria-labelledby="performance-title" hidden>
+        <header class="pane-heading"><h1 id="performance-title" tabindex="-1">Performance</h1></header>
+        <h2 class="group-heading">Graphics</h2>
+        <div class="settings-group">
+          <label class="setting-line" data-search-terms="gpu graphics acceleration"><span>Use hardware acceleration when available<small>Use your graphics processor to render pages and play video.</small></span><input type="checkbox" data-setting="hardwareAcceleration"></label>
+          <div class="setting-line"><span>Graphics status<small id="graphics-status" role="status"></small></span></div>
+          <div class="setting-line" id="graphics-restart" hidden>
+            <span>Restart to apply this change<small>Regular tabs will reopen. Private windows and unsaved edits will be lost.</small></span>
+            <button class="settings-button" type="button" data-action="restart-graphics">Restart Paper</button>
+          </div>
         </div>
       </section>
       <section id="privacy" class="settings-pane" aria-labelledby="privacy-title" hidden>

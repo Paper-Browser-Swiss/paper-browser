@@ -5,12 +5,13 @@ const { siteOrigin } = require('./site-permissions.cjs');
 const settingsOrigin = 'paper://settings';
 const sections = new Map([
   ['settings', ['/', 'Settings']], ['appearance', ['/appearance', 'Appearance']],
+  ['performance', ['/performance', 'Performance']],
   ['privacy', ['/privacy', 'Privacy']], ['sites', ['/sites', 'Site settings']], ['passwords', ['/passwords', 'Passwords']],
   ['autofill', ['/autofill', 'Autofill']], ['bookmarks', ['/bookmarks', 'Bookmarks']],
   ['history', ['/history', 'Search history']], ['downloads', ['/downloads', 'Downloads']],
   ['extensions', ['/extensions', 'Extensions']], ['about', ['/about', 'About Paper']],
 ]);
-const preferenceSections = new Set(['settings', 'appearance', 'privacy', 'passwords', 'about']);
+const preferenceSections = new Set(['settings', 'appearance', 'performance', 'privacy', 'passwords', 'about']);
 const privateSections = new Set(['settings', 'about', 'sites', 'site']);
 const assets = new Map([
   ['settings.css', 'text/css'], ['style.css', 'text/css'], ['themes.css', 'text/css'],

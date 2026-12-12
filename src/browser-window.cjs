@@ -43,7 +43,8 @@ const settingsActions = new Set(['settings-section', 'close-panel', 'setting', '
   'show-passwords', 'add-password', 'edit-password', 'remove-password', 'open-web-store', 'add-extension',
   'remove-extension', 'open-extension', 'extension-options', 'pin-extension', 'download-action',
   'choose-wallpaper', 'reset-wallpaper', 'site-settings', 'site-permission', 'site-reset', 'site-clear',
-  'default-browser', 'update-check', 'open-repository', 'report-issue', 'filter-import', 'filter-update', 'suggest-close']);
+  'default-browser', 'update-check', 'open-repository', 'report-issue', 'restart-graphics',
+  'filter-import', 'filter-update', 'suggest-close']);
 const storeInstalls = new Set();
 const isMac = process.platform === 'darwin';
 const repository = require('../package.json').homepage;
@@ -242,6 +243,7 @@ async function createBrowserWindow(services, options = {}) {
         ({ id, title, paperPage: !url || Boolean(sections) || source, favicon, audible, muted })),
       find: Boolean(find),
       options: panel ? {
+        hardwareAcceleration: settings.hardwareAcceleration !== false,
         theme: settings.theme || DEFAULT_THEME,
         themeMode: settings.themeMode || DEFAULT_THEME_MODE,
         websiteTheme: settings.websiteTheme || 'system',
@@ -279,6 +281,7 @@ async function createBrowserWindow(services, options = {}) {
       },
     };
     if (panel) {
+      if (panel === 'performance') state.graphics = services.graphicsStatus();
       if (panel === 'about') state.about = { repository, issues, chromium: process.versions.chrome, electron: process.versions.electron };
       const revision = panel === 'bookmarks' ? library.favoritesRevision : library.revision;
       const refresh = reset || sentPanel !== panel || sentPanelRevision !== revision;
@@ -2151,6 +2154,11 @@ async function createBrowserWindow(services, options = {}) {
       case 'settings-section': if (panel) showPanel(value); break;
       case 'choose-wallpaper': case 'reset-wallpaper': void changeWallpaper(action); break;
       case 'setting': changeOption(value); break;
+      case 'restart-graphics':
+        if (!privateMode && panel === 'performance' && services.graphicsStatus().restart) {
+          try { services.restartGraphics(); } catch { notice('Paper couldn’t restart. Please restart it manually.'); }
+        }
+        break;
       case 'filter-import': case 'filter-update': void protectionAction(action).catch((error) => notice(error.message)); break;
       case 'update-check': if (panel === 'about') void checkUpdate(); break;
       case 'open-repository': if (panel === 'about') addTab(repository); break;

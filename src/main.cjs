@@ -40,6 +40,21 @@ if (smokeTest) {
   app.commandLine.appendSwitch('host-resolver-rules', mappings.join(', '));
 }
 
+// Chromium must receive the saved graphics preference before app.ready.
+const settingsPath = path.join(app.getPath('userData'), 'settings.json');
+const settings = readSettings(settingsPath);
+const accelerationAtLaunch = settings.hardwareAcceleration !== false;
+if (!accelerationAtLaunch) app.disableHardwareAcceleration();
+let graphics = 'Checking graphics…';
+app.on('gpu-info-update', () => {
+  const status = app.getGPUFeatureStatus().gpu_compositing;
+  const next = !app.isHardwareAccelerationEnabled() ? 'Hardware acceleration is off' :
+    status?.startsWith('enabled') ? 'Hardware acceleration is active' : 'Using software rendering';
+  if (graphics === next) return;
+  graphics = next;
+  services?.publishAll();
+});
+
 function lockLocalSession(partition, { decodeImages, wallpaper } = {}) {
   const local = session.fromPartition(partition);
   local.webRequest.onBeforeRequest({ urls: ['<all_urls>'] }, ({ url, resourceType }, respond) =>
@@ -78,8 +93,6 @@ async function start() {
     ]));
   }
   const directory = app.getPath('userData');
-  const settingsPath = path.join(directory, 'settings.json');
-  const settings = readSettings(settingsPath);
   const temp = app.getPath('temp');
   const updates = new Updates(temp, { openProgress: (job) => createUpdateWindow(job, settings) });
   if (updates.supported && !smokeTest) void cleanUpdateWindows(temp);
@@ -193,6 +206,15 @@ async function start() {
       return volatile;
     },
     savePreferences(value) { saveSettings(settingsPath, value); },
+    graphicsStatus: () => ({ status: graphics, restart: (settings.hardwareAcceleration !== false) !== accelerationAtLaunch }),
+    restartGraphics() {
+      if (quitting || !services.graphicsStatus().restart) return;
+      const rollback = services.prepareUpdateRestart();
+      try {
+        app.relaunch({ args: app.isPackaged ? [] : [app.getAppPath()] });
+        app.quit();
+      } catch (error) { rollback(); throw error; }
+    },
     prepareUpdateRestart() {
       writeJSON(pendingLinks, { windows: snapshots() });
       return () => recoverStartupLinks(pendingLinks);

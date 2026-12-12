@@ -102,6 +102,18 @@ async function desktopChecks({ services, site, until, inspect }) {
     await until(() => settings.visible('settings'), 'trusted Settings page');
     assert.equal(await settings.inspect(font), 1);
     assert.equal(await settings.inspect('Boolean(document.querySelector("[data-windows]"))'), windows);
+    await settings.select('performance');
+    const gpu = '[data-setting="hardwareAcceleration"]';
+    const restartVisible = () => settings.inspect('!document.getElementById("graphics-restart").hidden');
+    assert.equal(await settings.inspect(`document.querySelector('${gpu}').checked`), true);
+    await until(() => settings.inspect('!document.getElementById("graphics-status").textContent.startsWith("Checking")'),
+      'live graphics status');
+    assert.equal(await restartVisible(), false);
+    await settings.click(gpu);
+    await until(restartVisible, 'restart available after graphics preference change');
+    assert.equal(JSON.parse(fs.readFileSync(services.settingsPath)).hardwareAcceleration, false);
+    await settings.click(gpu);
+    await until(async () => !await restartVisible(), 'undoing the change removes the restart button');
     services.library.importFavorites(Array.from({ length: 145 }, (_, i) => ({
       title: 'Bookmark ' + i, url: 'https://site' + i + '.example/',
     })));
