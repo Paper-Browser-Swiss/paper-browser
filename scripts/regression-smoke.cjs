@@ -477,3 +477,12 @@ checks[28] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
     assert.equal(await execute('document.getElementById("favorite-name").value'), '');
   }
 };
+
+checks[29] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+  await settings('appearance');
+  const original = await address();
+  assert.ok(original.startsWith('paper://settings/'));
+  await input(ux, 'address', 'unfinished');
+  await ux('document.getElementById("address").dispatchEvent(new KeyboardEvent("keydown",{key:"Escape"}))');
+  assert.equal(await address(), original);
+};

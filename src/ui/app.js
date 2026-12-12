@@ -404,7 +404,8 @@ function bindSearch(form, input, anchor = form) {
       renderSuggestions(null);
     } else if (event.key === 'Escape' && input === address) {
       addressEdited = false;
-      address.value = currentState?.panel ? '' : currentState?.active.url || '';
+      address.value = currentState?.settingsURL || currentState?.active.document || currentState?.active.url || '';
+      tintAddressPrefix();
       address.blur();
     }
   });
