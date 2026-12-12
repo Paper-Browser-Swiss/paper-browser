@@ -192,6 +192,14 @@
     settingsSearch.clear();
     act('settings-section', link.dataset.section);
   });
+  const repository = byId('paper-repository');
+  function openRepository(event) {
+    if (event.type === 'auxclick' && event.button !== 1) return;
+    event.preventDefault();
+    act('open-repository');
+  }
+  repository.addEventListener('click', openRepository);
+  repository.addEventListener('auxclick', openRepository);
   for (const button of document.querySelectorAll('[data-action]')) {
     button.addEventListener('click', () => act(button.dataset.action));
   }
@@ -376,6 +384,7 @@
         control.dataset.extensionAction === focusedAction)?.focus();
     }
     byId('paper-version').textContent = 'Version ' + state.version;
+    if (state.repository) repository.href = state.repository;
     byId('paper-beta-note').hidden = !state.version.includes('-beta.');
     window.paperLibrary.render(state, previous);
     settingsSearch.update(state);

@@ -43,9 +43,10 @@ const settingsActions = new Set(['settings-section', 'close-panel', 'setting', '
   'show-passwords', 'add-password', 'edit-password', 'remove-password', 'open-web-store', 'add-extension',
   'remove-extension', 'open-extension', 'extension-options', 'pin-extension', 'download-action',
   'choose-wallpaper', 'reset-wallpaper', 'site-settings', 'site-permission', 'site-reset', 'site-clear',
-  'default-browser', 'update-check', 'filter-import', 'filter-update', 'suggest-close']);
+  'default-browser', 'update-check', 'open-repository', 'filter-import', 'filter-update', 'suggest-close']);
 const storeInstalls = new Set();
 const isMac = process.platform === 'darwin';
+const repository = require('../package.json').homepage;
 const tabStripLeft = isMac ? 80 : 0;
 const uiPath = path.join(__dirname, 'ui', 'index.html');
 const uiURL = pathToFileURL(uiPath).href;
@@ -277,6 +278,7 @@ async function createBrowserWindow(services, options = {}) {
       },
     };
     if (panel) {
+      if (panel === 'about') state.repository = repository;
       const revision = panel === 'bookmarks' ? library.favoritesRevision : library.revision;
       const refresh = reset || sentPanel !== panel || sentPanelRevision !== revision;
       sendSettings('paper:state', {
@@ -1351,12 +1353,18 @@ async function createBrowserWindow(services, options = {}) {
       { label: 'Extensions', enabled: !privateMode, click: () => showPanel('extensions') },
       { label: 'About Paper', click: () => dialogs.show({
         title: 'About Paper',
+        message: 'Paper is an open-source project.',
         detail: app.getVersion().includes('-beta.') ? 'Paper is in beta.' : '',
         rows: [
           ['Paper', app.getVersion()],
           ['Chromium', process.versions.chrome],
           ['Electron', process.versions.electron],
         ],
+        buttons: ['View on GitHub', 'Done'],
+        cancelId: 1,
+        defaultId: 1,
+      }).then(({ response }) => {
+        if (response === 0 && !closing) addTab(repository);
       }) },
       { type: 'separator' },
       { label: 'Exit', click: () => app.quit() },
@@ -1747,7 +1755,7 @@ async function createBrowserWindow(services, options = {}) {
   async function checkUpdate() {
     if (privateMode || checkingUpdate) return;
     if (!services.updates.supported) {
-      await shell.openExternal('https://github.com/Paper-Browser-Swiss/paper-browser/releases')
+      await shell.openExternal(repository + '/releases')
         .catch(() => notice('Paper couldn’t open the releases page.'));
       return;
     }
@@ -2153,6 +2161,7 @@ async function createBrowserWindow(services, options = {}) {
       case 'setting': changeOption(value); break;
       case 'filter-import': case 'filter-update': void protectionAction(action).catch((error) => notice(error.message)); break;
       case 'update-check': if (panel === 'about') void checkUpdate(); break;
+      case 'open-repository': if (panel === 'about') addTab(repository); break;
       case 'hide-element': void hideElement(tab).catch(() => {}); break;
       case 'clear-site': void clearSite(siteOrigin(tab?.url), tab); break;
       case 'passkeys':

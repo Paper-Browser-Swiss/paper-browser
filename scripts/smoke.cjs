@@ -536,6 +536,8 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
     }
     await menuItem('About Paper');
     const about = await panels.waitForDialog('About Paper');
+    assert.equal(about.message, 'Paper is an open-source project.');
+    assert.equal(about.focused, 'Done');
     assert.equal(about.rows.Paper, app.getVersion());
     if (app.getVersion().includes('-beta.')) assert.equal(about.detail, 'Paper is in beta.');
     assert.equal(about.rows.Chromium, process.versions.chrome);

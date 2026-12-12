@@ -86,6 +86,8 @@ async function desktopChecks({ services, site, until, inspect }) {
     await reloaded;
     await until(() => settings.inspect('document.querySelectorAll("#visited-pages li").length > 0'), 'history after reload');
     await settings.select('about');
+    assert.match(await settings.inspect('document.querySelector("#about header").textContent'), /open-source project/);
+    assert.equal(await settings.inspect('document.querySelector("#paper-repository").href'), require('../package.json').homepage);
     assert.equal(await settings.inspect(`document.querySelector('[data-action="update-check"]').textContent`),
       windows ? 'Check for update' : 'View releases');
     const settingsPage = browser.window.contentView.children.find(view =>
