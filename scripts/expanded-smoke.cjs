@@ -115,6 +115,7 @@ async function expandedChecks({ services, window, activeTab, inspect, site, unti
     await panels.waitForDialog('Paper menu');
     await until(() => inspect('document.querySelector("#extension-menu").ariaExpanded === "true"'), 'the extension menu shows its open state');
     const menu = panels.view().webContents;
+    assert.equal(await menu.executeJavaScript('document.activeElement.id'), 'sheet-actions', 'no extension selected on open');
     const menuRow = (name) => `[...document.querySelectorAll('.extension-menu-row')].find(
       row => row.querySelector('.extension-menu-main').dataset.label === ${JSON.stringify(name)})`;
     const realRow = menuRow(extension.name);

@@ -30,6 +30,7 @@ function toolbarMenuChecks(window, until, click) {
     await openToolbarButton(window, until, click, '#menu');
     await until(() => view()?.webContents.executeJavaScript('Boolean(document.querySelector("dialog.menu[open]"))'),
       'in-window Paper menu');
+    assert.equal(await execute('document.activeElement.id'), 'sheet-actions', 'no command selected on open');
     assert.equal(await execute(`(() => {
       const box = document.querySelector('dialog').getBoundingClientRect();
       return box.left >= 8 && box.right <= innerWidth - 8 && box.top >= 0 && box.bottom <= innerHeight;

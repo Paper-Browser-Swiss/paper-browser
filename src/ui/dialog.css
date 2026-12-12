@@ -156,6 +156,7 @@ dialog.protection-panel { padding: 15px; border-radius: 10px; }
   .protection-panel:not([data-pointer-focus]) button:focus-visible { outline-color: Highlight; }
 }
 .menu #sheet-actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; margin: 0; }
+.menu #sheet-actions:focus { outline: none; }
 .menu #sheet-actions button {
   display: flex;
   align-items: center;

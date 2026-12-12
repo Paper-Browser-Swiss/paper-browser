@@ -56,6 +56,8 @@ Place temporary browser notifications in the bottom-left corner of the window. P
 
 Inspect every new or changed icon by eye at its shipped size, inside its actual control and alongside neighboring icons. Check light and dark surfaces, the relevant Windows display scales, and every distinct state, including selected, disabled, muted, and fallback icons. Use the visible shape and its visual weight to judge the center. Use image bounds and font metrics as a starting point. Adjust the glyph inside its box and keep the control, hit target, and focus ring in place. Check website favicons in their display frame and preserve the site's artwork. [Segoe Fluent Icons](https://learn.microsoft.com/en-us/windows/apps/design/iconography/segoe-fluent-icons-font)
 
+Menus open with focus on the menu itself. Pointer hover highlights only the row under the pointer. The first Down or Up key selects the first or last enabled command, respectively. Preserve keyboard focus when refreshing a pinned extension.
+
 ## Mark and type
 
 Paper’s Compact mark is an upward-right plane with a broad fold. The larger filled silhouette keeps the two wings distinct at taskbar sizes. The Windows executable, installer, shortcuts and running windows always use the blue body (`#2878F1`) and cyan upper wing (`#80CCFF`), even after a theme change. The start page pairs the themed mark with the upright Paper wordmark. Settings, Paper’s own tabs and notices use the themed plane alone. [Windows app icons](https://learn.microsoft.com/en-us/windows/apps/design/style/iconography/app-icon-design)

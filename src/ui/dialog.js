@@ -63,7 +63,7 @@ sheet.addEventListener('keydown', (event) => {
   const direction = { ArrowDown: 1, ArrowUp: -1, Home: -Infinity, End: Infinity }[event.key];
   if (direction !== undefined && buttons.length) {
     event.preventDefault();
-    const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 :
+    const next = event.key === 'Home' ? 0 : event.key === 'End' || (active < 0 && direction < 0) ? buttons.length - 1 :
       (active + direction + buttons.length) % buttons.length;
     buttons[next].focus();
   } else if (event.key === 'ArrowRight' && row && row.lastElementChild !== focused) {
@@ -83,7 +83,7 @@ sheet.addEventListener('keydown', (event) => {
   }
 });
 
-function showMenuLevel(focusLabel, focusAction) {
+function showMenuLevel(focusLabel, focusAction, enterSubmenu = false) {
   const { entries, title } = menuLevels.at(-1);
   byId('sheet-title').textContent = title;
   actions.replaceChildren();
@@ -93,7 +93,10 @@ function showMenuLevel(focusLabel, focusAction) {
     back.className = 'menu-back';
     back.append(menuGlyph('\uE76B'), document.createTextNode(title));
     back.setAttribute('aria-label', 'Back from ' + title);
-    back.addEventListener('click', () => showMenuLevel(menuLevels.pop().trigger));
+    back.addEventListener('click', (event) => {
+      const { trigger } = menuLevels.pop();
+      showMenuLevel(event.detail === 0 ? trigger : undefined);
+    });
     actions.append(back);
   }
   for (const { label, type, enabled, accelerator, checked, children, action, pin, icon } of entries) {
@@ -119,10 +122,10 @@ function showMenuLevel(focusLabel, focusAction) {
       item.setAttribute('aria-checked', String(checked));
     } else item.setAttribute('role', 'menuitem');
     if (children) item.setAttribute('aria-haspopup', 'menu');
-    item.addEventListener('click', () => {
+    item.addEventListener('click', (event) => {
       if (children) {
         menuLevels.push({ entries: children, title: item.dataset.label, trigger: item.dataset.label });
-        showMenuLevel();
+        showMenuLevel(undefined, undefined, event.detail === 0 && item.matches(':focus-visible'));
       } else if (Number.isInteger(action)) choose(action);
     });
     if (pin) {
@@ -147,11 +150,15 @@ function showMenuLevel(focusLabel, focusAction) {
       actions.append(row);
     } else actions.append(item);
   }
+  // Keep the menu itself focused until the user chooses a row with the keyboard.
+  actions.tabIndex = -1;
+  actions.autofocus = true;
   if (!sheet.open) sheet.showModal();
   const buttons = [...actions.querySelectorAll('button:enabled')];
   const target = focusAction ? buttons.find(({ dataset }) => dataset.menuAction === focusAction) :
     focusLabel ? buttons.find(({ dataset }) => dataset.label === focusLabel) : undefined;
-  (target || buttons[0])?.focus({ preventScroll: Boolean(focusAction) });
+  (target || (enterSubmenu && buttons.find(button => button.dataset.label)) || actions)
+    .focus({ preventScroll: Boolean(focusAction) });
 }
 
 function renderProtection(protection, isNew) {
@@ -186,11 +193,16 @@ function renderZoom(content, isNew) {
 
 window.paperDialog.onContent((content) => {
   const isNew = content.token !== current?.token;
-  const focusAction = !isNew && document.activeElement?.dataset.menuAction;
+  const focusAction = !isNew && document.activeElement?.matches(':focus-visible') && document.activeElement.dataset.menuAction;
   current = content;
   document.documentElement.dataset.theme = content.theme;
   sheet.style.setProperty('--tab-row-height', `${content.top}px`);
   sheet.classList.toggle('menu', Boolean(content.menu || content.protection));
+  if (!content.menu) {
+    actions.removeAttribute('role');
+    actions.removeAttribute('tabindex');
+    actions.autofocus = false;
+  }
   sheet.classList.toggle('protection-panel', Boolean(content.protection));
   sheet.classList.toggle('site-panel', Boolean(content.siteInfo));
   sheet.classList.toggle('zoom-panel', Boolean(content.zoom));
@@ -228,7 +240,6 @@ window.paperDialog.onContent((content) => {
     showMenuLevel(undefined, focusAction);
     return;
   }
-  actions.removeAttribute('role');
   fields.replaceChildren(...(content.fields || []).map(({ label, value, maxLength, required, password }, index) => {
     const wrapper = document.createElement('div');
     const where = document.createElement('label');

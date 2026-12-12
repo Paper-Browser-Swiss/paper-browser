@@ -415,6 +415,11 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
     ctrlWheel(ui, 320, 280, 30);
     for (const type of ['keyDown', 'keyUp']) ui.sendInputEvent({ type, keyCode: '-', modifiers: ['control'] });
     await menu.open();
+    for (const [key, label] of [['ArrowUp', 'Exit'], ['ArrowDown', 'New tab']]) {
+      await menu.execute(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {
+        key: '${key}', bubbles: true, cancelable: true }))`);
+      assert.equal(await menu.execute('document.activeElement.dataset.label'), label);
+    }
     await menu.select('Page');
     for (const label of ['Zoom in', 'Zoom out', 'Reset zoom']) assert.equal(await menu.enabled(label), false);
     await panels.escape();
