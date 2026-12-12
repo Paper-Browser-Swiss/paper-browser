@@ -462,9 +462,42 @@ async function createBrowserWindow(services, options = {}) {
     selectTab(tab.id);
   }
 
-  function closeTab(id, { replace = true, redraw = true, index } = {}) {
+  function requestTabClose(tab) {
+    const page = contents(tab);
+    if (tab.closePending) return;
+    tab.closePending = true;
+    const id = tab.id;
+    const finish = () => {
+      if (tabs.get(id) !== tab) return;
+      guests.delete(pageId);
+      tab.detach();
+      delete tab.view;
+      closeTab(id, { confirmed: true });
+    };
+    const pageId = page.id;
+    const stay = () => {
+      page.off('destroyed', finish);
+      tab.closePending = false;
+      if (closing || tabs.get(id) !== tab) return;
+      selectTab(id);
+      const revision = tab.navigation;
+      void dialogs.show({ title: 'Leave this page?', message: 'Changes you made may not be saved.',
+        buttons: ['Stay', 'Leave'], cancelId: 0 }).then(({ response }) => {
+        if (response === 1 && tabs.get(id) === tab && revision === tab.navigation) closeTab(id, { confirmed: true });
+      });
+    };
+    page.once('will-prevent-unload', stay);
+    page.once('destroyed', finish);
+    page.close({ waitForBeforeUnload: true });
+  }
+
+  function closeTab(id, { replace = true, redraw = true, index, confirmed = false } = {}) {
     const tab = tabs.get(id);
     if (!tab) return;
+    if (replace && !confirmed && !clearing && tab.view && tab.interacted && !contents(tab).isDestroyed()) {
+      requestTabClose(tab);
+      return;
+    }
     if (tabCard.current?.id === id) tabCard.hide();
     clearLoginAttempt(tab);
     if (replace && tabs.size === 1) {
@@ -498,7 +531,7 @@ async function createBrowserWindow(services, options = {}) {
   function releaseInactiveTabs(now = Date.now()) {
     if (privateMode || !settings.memorySaver || closing || clearing || savingPage || tabWindowDrag) return;
     for (const tab of tabs.values()) {
-      if (tab.id === activeId || now - tab.lastActive < 30 * 60_000 || tab.suspending || !tab.committed ||
+      if (tab.closePending || tab.id === activeId || now - tab.lastActive < 30 * 60_000 || tab.suspending || !tab.committed ||
           tab.error || tab.loading || tab.source || tab.documentURL || !webURL(tab.url) || tab.edited || tab.loginAttempt ||
           tab.hasSubmission || tab.popupCount || tab.downloadCount || tab.mediaAccess || tab.playing || tab.audible ||
           tab.fullscreen || tab.muted) continue;
@@ -660,6 +693,7 @@ async function createBrowserWindow(services, options = {}) {
       page.setZoomFactor(scale);
       setNavigation(tab, url, false);
       tab.edited = false;
+      tab.interacted = false;
       tab.playing = false;
       if (tab.source) return;
       tab.previousPasswordDocument = tab.passwordDocument;
@@ -726,7 +760,9 @@ async function createBrowserWindow(services, options = {}) {
     on('focus', () => {
       if (tab.id === activeId && attached === tab.view) dismissSearchSuggestions();
     });
+    on('before-input-event', (_event, input) => { if (input.type === 'keyDown') tab.interacted = true; });
     on('before-mouse-event', (_event, mouse) => {
+      if (mouse.type === 'mouseDown') tab.interacted = true;
       if (mouse.type === 'mouseDown' && tab.id === activeId && attached === tab.view) dismissSearchSuggestions();
     });
     on('zoom-changed', (_event, direction) => tab.zoomFromWheel(direction === 'in' ? 1 : -1));
@@ -1031,7 +1067,7 @@ async function createBrowserWindow(services, options = {}) {
   }
 
   function transferTab(tab, target, replaceBlank, focus, before = null, tabHandoff) {
-    if (closing || tab.suspending || !target || target === api || target.window.isDestroyed() || target.browsing !== browsing ||
+    if (closing || tab.closePending || tab.suspending || !target || target === api || target.window.isDestroyed() || target.browsing !== browsing ||
         tabs.get(tab.id) !== tab || tab.fullscreen) return false;
     const id = tab.id;
     if (id === activeId) {

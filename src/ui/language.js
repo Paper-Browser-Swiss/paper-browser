@@ -1,6 +1,10 @@
 // Shared by the browser process and Paper's own isolated UI documents.
 (() => {
   const german = {
+    "Leave this page?": "Diese Seite verlassen?",
+    "Changes you made may not be saved.": "Deine Änderungen werden möglicherweise nicht gespeichert.",
+    "Stay": "Bleiben",
+    "Leave": "Verlassen",
     "(optional)": "(optional)",
     "A filter source returned an invalid list.": "Eine Filterquelle hat eine ungültige Liste geliefert.",
     "A login for this website already uses that username. Choose a different username.": "Dieser Benutzername wird für diese Website bereits verwendet. Wähle einen anderen Benutzernamen.",

@@ -99,3 +99,21 @@ checks[1] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settin
   assert.deepEqual(b.snapshot(), { tabs: ['paper://settings/appearance', '', 'http://www.paper.test:1/from-mail'], activeIndex: 2 });
   assert.equal(s.allWindows()[1].snapshot().tabs[0], 'paper://settings/about');
 };
+
+checks[2] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+  act('new');
+  await nav(site + '/edit');
+  win.show();
+  win.focus();
+  await js('document.getElementById("draft").focus(); window.onbeforeunload = e => {e.preventDefault();e.returnValue=true}; true');
+  await page().insertText('draft');
+  await until(() => tab().edited);
+  key(page(), 'W', ['control']);
+  await dialogs.waitForDialog('Leave this page?');
+  await dialogs.respond('Stay');
+  assert.equal(await js('document.getElementById("draft").value'), 'draft');
+  act('close');
+  await dialogs.waitForDialog('Leave this page?');
+  await dialogs.respond('Leave');
+  await until(() => b.snapshot().tabs.length === 1);
+};

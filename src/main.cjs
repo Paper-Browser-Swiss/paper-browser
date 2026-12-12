@@ -315,7 +315,7 @@ async function start() {
   ipcMain.on('paper:ready', (event) => caller(event)?.publish(undefined, true));
   ipcMain.on('paper:document-edited', (event) => {
     const tab = guests.get(event.sender.id);
-    if (tab) tab.edited = true;
+    if (tab) tab.edited = tab.interacted = true;
   });
   ipcMain.on('paper:action', (event, name, value) => caller(event)?.perform(name, value));
   const settingsCaller = (event) => [...windows.values()].find((entry) => entry.trustedSettings(event));
