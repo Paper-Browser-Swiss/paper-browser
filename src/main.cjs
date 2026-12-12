@@ -40,6 +40,7 @@ protocol.registerSchemesAsPrivileged([
   { scheme: 'paper', privileges: { standard: true, secure: true } },
 ]);
 if (smokeTest) {
+  process.on('uncaughtException', error => { console.error(error); app.exit(1); });
   app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'paper-smoke-')));
   app.commandLine.appendSwitch('no-proxy-server');
   const mappings = ['MAP *.paper.test 127.0.0.1', 'MAP 360tag.net 127.0.0.1', 'MAP ad.doubleclick.net 127.0.0.1'];

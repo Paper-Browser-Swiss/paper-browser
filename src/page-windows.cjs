@@ -86,8 +86,14 @@ function installPageWindows(page, tab, on, preferences, openTab) {
         // Let Chromium keep the native WindowProxy, opener messaging and form submission.
         return { action: 'allow', overrideBrowserWindowOptions: popupOptions(tab.owner(), features, preferences) };
       }
-    } else if (!postBody && webURL(url) && ['foreground-tab', 'background-tab'].includes(disposition)) {
-      openTab(url, disposition === 'foreground-tab');
+    } else if (webURL(url) && ['foreground-tab', 'background-tab'].includes(disposition)) {
+      const foreground = disposition === 'foreground-tab';
+      if (postBody) {
+        if (permissionValue(tab.settings, tab.siteOrigin, 'popups') === 'block') return { action: 'deny' };
+        // Chromium owns the request, including multipart data and the opener relationship.
+        return { action: 'allow', outlivesOpener: true, createWindow: options => openTab(url, foreground, options.webContents) };
+      }
+      openTab(url, foreground);
     }
     return { action: 'deny' };
   });

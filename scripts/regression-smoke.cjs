@@ -21,6 +21,12 @@ async function checkRegression({ services: s, window: win, activeTab: tab }) {
   const profile = app.getPath('userData');
   assert.ok(!app.isPackaged && profile.includes('paper-smoke-') && lib.file.startsWith(profile));
   const server = http.createServer((req, res) => {
+    if (req.url === '/submit') {
+      let body = '';
+      req.on('data', chunk => { body += chunk; });
+      req.on('end', () => res.end(req.method === 'POST' && body === 'sample=ok' ? '<title>Received</title>OK' : 'failed'));
+      return;
+    }
     if (req.url.includes('favicon')) { res.writeHead(404); return res.end(); }
     if (req.url === '/204') { res.writeHead(204); return res.end(); }
     if (req.url === '/file') {
@@ -266,4 +272,12 @@ checks[13] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
   await js('document.querySelector("#link").click()');
   await until(async () => page().getURL() === site + '/next' && await address() === site + '/next');
   assert.equal(tab().url, await address());
+};
+
+checks[14] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+  await nav(site + '/form');
+  await js(`document.body.innerHTML = '<form method="post" target="_blank" action="/submit">' +
+    '<input name="sample" value="ok"><button>Send</button></form>';document.querySelector('button').click()`);
+  await until(() => b.snapshot().tabs.length === 2 && tab().committed && tab().title === 'Received', 'native new-tab POST');
+  assert.equal(page().getURL(), site + '/submit');
 };

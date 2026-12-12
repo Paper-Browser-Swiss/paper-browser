@@ -661,8 +661,9 @@ async function createBrowserWindow(services, options = {}) {
     publish();
   }
 
-  function createView(tab, existingView) {
+  function createView(tab, existingView, webContents) {
     const view = existingView || new WebContentsView({
+      ...(webContents && { webContents }),
       // Let Electron run the wheel preload in iframes under the same sandbox and context isolation.
       webPreferences: { ...tabSettings, nodeIntegrationInSubFrames: true, session: browsing, plugins: true,
         devTools: !privateMode, ...(!privateMode && { preload: path.join(__dirname, 'password-forms.cjs') }) },
@@ -688,8 +689,14 @@ async function createBrowserWindow(services, options = {}) {
     tab.owner = () => window;
     tab.showDialog = (options) => dialogs.show(options);
     tab.fail = (url, message) => markFailed(tab, url, message);
-    installPageWindows(page, tab, on, { ...tabSettings, session: browsing }, (url, foreground) => {
-      addTab(url, foreground && tab.id === activeId && !dialogs.isOpen);
+    installPageWindows(page, tab, on, { ...tabSettings, session: browsing }, (url, foreground, nativePost) => {
+      const activate = foreground && tab.id === activeId && !dialogs.isOpen;
+      if (!nativePost) return addTab(url, activate);
+      const child = addTab(undefined, false);
+      child.view = createView(child, undefined, nativePost);
+      setNavigation(child, url);
+      if (activate) selectTab(child.id);
+      return contents(child);
     });
     on('will-frame-navigate', (event) => {
       if (event.isMainFrame && (tab.source || !canNavigate(tab, event.url))) event.preventDefault();
