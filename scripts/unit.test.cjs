@@ -10,6 +10,7 @@ const { addressTarget, resolveAddress, searchTarget, webURL } = require('../src/
 const { readSettings, saveSettings } = require('../src/settings.cjs');
 const { passwordOrigin, validLogin } = require('../src/password-vault.cjs');
 const { Library } = require('../src/library.cjs');
+const { TabAudio } = require('../src/tab-audio.cjs');
 const { PagePreloader, preloadTarget } = require('../src/page-preload.cjs');
 const { Taskbar, taskbarCommand } = require('../src/taskbar.cjs');
 const { parseSettingsURL, settingsPage } = require('../src/settings-pages.cjs');
@@ -23,6 +24,68 @@ const { compileThreatFilter, phishingDomains } = require('../src/protection.cjs'
 const { Updates, verifyManifest } = require('../src/updates.cjs');
 const { fetchAsset } = require('../src/network-asset.cjs');
 const { readBookmarks, writeBookmarks, readLogins } = require('../src/transfer.cjs');
+
+test('tab audio survives silence and waits ten seconds after the last player pauses', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const audio = new TabAudio();
+  const changes = [];
+  audio.changed = () => changes.push(audio.visible);
+  const main = { isDestroyed: () => false };
+  const embedded = { isDestroyed: () => false };
+  audio.playback(main, true);
+  audio.sound(true);
+  audio.sound(false);
+  t.mock.timers.tick(60_000);
+  audio.playback(embedded, true);
+  audio.playback(main, false);
+  t.mock.timers.tick(60_000);
+  assert.deepEqual(changes, [true]);
+  audio.playback(embedded, false);
+  t.mock.timers.tick(9_999);
+  assert.equal(audio.active, false);
+  assert.equal(audio.visible, true);
+  audio.playback(main, true);
+  t.mock.timers.tick(60_000);
+  assert.deepEqual(changes, [true]);
+  audio.playback(main, false);
+  t.mock.timers.tick(10_000);
+  assert.deepEqual(changes, [true, false]);
+});
+
+test('tab audio handles detached frames, standalone sound and navigation during the grace period', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const audio = new TabAudio();
+  const changes = [];
+  audio.changed = () => changes.push(audio.visible);
+  const frame = { isDestroyed: () => false };
+  audio.playback(frame, true);
+  frame.detached = true;
+  audio.paused();
+  t.mock.timers.tick(10_000);
+  assert.deepEqual(changes, [true, false]);
+  audio.sound(true);
+  audio.sound(false);
+  t.mock.timers.tick(5_000);
+  assert.equal(audio.visible, true);
+  audio.reset();
+  assert.equal(audio.visible, false);
+  audio.sound(true);
+  t.mock.timers.tick(10_000);
+  assert.deepEqual(changes, [true, false, true, true]);
+});
+
+test('audio from players outside the document stays visible through quiet passages', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const audio = new TabAudio();
+  audio.changed = () => {};
+  audio.sound(true, true);
+  audio.sound(false, true);
+  t.mock.timers.tick(30_000);
+  assert.equal(audio.visible, true);
+  audio.paused();
+  t.mock.timers.tick(10_000);
+  assert.equal(audio.visible, false);
+});
 
 test('the address bar uses HTTPS by default and recognizes explicit HTTP', () => {
   assert.equal(addressTarget('example.org/docs'), 'https://example.org/docs');

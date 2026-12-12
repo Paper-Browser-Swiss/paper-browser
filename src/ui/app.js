@@ -125,7 +125,7 @@ function syncTabs(state) {
     view.favicon.hidden = !siteIcon;
     if (siteIcon && view.favicon.getAttribute('src') !== siteIcon) view.favicon.src = siteIcon;
     if (!siteIcon && view.favicon.hasAttribute('src')) view.favicon.removeAttribute('src');
-    view.mute.hidden = !tab.audible && !tab.muted;
+    view.mute.hidden = !tab.showAudio && !tab.muted;
     view.mute.title = t(tab.muted ? 'Unmute tab' : 'Mute tab');
     view.mute.setAttribute('aria-label', view.mute.title);
     view.muteIcon.textContent = tab.muted ? '\uE74F' : '\uE767';

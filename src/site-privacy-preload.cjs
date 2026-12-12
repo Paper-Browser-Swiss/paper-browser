@@ -3,6 +3,39 @@ const { contextBridge, ipcRenderer, webFrame } = require('electron');
 // A site's installed-app title bar must never turn part of Paper's page view into a window handle.
 webFrame.insertCSS('*, *::before, *::after { -webkit-app-region: none !important; }', { cssOrigin: 'user' });
 
+// Report a single playback flag per frame. Decoded audio includes silent samples,
+// while a video-only stream never produces audio bytes.
+if (location.protocol === 'https:' || location.protocol === 'http:' || location.protocol === 'about:') {
+  const players = new Set();
+  function update(event) {
+    const player = event.target;
+    if (!event.isTrusted || !(player instanceof HTMLMediaElement)) return;
+    const active = !player.paused && !player.ended && !player.error && event.type !== 'emptied' &&
+      (player.webkitAudioDecodedByteCount > 0 || player.audioTracks?.length ||
+        player.srcObject?.getAudioTracks?.().some(track => track.readyState === 'live'));
+    if (Boolean(active) === players.has(player)) return;
+    if (active) {
+      players.add(player);
+      // Removing a player can deliver its pause after it has left the document.
+      player.addEventListener('pause', update);
+      if (players.size === 1) ipcRenderer.send('paper:audio-playback', true);
+    } else {
+      players.delete(player);
+      player.removeEventListener('pause', update);
+      if (!players.size) ipcRenderer.send('paper:audio-playback', false);
+    }
+  }
+  for (const type of ['playing', 'timeupdate', 'ended', 'emptied', 'error']) {
+    window.addEventListener(type, update, true);
+  }
+  window.addEventListener('pagehide', () => {
+    if (players.size) ipcRenderer.send('paper:audio-playback', false);
+  });
+  window.addEventListener('pageshow', () => {
+    if (players.size) ipcRenderer.send('paper:audio-playback', true);
+  });
+}
+
 // Report only that a document has edits, never any field content.
 if (location.protocol === 'https:' || location.protocol === 'http:') {
   if (process.isMainFrame) {

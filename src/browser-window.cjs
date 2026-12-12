@@ -8,6 +8,7 @@ const {
 const { getPageFilters, siteKey } = require('./privacy.cjs');
 const { imageActions, saveImage } = require('./image-save.cjs');
 const { TabHoverCard, tabMemory } = require('./tab-hover-card.cjs');
+const { TabAudio } = require('./tab-audio.cjs');
 const { resolveAddress, searchTarget, webURL, SEARCH_ENGINES, isSearchEngine } = require('./urls.cjs');
 const { DEFAULT_THEME, DEFAULT_THEME_MODE, ERROR_PAGE_ZOOM, SETTINGS_PAGE_ZOOM, appearanceTheme, validateSetting } = require('./settings.cjs');
 const { observePageCertificate, readPageCertificate, certificateRows } = require('./certificate.cjs');
@@ -265,7 +266,7 @@ async function createBrowserWindow(services, options = {}) {
         'password-saving': settings.offerPasswords !== false } : undefined,
       tabs: [...tabs.values()].map((entry) => ({
         id: entry.id, title: displayTitle(entry), paperPage: !entry.url || Boolean(entry.sections) || entry.source,
-        favicon: entry.favicon, audible: entry.audible, muted: entry.muted,
+        favicon: entry.favicon, showAudio: entry.audio?.visible, muted: entry.muted,
       })),
       find: Boolean(find),
       options: panel ? {
@@ -337,7 +338,7 @@ async function createBrowserWindow(services, options = {}) {
     if (!reset && !tabHandoff && sentTabs?.length === state.tabs.length && state.tabs.every((item, i) => {
       const last = sentTabs[i];
       return last.id === item.id && last.title === item.title && last.paperPage === item.paperPage &&
-        last.favicon === item.favicon && last.audible === item.audible && last.muted === item.muted;
+        last.favicon === item.favicon && last.showAudio === item.showAudio && last.muted === item.muted;
     })) delete state.tabs;
     else sentTabs = state.tabs;
     window.webContents.send('paper:state', state);
@@ -568,7 +569,7 @@ async function createBrowserWindow(services, options = {}) {
     for (const tab of tabs.values()) {
       if (tab.closePending || tab.id === activeId || now - tab.lastActive < 30 * 60_000 || tab.suspending || !tab.committed ||
           tab.error || tab.loading || tab.source || tab.documentURL || !webURL(tab.url) || tab.edited || tab.loginAttempt ||
-          tab.hasSubmission || tab.popupCount || tab.downloadCount || tab.mediaAccess || tab.playing || tab.audible ||
+          tab.hasSubmission || tab.popupCount || tab.downloadCount || tab.mediaAccess || tab.playing || tab.audio?.active ||
           tab.fullscreen || tab.muted) continue;
       const page = contents(tab);
       if (!page || page.isDestroyed() || page.isDevToolsOpened() || page.isBeingCaptured() || page.isCurrentlyAudible() ||
@@ -759,6 +760,7 @@ async function createBrowserWindow(services, options = {}) {
     on('did-navigate', (_event, url, status) => {
       const scale = settings.zoomLevels?.[webURL(url)?.origin] || 1;
       page.setZoomFactor(scale);
+      tab.audio.reset();
       setNavigation(tab, url, false);
       delete tab.scroll;
       tab.hasSubmission = Boolean(tab.pendingSubmission);
@@ -825,7 +827,10 @@ async function createBrowserWindow(services, options = {}) {
       if (isMainFrame && code === -3 && tab.url === url && !page.isLoadingMainFrame()) restoreDocument(tab, page);
       if (isMainFrame && code !== -3) markFailed(tab, url, errorMessage(description));
     });
-    on('render-process-gone', () => markFailed(tab, tab.url, 'This tab stopped responding.'));
+    on('render-process-gone', () => {
+      tab.audio.reset();
+      markFailed(tab, tab.url, 'This tab stopped responding.');
+    });
     on('page-title-updated', (_event, title) => {
       const name = title?.trim().slice(0, 256);
       if (tab.source || !name || name === tab.title) return;
@@ -834,9 +839,20 @@ async function createBrowserWindow(services, options = {}) {
       publish();
     });
     on('page-favicon-updated', (_event, icons) => { if (!tab.source) refreshTabFavicon(tab, icons); });
-    on('audio-state-changed', ({ audible }) => { tab.audible = audible; publish(); });
+    tab.audio ??= new TabAudio();
+    tab.audio.changed = publish;
+    on('ipc-message', (event, channel, playing) => {
+      if (channel !== 'paper:audio-playback' || typeof playing !== 'boolean') return;
+      const frame = event.senderFrame;
+      if (frame && !frame.detached && frame.top === page.mainFrame) tab.audio.playback(frame, playing);
+    });
+    on('audio-state-changed', ({ audible }) => tab.audio.sound(audible, tab.playing));
     on('media-started-playing', () => { tab.playing = true; });
-    on('media-paused', () => { tab.playing = false; tab.lastActive = Date.now(); });
+    on('media-paused', () => {
+      tab.playing = false;
+      tab.lastActive = Date.now();
+      tab.audio.paused();
+    });
     on('found-in-page', (_event, result) => {
       if (find?.request === result.requestId && tab.id === activeId) window.webContents.send('paper:find-result', result);
     });
@@ -861,7 +877,11 @@ async function createBrowserWindow(services, options = {}) {
     if (!privateMode) on('devtools-opened', () => applyDevToolsDefaults(page));
     on('context-menu', (_event, params) => pageMenu(tab, params));
     const removeShortcuts = installShortcuts(page, tab);
-    tab.detach = () => {
+    tab.detach = (moving = false) => {
+      if (!moving) {
+        tab.audio.reset();
+        delete tab.audio;
+      }
       for (const [event, listener] of listeners) page.off(event, listener);
       removeShortcuts();
     };
@@ -1176,7 +1196,7 @@ async function createBrowserWindow(services, options = {}) {
         attached = undefined;
       }
     }
-    tab.detach?.();
+    tab.detach?.(true);
     tabs.delete(id);
     target.accept(tab, replaceBlank, focus, before, tabHandoff);
     if (tabs.size) publish();

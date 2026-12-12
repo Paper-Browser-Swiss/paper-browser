@@ -702,6 +702,96 @@ checks[45] = async ({ act, tab, page, nav, site, key }) => {
   assert.equal(tab().url, site + '/fresh');
 };
 
+checks[46] = async ({ act, tab, page, ux, js, nav, site, click }) => {
+  await nav(site + '/players');
+  page().setBackgroundThrottling(false);
+  const visible = () => ux('!document.querySelector(".tab.active .tab-audio").hidden');
+  // A canvas stream has no audio. Add a silent track from Web Audio to a second video.
+  await js(`(async () => {
+    const canvas = document.createElement('canvas');
+    const context = canvas.getContext('2d');
+    const stream = canvas.captureStream(5);
+    window.picture = document.createElement('video');
+    document.body.append(picture);
+    picture.srcObject = stream;
+    context.fillRect(0, 0, 10, 10);
+    await picture.play();
+  })()`);
+  await until(() => tab().playing, 'video-only playback');
+  assert.equal(await visible(), false);
+  await js(`(async () => {
+    window.sound = new AudioContext();
+    const sink = sound.createMediaStreamDestination();
+    const source = sound.createConstantSource();
+    source.offset.value = 0;
+    source.connect(sink);
+    source.start();
+    window.clip = document.createElement('video');
+    document.body.append(clip);
+    clip.srcObject = new MediaStream([...picture.srcObject.getVideoTracks(), ...sink.stream.getAudioTracks()]);
+    picture.pause();
+    await sound.resume();
+    await clip.play();
+  })()`);
+  await until(visible, 'silent audio track');
+  assert.equal(page().isCurrentlyAudible(), false);
+  // An embedded player with decoded, silent PCM should keep the indicator on
+  // independently of the main player's pause and resume events.
+  const wav = Buffer.alloc(44 + 8000 * 2);
+  wav.write('RIFF');
+  wav.writeUInt32LE(wav.length - 8, 4);
+  wav.write('WAVEfmt ', 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(8000, 24);
+  wav.writeUInt32LE(16000, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write('data', 36);
+  wav.writeUInt32LE(wav.length - 44, 40);
+  await js(`new Promise(resolve => {
+    window.frame = document.createElement('iframe');
+    frame.onload = () => resolve(true);
+    frame.src = '/embedded';
+    document.body.append(frame);
+  })`);
+  await js(`window.song = frame.contentDocument.createElement('audio');
+    song.src = 'data:audio/wav;base64,${wav.toString('base64')}';
+    frame.contentDocument.body.append(song);
+    song.play()`);
+  await until(() => js('song.webkitAudioDecodedByteCount > 0'));
+  await js('clip.pause()');
+  await wait(160);
+  assert.ok(tab().audio.active, 'the embedded audio is still playing');
+  await js('clip.play()');
+  await js('song.pause();frame.remove()');
+  await click(ux, '.tab.active .tab-audio');
+  await until(() => page().isAudioMuted());
+  await click(ux, '.tab.active .tab-audio');
+  await until(() => !page().isAudioMuted());
+  await js('clip.pause()');
+  await until(() => !tab().audio.active);
+  await wait(400);
+  assert.ok(await visible());
+  await js('clip.play()');
+  await until(() => tab().audio.active);
+  await wait(10_300);
+  assert.ok(await visible(), 'a resumed silent video outlasts the previous hide timer');
+  await js('clip.pause()');
+  await until(() => !tab().audio.active);
+  await wait(9_000);
+  assert.ok(await visible(), 'the button stays for the pause grace period');
+  await until(async () => !await visible(), 'paused button expires');
+  await js('clip.play()');
+  await until(visible);
+  act('mute-tab', tab().id);
+  await nav(site + '/next');
+  assert.ok(await visible(), 'an explicitly muted tab still offers Unmute');
+  act('mute-tab', tab().id);
+  await until(async () => !await visible(), 'a new document has no stale audio state');
+};
+
 // Run in Node. A separate Electron process for each case keeps profiles and windows isolated.
 if (require.main === module && !process.versions.electron) {
   const { spawnSync } = require('node:child_process');
