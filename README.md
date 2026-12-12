@@ -15,7 +15,7 @@ Paper is a browser for Windows, macOS and Linux built on Chromium via Electron. 
 - Select the site controls icon on the left of the address field to view the connection and certificate details. A toolbar button stays highlighted while its popup is open. Click the button again or press Escape to dismiss it.
 - Clicking a sign-in button can open a separate window. Check the website address in its title bar. To change the rule for a site, open **Site controls → Site settings → Pop-up windows**.
 - Select the shield to see how many requests Paper blocked on the current page. Use the switch to pause or resume blocking for that site.
-- Right-click a webpage for Save, Print, View page source, and Inspect. DevTools opens on the right with its own dark default. On protected sites, **Hide an element…** lets you pick an element to hide. Use the shield to restore hidden elements.
+- Right-click a webpage for Save, Print, View page source, and Inspect. DevTools opens on the right with its own dark default. On protected sites, **Hide an element** lets you pick an element to hide. Use the shield to restore hidden elements.
 - The three-dot menu uses dividers between groups. Choose **Exit** at the bottom to close Paper.
 - The start page shows the total ad and tracker requests blocked on this device. Hide it under **Settings → Appearance → Start page → Show blocked requests**.
 - Select the star in the address bar to save or remove a bookmark. Use **Ctrl+Shift+B** to show the bar. Middle-click a bookmark in the bar, the manager, or the start page to open it in a background tab. Drag bar items to reorder them, or right-click one to edit, duplicate, or delete it. **⋯ → Bookmarks** opens the manager for organizing, importing, and exporting.

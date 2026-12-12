@@ -145,7 +145,7 @@
     passwordList.replaceChildren();
     passwordList.hidden = true;
     passwordStatus.hidden = !open;
-    passwordStatus.textContent = open ? 'Loading saved logins…' : '';
+    passwordStatus.textContent = open ? 'Loading saved logins' : '';
     if (open) act('show-passwords');
   }
 
@@ -360,7 +360,7 @@
       choose.disabled = reset.disabled = state.wallpaperBusy;
       choose.setAttribute('aria-busy', String(state.wallpaperBusy));
       reset.setAttribute('aria-busy', String(state.wallpaperBusy));
-      const status = state.wallpaperBusy ? 'Updating wallpaper…' : state.wallpaperURL ? 'Custom image' : 'Theme background';
+      const status = state.wallpaperBusy ? 'Updating wallpaper' : state.wallpaperURL ? 'Custom image' : 'Theme background';
       if (byId('wallpaper-status').textContent !== status) byId('wallpaper-status').textContent = status;
     }
     const toggleBar = byId('bookmark-toolbar-toggle');

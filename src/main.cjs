@@ -51,7 +51,7 @@ const settingsPath = path.join(app.getPath('userData'), 'settings.json');
 const settings = readSettings(settingsPath);
 const accelerationAtLaunch = settings.hardwareAcceleration !== false;
 if (!accelerationAtLaunch) app.disableHardwareAcceleration();
-let graphics = 'Checking graphics…';
+let graphics = 'Checking graphics';
 app.on('gpu-info-update', () => {
   const status = app.getGPUFeatureStatus().gpu_compositing;
   const next = !app.isHardwareAccelerationEnabled() ? 'Hardware acceleration is off' :

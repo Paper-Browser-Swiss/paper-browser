@@ -319,7 +319,7 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
     try {
       for (const context of [{}, { isEditable: true }, { linkURL: site + '/next' }]) {
         guest.emit('context-menu', {}, { x: 55, y: 100, ...context });
-        assert.ok(['Save webpage…', 'Print…', 'View page source', 'Hide an element…', 'Inspect']
+        assert.ok(['Save webpage', 'Print', 'View page source', 'Hide an element', 'Inspect']
           .every((label) => websiteActions.some((item) => item.label === label)));
       }
       websiteActions.find(({ label }) => label === 'Inspect').click();

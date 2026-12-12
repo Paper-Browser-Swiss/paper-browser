@@ -90,7 +90,7 @@ internal sealed class PaperUpdateWindow : Window
             BorderBrush = rim, BorderThickness = new Thickness(1), Child = body,
             Effect = new DropShadowEffect { Color = Colors.Black, Opacity = 0.23, ShadowDepth = 3, BlurRadius = 17 } };
         FontFamily = new FontFamily("Segoe UI");
-        if (args[0] == "legacy") Stage("Installing update…");
+        if (args[0] == "legacy") Stage("Installing update");
         else Download(0);
         ContentRendered += async (sender, eventArgs) =>
         {
@@ -132,7 +132,7 @@ internal sealed class PaperUpdateWindow : Window
 
     private void Download(int percent)
     {
-        status.Text = "Downloading update…";
+        status.Text = "Downloading update";
         percentage.Text = percent.ToString(CultureInfo.InvariantCulture) + "%";
         fill.Width = TrackWidth * percent / 100;
     }
@@ -156,10 +156,10 @@ internal sealed class PaperUpdateWindow : Window
         {
             string line = await Task.Run(() => Console.In.ReadLine());
             if (line == null || line == "cancel") { Finish(); return; }
-            if (line == "verify") Stage("Verifying download…");
+            if (line == "verify") Stage("Verifying download");
             if (line == "install")
             {
-                Stage("Installing update…");
+                Stage("Installing update");
                 await Install(parent);
                 return;
             }
@@ -174,7 +174,7 @@ internal sealed class PaperUpdateWindow : Window
         if (!await WaitForExit(parent, 30000)) { Failure("Paper is still open. Try the update again."); return; }
         string installer = Path.Combine(folder, "Paper-Setup-" + args[3] + "-x64.exe");
         bool installed = await Task.Run(() => InstallVerified(installer, args[4]));
-        if (installed) Stage("Opening Paper…");
+        if (installed) Stage("Opening Paper");
         try { Process.Start(new ProcessStartInfo(args[2], "--updated") {
             UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(args[2]) }); }
         catch { Failure("Paper couldn’t reopen."); return; }
@@ -212,7 +212,7 @@ internal sealed class PaperUpdateWindow : Window
             Failure("Paper couldn’t install this update.");
             return;
         }
-        Stage("Opening Paper…");
+        Stage("Opening Paper");
         if (await WaitForPaper()) Finish();
         else Failure("Paper is taking longer to open.");
     }

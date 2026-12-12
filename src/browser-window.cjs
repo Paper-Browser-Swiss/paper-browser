@@ -729,10 +729,10 @@ async function createBrowserWindow(services, options = {}) {
     const available = Boolean(!panel && tab?.committed && !tab.error && contents(tab));
     const sameTab = (action) => () => { if (tab === activeTab()) perform(action); };
     return [
-      { label: 'Save webpage…', accelerator: 'CmdOrCtrl+S', enabled: isWebPage(tab), click: sameTab('save-page') },
-      { label: 'Print…', accelerator: 'CmdOrCtrl+P', enabled: available, click: sameTab('print') },
+      { label: 'Save webpage', accelerator: 'CmdOrCtrl+S', enabled: isWebPage(tab), click: sameTab('save-page') },
+      { label: 'Print', accelerator: 'CmdOrCtrl+P', enabled: available, click: sameTab('print') },
       { label: 'Print preview', enabled: available, click: sameTab('print-preview') },
-      { label: 'Save as PDF…', enabled: available, click: sameTab('save-pdf') },
+      { label: 'Save as PDF', enabled: available, click: sameTab('save-pdf') },
       { label: 'View page source', accelerator: 'CmdOrCtrl+U', enabled: isWebPage(tab), click: sameTab('view-source') },
     ];
   }
@@ -800,7 +800,7 @@ async function createBrowserWindow(services, options = {}) {
     items.push({ type: 'separator' }, ...pageFileActions(tab));
     const canHide = isWebPage(tab) && !settings.siteExceptions.has(siteKey(tab.url));
     if (canHide || !privateMode) items.push({ type: 'separator' });
-    if (canHide) items.push({ label: 'Hide an element…', click: () => {
+    if (canHide) items.push({ label: 'Hide an element', click: () => {
       if (activeTab() === tab) perform('hide-element');
     } });
     if (!privateMode) items.push({ label: 'Inspect', click: () => {
@@ -1439,7 +1439,7 @@ async function createBrowserWindow(services, options = {}) {
         { label: 'Zoom in', enabled: Boolean(zoomKey(tab)), click: () => perform('zoom', 1) },
         { label: 'Zoom out', enabled: Boolean(zoomKey(tab)), click: () => perform('zoom', -1) },
         { label: 'Reset zoom', enabled: Boolean(zoomKey(tab)), click: () => perform('zoom', 0) },
-        { label: 'Open PDF…', accelerator: 'Ctrl+O', click: () => perform('open-pdf') },
+        { label: 'Open PDF', accelerator: 'Ctrl+O', click: () => perform('open-pdf') },
         ...pageFileActions(tab),
         { label: 'Picture-in-picture', click: () => perform('pip') },
         { label: 'Fullscreen', accelerator: 'F11', click: () => perform('fullscreen') },
@@ -1760,7 +1760,7 @@ async function createBrowserWindow(services, options = {}) {
     let retained = false;
     storeInstalls.add(id);
     services.publishAll();
-    notice('Verifying the Chrome Web Store download…');
+    notice('Verifying the Chrome Web Store download');
     try {
       staged = await stageStoreExtension(root, id, process.versions.chrome);
       if (!stillOnListing()) return;

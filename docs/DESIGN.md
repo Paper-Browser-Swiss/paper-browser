@@ -58,6 +58,8 @@ Inspect every new or changed icon by eye at its shipped size, inside its actual 
 
 Menus open with focus on the menu itself. Pointer hover highlights only the row under the pointer. The first Down or Up key selects the first or last enabled command, respectively. Preserve keyboard focus when refreshing a pinned extension.
 
+Use concise command labels and progress messages without trailing ellipses. Keep automatic truncation for long titles and URLs.
+
 Only Paper’s own tab strip can initiate a window drag. Override website drag regions even when protection is disabled, including headers directly under the bookmarks bar.
 
 “Report issue” in the main menu and About Paper opens the project’s GitHub Issues page in a new tab. Never attach browsing history, logs or diagnostics automatically.

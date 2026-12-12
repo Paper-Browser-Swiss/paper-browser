@@ -107,7 +107,7 @@ class Passwords {
         { label: context.origin, enabled: false },
         ...accounts,
         { type: 'separator' },
-        { label: 'Save login from this page…', click: () => this.#save(context) },
+        { label: 'Save login from this page', click: () => this.#save(context) },
       ],
     };
   }
