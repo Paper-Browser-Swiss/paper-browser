@@ -415,3 +415,19 @@ checks[23] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
   await until(() => sleeping.committed && !sleeping.loading && sleeping.title === 'Page second', 'restored title');
   assert.equal(page().navigationHistory.canGoBack(), true);
 };
+
+checks[24] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+  s.settings.memorySaver = true;
+  await nav(site + '/form');
+  const old = tab();
+  await js('document.body.innerHTML=\'<form method="POST" action="/posted"></form>\';document.forms[0].submit()');
+  await until(() => old.hasSubmission && !old.loading);
+  act('new');
+  b.releaseInactiveTabs(Date.now() + 40 * 60_000);
+  assert.ok(!old.suspending && old.view);
+  act('select', old.id);
+  await nav(site + '/next');
+  act('new');
+  b.releaseInactiveTabs(Date.now() + 40 * 60_000);
+  await until(() => old.deferred);
+};

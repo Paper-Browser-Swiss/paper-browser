@@ -723,6 +723,9 @@ async function createBrowserWindow(services, options = {}) {
       const scale = settings.zoomLevels?.[webURL(url)?.origin] || 1;
       page.setZoomFactor(scale);
       setNavigation(tab, url, false);
+      tab.hasSubmission = Boolean(tab.pendingSubmission);
+      delete tab.pendingSubmission;
+      tab.mediaAccess = false;
       tab.edited = false;
       tab.interacted = false;
       tab.playing = false;

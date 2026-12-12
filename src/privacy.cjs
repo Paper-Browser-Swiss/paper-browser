@@ -109,7 +109,7 @@ function configureSession(browsing, engine, tabs, settings, { threat, permission
     }
     if (allowsExtensionPage?.(webContentsId, url)) return respond({});
     if (resourceType === 'mainFrame') {
-      if (tab && details.method !== 'GET') tab.hasSubmission = true;
+      if (tab) tab.pendingSubmission = details.method !== 'GET';
       if (tab?.documentURL === url) return respond({});
       const target = webURL(url);
       if (!target) return respond({ cancel: true });
