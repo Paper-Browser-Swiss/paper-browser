@@ -21,6 +21,7 @@ Windows x64 installs updates from the public channel. On macOS and Linux, **Sett
 - The build prepares phishing and threat data alongside the network filters. A worker compiles refreshed and imported rules. Startup overlaps the Windows update check with local initialization. Paper streams installer bytes to a temporary file, checking the signed length and SHA-256 before handing the verified file to the installer helper.
 - A restored window starts the selected page first. Background sites start when selected. Closing the last Settings tab frees its view. Idle auxiliary views for dialogs, notices and image decoding are released after 30 seconds. The Windows-specific mouse handling stays on Windows.
 - Toolbar state sends bookmarks when they change. Settings refreshes library lists on changes and repopulates them on reload. The start page adds favorites in batches of 60 as the user scrolls. Address suggestions reuse normalized search terms and limit results while ranking.
+- The desktop test opens the same local site in twelve temporary tabs. The scrolling check includes that automatic tile alongside 145 manual tiles. The separate library test starts with fresh automatic counts in its temporary profile.
 - Paper groups frequent visit and favicon writes for up to 250 ms and schedules session snapshots at 300 ms intervals. Explicit library edits and normal shutdown flush pending changes. An abrupt process exit can lose the last unflushed batch.
 
 ## Reproduce the measurements

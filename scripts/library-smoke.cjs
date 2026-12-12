@@ -8,6 +8,9 @@ const { toolbarMenuChecks } = require('./toolbar-menu-smoke.cjs');
 const { settingsChecks } = require('./settings-smoke.cjs');
 
 async function runLibraryChecks({ window, activeTab, site, until, click, inspect, artifacts, services }) {
+  // Start this fixture without automatic tiles earned by earlier navigation tests.
+  services.library.clearAutomaticFavorites();
+  services.publishAll();
   const panels = dialogChecks(window, until);
   const settings = settingsChecks(window, until);
   const menu = toolbarMenuChecks(window, until, click);

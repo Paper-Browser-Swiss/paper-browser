@@ -415,12 +415,16 @@ async function desktopChecks({ services, site, until, inspect }) {
     await until(() => settingsPage.isDestroyed(), 'last Settings tab releases its renderer');
     browser.perform('new');
     const shell = browser.window.webContents;
+    // The earlier close/reopen stress test visits the fixture domain in more than ten tabs.
+    const expectedTiles = services.library.favorites.length;
+    assert.equal(services.library.favorites.filter(item => !item.automatic).length, 145);
+    assert.equal(services.library.favorites.filter(item => item.automatic).length, 1);
     const count = () => shell.executeJavaScript('document.querySelectorAll(".favorite-link").length');
     await until(async () => await count() > 0, 'initial favorite tiles');
     assert.ok(await count() < 145);
     await until(async () => {
       await shell.executeJavaScript('document.getElementById("home").scrollTop = 100000');
-      return await count() === 145;
+      return await count() === expectedTiles;
     }, 'all favorites accessible by scrolling');
   } finally {
     browser.window.close();
