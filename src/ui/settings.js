@@ -50,13 +50,20 @@
     return item;
   }
 
+  const historyBatch = 200;
+  let historyLimit = historyBatch;
   function showHistory() {
+    const more = byId('more-history');
+    more.hidden = true;
     const query = byId('history-filter').value.trim().toLowerCase();
     const pages = [];
     for (const entry of state.visitHistory) {
       if (query && !(entry.title + ' ' + entry.url).toLowerCase().includes(query)) continue;
+      if (pages.length === historyLimit) {
+        more.hidden = false;
+        break;
+      }
       pages.push(entry);
-      if (pages.length === 200) break;
     }
     byId('visited-pages').replaceChildren(...pages.map(({ id, title, url, used }) => {
       const item = row(title, dateFormat.format(used) + ' · ' + url, button('Open', () => act('history-page', id)));
@@ -219,7 +226,15 @@
     act('setting', { name: control.dataset.setting, value: control.type === 'checkbox' ? control.checked : control.value.trim() });
   });
   byId('close-settings').addEventListener('click', () => act('close-panel', state?.panel));
-  byId('history-filter').addEventListener('input', showHistory);
+  byId('history-filter').addEventListener('input', () => {
+    historyLimit = historyBatch;
+    showHistory();
+  });
+  byId('more-history').addEventListener('click', () => {
+    historyLimit += historyBatch;
+    showHistory();
+    byId('visited-pages').children[historyLimit - historyBatch]?.querySelector('button')?.focus();
+  });
   byId('bookmark-add').addEventListener('click', () => window.paperLibrary.edit());
   byId('open-site-settings').addEventListener('click', () => act('settings-section', 'sites'));
   byId('site-lookup').addEventListener('submit', (event) => {

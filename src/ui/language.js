@@ -1,6 +1,7 @@
 // Shared by the browser process and Paper's own isolated UI documents.
 (() => {
   const german = {
+    "Show more visits": "Weitere Besuche anzeigen",
     "This website address is too long.": "Diese Webadresse ist zu lang.",
     "All tabs in this private session will close. Its site data will be cleared.": "Alle Tabs dieser privaten Sitzung werden geschlossen und ihre Websitedaten gelöscht.",
     "All regular tabs will close, including unsaved changes. Paper will clear history, site data, cache and download history.": "Alle normalen Tabs werden geschlossen. Ungespeicherte Änderungen gehen verloren. Paper löscht Verlauf, Websitedaten, Cache und Downloadverlauf.",

@@ -580,3 +580,17 @@ checks[35] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
   await until(() => tab().committed && tab().url === site + '/one');
   assert.equal(original.url, site + '/two');
 };
+
+checks[36] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+  for (let i = 0; i < 413; i++) lib.visit(site + '/visit' + i, 'Visit ' + i);
+  const se = await settings('history');
+  const size = 'document.querySelectorAll("#visited-pages li").length';
+  assert.equal(await se(size), 200);
+  await click(se, '#more-history');
+  assert.equal(await se(size), 400);
+  await click(se, '#more-history');
+  assert.equal(await se(size), 413);
+  assert.ok(await se('document.getElementById("more-history").hidden'));
+  await input(se, 'history-filter', 'visit0');
+  assert.equal(await se(size), 1);
+};
