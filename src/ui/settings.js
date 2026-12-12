@@ -8,6 +8,10 @@
   const act = (name, value) => window.paper.action(name, value);
   const sections = [...document.querySelectorAll('.settings-pane:not(#settings-results)')];
   const navigation = [...document.querySelectorAll('[data-section]')];
+  const compactSections = byId('compact-sections');
+  compactSections.addEventListener('change', () => {
+    navigation.find(link => link.dataset.section === compactSections.value)?.click();
+  });
   const fields = [...document.querySelectorAll('[data-setting]')];
   const searchEngine = byId('search-engine');
   const passwordList = byId('password-list');
@@ -343,6 +347,15 @@
       document.querySelectorAll('[data-regular]').forEach((entry) => { entry.hidden = state.privateMode; });
       document.querySelectorAll('[data-private-only]').forEach((entry) => { entry.hidden = !state.privateMode; });
     }
+    if (!previous || changedLanguage) {
+      const links = navigation.filter(link => !link.hidden);
+      compactSections.replaceChildren(...links.map(link => {
+        const label = [...link.childNodes].filter(node => node.nodeType === Node.TEXT_NODE)
+          .map(node => node.textContent).join('').trim();
+        return new Option(label, link.dataset.section);
+      }));
+    }
+    compactSections.value = state.panel === 'site' ? 'sites' : state.panel;
     if (state.panel === 'site') showSiteSettings(state.site, changedLanguage ? undefined : previous?.site);
     if (state.panel === 'sites' && (changedLanguage || JSON.stringify(state.managedOrigins) !== JSON.stringify(previous?.managedOrigins))) {
       byId('sites-empty').hidden = Boolean(state.managedOrigins.length);

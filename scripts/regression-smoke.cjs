@@ -641,3 +641,23 @@ checks[41] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, setti
   assert.equal(await address(), 'Print preview');
   assert.ok(!lib.pages.some(item => item.url.startsWith('paper-document:')));
 };
+
+checks[42] = async ({ s, b, act, tab, win, ui, ux, page, js, address, nav, settings, site, lib, profile, dialogs, open, key, input, click, settingsPage }) => {
+  win.setSize(770, 580);
+  const se = await settings('appearance');
+  for (const steps of [3, 2, 5, 10]) {
+    for (let i = 0; i < steps; i++) act('zoom-in');
+    await wait(130);
+    for (const section of ['appearance', 'settings', 'passwords', 'autofill', 'privacy', 'bookmarks', 'about']) {
+      act('settings-section', section);
+      await until(() => se('!document.getElementById("' + section + '").hidden'));
+      const overflow = await se('(() => { const p=document.querySelector("#settings-content");' +
+        'return [innerWidth, p.scrollWidth - p.clientWidth, ...Array.from(p.querySelectorAll("button,input,select"))' +
+        '.filter(e => e.checkVisibility() && e.getBoundingClientRect().right > innerWidth+2).map(e=>e.id||e.name)] })()');
+      assert.ok(overflow[1] <= 1 && overflow.length === 2, section + ' overflow ' + overflow.join(', '));
+    }
+  }
+  assert.equal(await se('document.querySelector("#compact-sections").checkVisibility()'), true);
+  await se('document.getElementById("compact-sections").value="appearance";document.getElementById("compact-sections").dispatchEvent(new Event("change"))');
+  await until(() => se('!document.getElementById("appearance").hidden'));
+};
