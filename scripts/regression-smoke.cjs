@@ -996,6 +996,78 @@ checks[51] = async ({ b, s, profile, settings, click, open, nav, site, dialogs, 
   fresh.window.close();
 };
 
+checks[52] = async ({ b, win, act, tab, nav, lib, ux, input, js, site, address, open }) => {
+  const github = 'https://github.com/Paper-Browser-Swiss/paper-browser/';
+  const title = 'GitHub · Paper-Browser-Swiss/paper-browser';
+  const requests = [];
+  // Serve the example locally, exercising real page visits without any network dependency.
+  b.browsing.protocol.handle('https', request => {
+    requests.push(request.url);
+    return new Response('<!doctype html><title>' + title + '</title><body>Repository</body>',
+      { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+  });
+  const popup = (w = win) => w.contentView.children.find(v => v.webContents?.getURL().endsWith('/suggestions.html'))?.webContents;
+  const inspect = async code => popup()?.executeJavaScript(code);
+  const choice = 'document.querySelector(".history-page .suggestion-choice")';
+  const show = async (field, term, expected) => {
+    await input(ux, field, term);
+    await until(async () => await inspect(choice + '?.querySelector(".label").textContent') === expected, 'history row for ' + term);
+    assert.equal(await ux('document.getElementById("' + field + '").value'), term);
+  };
+  const press = (field, key) => ux('document.getElementById("' + field +
+    '").dispatchEvent(new KeyboardEvent("keydown", { key: "' + key + '", bubbles: true, cancelable: true }))');
+  await nav(github);
+  await until(() => lib.pages[0]?.title === title);
+  await nav(site.replace('www.paper.test', '127.0.0.1') + '/other');
+  requests.length = 0;
+  await show('address', 'paper', title);
+  assert.equal(await inspect(choice + '.querySelector(".label strong").textContent'), 'Paper');
+  assert.equal(await inspect(choice + '.querySelector(".hint").textContent'), github.slice(8));
+  assert.deepEqual(requests, []);
+  const point = await inspect('(() => { const box = ' + choice + '.getBoundingClientRect(); return {x: 64, y: Math.round(box.y + 18)} })()');
+  for (const type of ['mouseDown', 'mouseUp']) popup().sendInputEvent({ type, ...point, button: 'left', clickCount: 1 });
+  await until(() => tab().committed && !tab().loading && tab().url === github, 'clicked exact history URL');
+  assert.equal(requests[0], github);
+  assert.equal(await address(), github);
+  assert.deepEqual(lib.history, []);
+  await js('document.title = "Origami documentation"');
+  await until(() => lib.pages[0].title === 'Origami documentation');
+  act('new');
+  await until(() => ux('!document.getElementById("home").hidden && document.activeElement.id === "address"'), 'fresh start page');
+  await show('search', 'origami swiss', 'Origami documentation');
+  await until(() => ux('document.getElementById("search").getAttribute("aria-expanded") === "true"'), 'search expanded');
+  await press('search', 'ArrowDown');
+  await until(() => inspect('!!document.querySelector(".history-page .active")'));
+  await press('search', 'Enter');
+  await until(() => tab().url === github && tab().committed && !tab().loading, 'keyboard selection');
+  assert.deepEqual(lib.history, []);
+  const other = await open({ privateMode: true });
+  await input(code => other.window.webContents.executeJavaScript(code), 'address', 'paper');
+  await wait(150);
+  assert.equal(popup(other.window), undefined);
+  other.window.close();
+  act('new');
+  await until(() => ux('!document.getElementById("home").hidden && document.activeElement.id === "address"'), 'focused new tab');
+  await show('search', 'paper', title);
+  await until(() => ux('document.getElementById("search").getAttribute("aria-expanded") === "true"'), 'active search');
+  const remove = await inspect('(() => { const box = document.querySelector(".history-page .suggestion-dismiss").getBoundingClientRect(); return {x: Math.round(box.x + 12), y: Math.round(box.y + 12)} })()');
+  for (const type of ['mouseDown', 'mouseUp']) popup().sendInputEvent({ type, ...remove, button: 'left', clickCount: 1 });
+  await until(() => !popup() && lib.dismissedSuggestions.size, 'dismissed page');
+  assert.equal(await ux('document.activeElement.id'), 'search');
+  assert.ok(lib.pages.some(entry => entry.url === github));
+  assert.ok(!lib.suggest('paper').some(item => item.label === title));
+  assert.deepEqual(lib.history, []);
+  lib.visit('https://example.org/report?tab=summary#section', 'Quarterly results');
+  await show('address', 'quarterly', 'Quarterly results');
+  await press('address', 'Enter');
+  await until(() => lib.history[0]?.query === 'quarterly', 'Enter searches without choosing a page');
+  await until(() => tab().committed && !tab().loading && tab().url.startsWith('https://www.google.com/search'));
+  await show('address', 'results', 'Quarterly results');
+  await inspect(choice + '.click()');
+  await until(() => tab().committed && tab().url === 'https://example.org/report?tab=summary#section', 'full URL retained');
+  assert.deepEqual(lib.history.map(item => item.query), ['quarterly']);
+};
+
 // Run in Node. A separate Electron process for each case keeps profiles and windows isolated.
 if (require.main === module && !process.versions.electron) {
   const { spawnSync } = require('node:child_process');

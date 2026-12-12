@@ -50,3 +50,18 @@ li:is(:hover, :has(.suggestion-choice:is(:focus-visible, .active))) { background
 .label, .hint { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .label { flex: 1; }
 .hint { max-width: 35%; color: var(--muted); font-size: 11px; }
+.history-page .glyph img { display: block; width: 14px; height: 14px; }
+.history-page .label { unicode-bidi: isolate; font-weight: 480; }
+.history-page strong { font-weight: 680; color: var(--ink); }
+.history-page .hint { max-width: 45%; direction: ltr; unicode-bidi: isolate; }
+@media (max-width: 740px) {
+  .history-page .suggestion-choice {
+    display: grid;
+    grid-template-columns: 14px minmax(0, 1fr);
+    grid-template-rows: 16px 14px;
+    align-content: center;
+    row-gap: 0;
+  }
+  .history-page .glyph { grid-row: 1 / 3; }
+  .history-page .hint { max-width: none; }
+}

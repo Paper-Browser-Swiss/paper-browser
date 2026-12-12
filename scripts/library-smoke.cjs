@@ -519,7 +519,7 @@ async function runLibraryChecks({ window, activeTab, site, until, click, inspect
   await until(() => inspect('document.querySelectorAll(".tab").length === 3'), 'closed library test tab');
   await click('.tab.active .tab-close');
   await until(() => inspect('document.querySelectorAll(".tab").length === 2'), 'restored initial tabs');
-  console.log('Library smoke checks passed: local history and favorites, start-page search focus and search-only suggestions, address suggestions, inline completion, and clearing history.');
+  console.log('Library smoke checks passed for local history and favorites, start-page search, address suggestions, inline completion and clearing history.');
 }
 
 module.exports = { runLibraryChecks };

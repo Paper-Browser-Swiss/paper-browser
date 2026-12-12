@@ -77,7 +77,10 @@ class Suggestions {
     if (!this.state || this.window.isDestroyed()) return;
     const { token, field, term, edit, items, selected, inline } = this.state;
     this.layout();
-    if (this.ready) this.view.webContents.send('paper:suggestion-items', { token, items, selected, field, theme: this.theme(), language: this.language() });
+    if (this.ready) this.view.webContents.send('paper:suggestion-items', {
+      token, items, selected, field, theme: this.theme(), language: this.language(),
+      terms: field === 'password' ? [] : term.trim().split(/\s+/).filter(Boolean).slice(0, 8),
+    });
     if (field === 'password') return;
     this.window.webContents.send('paper:suggestion-state', {
       field, term, edit, count: items.length, selected, label: items[selected]?.label || '',

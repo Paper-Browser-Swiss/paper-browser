@@ -249,6 +249,75 @@ test('visited host labels outrank repeated searches in the address bar only', (t
   assert.deepEqual(library.suggest('maps'), []);
 });
 
+test('page suggestions search titles and paths locally, keep the latest visit and persist dismissal', (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'paper-suggest-'));
+  const file = path.join(directory, 'library.json');
+  const library = new Library(file);
+  t.after(() => {
+    library.flush();
+    fs.unlinkSync(file);
+    fs.rmdirSync(directory);
+  });
+  const url = 'https://github.com/Paper-Browser-Swiss/paper-browser/';
+  const title = 'GitHub · Paper Browser';
+  library.visit(url, 'Obsolete title');
+  library.visit('https://github.com/other', 'Other project');
+  const id = library.visit(url, title);
+  const start = { includeWebsites: false, includePages: true };
+  assert.deepEqual(library.suggest('paper').map(item => item.label), [title]);
+  assert.equal(library.suggest('SWISS github')[0].id, id);
+  assert.deepEqual(library.suggest('obsolete'), []);
+  assert.deepEqual(library.suggest('paper disappeared'), []);
+  assert.equal(library.suggest('paper', start)[0].inline, '');
+  assert.deepEqual(library.recentSuggestions(start), []);
+  library.updateTitle(id, url, 'Code hosting');
+  assert.equal(library.suggest('paper')[0].label, 'Code hosting');
+  assert.equal(library.suggest('hosting swiss')[0].id, id);
+  library.flush();
+  const reopened = new Library(file);
+  const page = reopened.suggest('paper')[0];
+  assert.equal(page.hint, 'github.com/Paper-Browser-Swiss/paper-browser/');
+  reopened.dismissSuggestion(page);
+  const hidden = new Library(file);
+  assert.deepEqual(hidden.suggest('paper'), []);
+  assert.equal(hidden.pages.length, 3);
+  hidden.visit('https://example.org/');
+  hidden.visit(url, title);
+  assert.deepEqual(hidden.suggest('paper', start), []);
+  hidden.clearHistory();
+  assert.deepEqual(hidden.suggest('paper'), []);
+  hidden.visit(url, title);
+  assert.equal(hidden.suggest('paper')[0].label, title);
+  hidden.flush();
+});
+
+test('address history keeps strong matches amid searches, bookmarks and frequently visited pages', (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'paper-matches-'));
+  const file = path.join(directory, 'library.json');
+  const lib = new Library(file);
+  t.after(() => { lib.flush(); fs.unlinkSync(file); fs.rmdirSync(directory); });
+  const url = 'https://github.com/Paper-Browser-Swiss/paper-browser/';
+  for (let i = 0; i < 8; i++) lib.search('paper query ' + i);
+  lib.visit(url, 'Paper Browser');
+  lib.visit('https://example.org/', 'Unrelated');
+  lib.visit(url, 'Paper Browser');
+  lib.visit('https://design.example/1', 'Paper planes');
+  const results = lib.suggest('paper');
+  assert.equal(results.length, 6);
+  assert.deepEqual(results.filter(item => item.kind === 'page').map(item => item.label), ['Paper Browser', 'Paper planes']);
+  assert.equal(lib.suggest('git')[0].inline, 'github.com');
+  lib.saveFavorite({ url, title: 'Paper Browser' });
+  assert.equal(lib.suggest('paper').filter(item => item.label === 'Paper Browser').length, 1);
+  lib.saveFavorite({ ...lib.favorites[0], title: 'Code' });
+  lib.visit(url, 'Folding tutorial');
+  assert.equal(lib.suggest('folding')[0].label, 'Folding tutorial');
+  lib.visit('https://docs.example.org/caf%C3%A9?session=sensitive#hidden', 'Renamed page');
+  assert.equal(lib.suggest('café')[0].label, 'Renamed page');
+  assert.deepEqual(lib.suggest('sensitive'), []);
+  assert.deepEqual(lib.suggest('hidden'), []);
+  assert.doesNotMatch(JSON.stringify(lib.suggest('renamed')), /session|sensitive|hidden/);
+});
+
 test('Google Maps paths from existing history offer one removable site without location details', (test) => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'paper-maps-'));
   const file = path.join(directory, 'library.json');
@@ -278,7 +347,10 @@ test('Google Maps paths from existing history offer one removable site without l
   reopened.visit(origin + '/maps');
   assert.equal(reopened.suggest('maps').filter(item => item.kind === 'site').length, 1);
   reopened.dismissSuggestion(site);
-  assert.deepEqual(new Library(file).suggest('maps').map(item => item.kind), ['search']);
+  const remaining = new Library(file).suggest('maps');
+  assert.deepEqual(remaining.filter(item => item.kind !== 'page').map(item => item.kind), ['search']);
+  assert.ok(remaining.some(item => item.hint === 'example.org/maps'), 'unrelated history stays available');
+  assert.ok(!remaining.some(item => /^(?:maps\.google\.com|(?:www\.)?google\.(?:ch|com)\/maps(?:\/|$))/.test(item.hint)));
   reopened.clearHistory();
   assert.equal(reopened.resolveSite(origin), null);
   assert.deepEqual(reopened.suggest('maps'), []);

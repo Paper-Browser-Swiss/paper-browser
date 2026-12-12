@@ -1871,6 +1871,9 @@ async function createBrowserWindow(services, options = {}) {
     } else if (kind === 'site') {
       const url = library.resolveSite(id);
       if (url) visit({ url });
+    } else if (kind === 'page' && !privateMode) {
+      const page = library.pages.find(entry => entry.id === id);
+      if (page) visit({ url: page.url });
     }
   }
 
@@ -2293,7 +2296,7 @@ async function createBrowserWindow(services, options = {}) {
   }
 
   function matchingSuggestions(field, term) {
-    const options = { includeWebsites: field === 'address' };
+    const options = { includeWebsites: field === 'address', includePages: true };
     return term === '' ? library.recentSuggestions(options) : library.suggest(term, options);
   }
 
@@ -2637,11 +2640,7 @@ async function createBrowserWindow(services, options = {}) {
       case 'default-browser':
         if (process.platform === 'win32') void shell.openExternal('ms-settings:defaultapps?registeredAppUser=Paper').catch(() => {});
         break;
-      case 'history-page': {
-        const entry = !privateMode && panel === 'history' && library.pages.find(({ id }) => id === value);
-        if (entry) visit({ url: entry.url });
-        break;
-      }
+      case 'history-page': if (panel === 'history') openLibraryItem({ kind: 'page', id: value }); break;
       case 'close': closeTab(Number.isInteger(value) ? value : activeId); break;
       case 'select': selectTab(value); break;
       case 'back':
@@ -3039,7 +3038,12 @@ async function createBrowserWindow(services, options = {}) {
       if (suggestions.isSender(event)) suggestions.pick(token, index);
     },
     dismissSuggestion(event, token, index) {
-      if (!privateMode && suggestions.isSender(event) && suggestions.dismissAt(token, index, dismissLibrarySuggestion)) focusAddress();
+      if (privateMode || !suggestions.isSender(event)) return;
+      const field = suggestions.state?.field;
+      if (suggestions.dismissAt(token, index, dismissLibrarySuggestion)) {
+        if (field === 'address') focusAddress();
+        else window.webContents.focus();
+      }
     },
     respondToDialog: (event, token, response, values) => dialogs.receive(event, token, response, values),
     noticeAction: (event, action, value) => notices.receive(event, action, value),

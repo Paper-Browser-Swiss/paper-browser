@@ -1,5 +1,5 @@
 const fs = require('node:fs');
-const { randomUUID } = require('node:crypto');
+const { createHash, randomUUID } = require('node:crypto');
 const { resolveAddress, webURL } = require('./urls.cjs');
 const { isFavicon } = require('./favicon-data.cjs');
 
@@ -12,6 +12,7 @@ const YOUTUBE = 'https://www.youtube.com';
 const GOOGLE_MAPS = 'https://maps.google.com';
 // Google also serves Maps under /maps on its main and regional search hosts.
 const mapsPage = /^https:\/\/(?:www\.)?google\.(?:com|(?:co\.|com\.)?[a-z]{2})\/maps(?:[/?#]|$)/;
+const searchResults = /^(?:www\.)?(?:google\.(?:com|(?:co\.|com\.)?[a-z]{2})|bing\.com|search\.brave\.com)$/;
 
 const fold = (text) => text.normalize('NFKC').toLowerCase();
 const words = (text) => text.split(/[^\p{L}\p{N}]+/u);
@@ -21,6 +22,34 @@ function searchField(text) {
   return { value, parts: words(value) };
 }
 const suggestionKey = ({ kind, id }) => kind + ':' + id;
+const hiddenPage = url => 'page:' + createHash('sha256').update(url).digest('hex');
+
+function indexPage(page) {
+  const url = webURL(page.url);
+  // Keep search results and Maps locations out of the dropdown. Their existing
+  // query and service shortcuts have separate completion and dismissal rules.
+  if (!url || mapsPage.test(page.url) || url.hostname === 'maps.google.com' ||
+      (url.searchParams.has('q') && ((searchResults.test(url.hostname) && url.pathname === '/search') ||
+        /^(?:www\.)?duckduckgo\.com$/.test(url.hostname)))) return null;
+  const address = url.host + (url.pathname === '/' ? '' : url.pathname);
+  const title = page.title.trim().replace(/[\u202a-\u202e\u2066-\u2069]/g, '');
+  const named = title && title !== url.hostname && title !== page.url && title !== address;
+  let location = address;
+  try { location = decodeURI(address); } catch { /* Malformed escapes remain searchable as typed. */ }
+  const label = named ? title : address;
+  const titleField = named ? fold(title) : '';
+  location = fold(location);
+  return { page, origin: url.origin, address, label, title: titleField, location,
+    words: words(titleField + ' ' + location), base: page.url.split('#', 1)[0] };
+}
+
+function pageRank(entry, query, terms) {
+  const { title, location } = entry;
+  if (title === query || location === query) return 0;
+  if (title.startsWith(query)) return 1;
+  if (!terms.every(term => title.includes(term) || location.includes(term))) return Infinity;
+  return terms.every(term => entry.words.some(word => word.startsWith(term))) ? 2 : 3;
+}
 
 function validFavorite(entry) {
   return typeof entry?.id === 'string' && typeof entry.title === 'string' && entry.title.length <= 160 &&
@@ -46,6 +75,8 @@ function completion(text, typed) {
 
 class Library {
   #mapsPageCached;
+  #pageIndex;
+  #pageFields = new WeakMap();
 
   constructor(file) {
     this.file = file;
@@ -68,7 +99,7 @@ class Library {
       this.history = contents.history.slice(0, LIBRARY_LIMIT);
       if (Array.isArray(contents.dismissedSuggestions)) {
         this.dismissedSuggestions = new Set(contents.dismissedSuggestions.filter((key) => typeof key === 'string' &&
-          key.length <= ADDRESS_LIMIT + 9 && /^(search|site|favorite):.+/.test(key)).slice(0, LIBRARY_LIMIT));
+          key.length <= ADDRESS_LIMIT + 9 && /^(?:(?:search|site|favorite):.+|page:[a-f0-9]{64}$)/.test(key)).slice(0, LIBRARY_LIMIT));
       }
       if (Array.isArray(contents.pages)) this.pages = contents.pages.filter((entry) => typeof entry?.id === 'string' &&
         typeof entry.url === 'string' && entry.url.length <= ADDRESS_LIMIT && webURL(entry.url) &&
@@ -97,7 +128,10 @@ class Library {
     this.favorites = favorites;
     this.history = history;
     this.visited = visited;
-    if (this.pages !== pages) this.#mapsPageCached = undefined;
+    if (this.pages !== pages) {
+      this.#mapsPageCached = undefined;
+      this.#pageIndex = undefined;
+    }
     this.pages = pages;
     this.dismissedSuggestions = dismissedSuggestions;
     this.revision++;
@@ -143,7 +177,9 @@ class Library {
   }
 
   dismissSuggestion(item) {
-    const key = suggestionKey(item);
+    const page = item.kind === 'page' && this.pages.find(entry => entry.id === item.id);
+    if (item.kind === 'page' && !page) return;
+    const key = page ? hiddenPage(page.url) : suggestionKey(item);
     if (this.dismissedSuggestions.has(key)) return;
     const dismissed = new Set([key, ...this.dismissedSuggestions].slice(0, LIBRARY_LIMIT));
     this.#write(this.favorites, this.history, this.visited, this.pages, dismissed);
@@ -325,7 +361,7 @@ class Library {
   #searchEntries(index) {
     index.search ??= index.entries.map(({ id, title, url, origin, host }) => {
       const hostname = searchField(host);
-      return { id, title, origin: searchField(origin), host: hostname,
+      return { id, title, url, origin: searchField(origin), host: hostname,
         site: host.startsWith('www.') ? searchField(host.slice(4)) : hostname,
         titleField: searchField(title), urlField: searchField(url) };
     });
@@ -348,7 +384,51 @@ class Library {
       ...searches.slice(3), ...sites.slice(2), ...favorites.slice(1)].slice(0, 6);
   }
 
-  suggest(term, { includeWebsites = true } = {}) {
+  #indexedPages() {
+    if (this.#pageIndex) return this.#pageIndex;
+    // Visits are newest first. Keep the latest title, and count older visits
+    // without adding another row or writing another index to the profile.
+    const unique = new Map();
+    for (const page of this.pages) {
+      const previous = unique.get(page.url);
+      if (previous) previous.visits++;
+      else {
+        // Visits and title changes replace records, so unchanged entries can
+        // reuse their normalized fields across navigations.
+        if (!this.#pageFields.has(page)) this.#pageFields.set(page, indexPage(page));
+        const fields = this.#pageFields.get(page);
+        if (fields) unique.set(page.url, { ...fields, visits: 1 });
+      }
+    }
+    return this.#pageIndex = [...unique.values()];
+  }
+
+  #pageMatches(query, includeWebsites, bookmarked) {
+    if (query.length < 2 || query.length > 512) return [];
+    const terms = [...new Set(query.split(/\s+/))];
+    const origins = includeWebsites && new Set(this.visited.map(entry => entry.origin));
+    const best = [];
+    for (const entry of this.#indexedPages()) {
+      const { page, origin, title } = entry;
+      if (!includeWebsites && !title) continue;
+      if (bookmarked?.has(page.url) || bookmarked?.has(entry.base)) continue;
+      // A root URL already has a site row when typing its hostname.
+      if (origins && page.url === origin + '/' && entry.location.includes(query) && origins.has(origin)) continue;
+      const rank = pageRank(entry, query, terms);
+      if (!Number.isFinite(rank)) continue;
+      if (this.dismissedSuggestions.size && this.dismissedSuggestions.has(entry.key ??= hiddenPage(page.url))) continue;
+      if (best.some(item => item.entry.address === entry.address && item.entry.label === entry.label)) continue;
+      // Break ties by recent repeat visits, then by the most recent visit.
+      const weight = page.used + Math.min(entry.visits - 1, 5) * 86_400_000;
+      const position = best.findIndex(item => item.rank > rank || (item.rank === rank && item.weight < weight));
+      if (position === -1 && best.length === 6) continue;
+      best.splice(position < 0 ? best.length : position, 0, { entry, rank, weight });
+      if (best.length > 6) best.pop();
+    }
+    return best;
+  }
+
+  suggest(term, { includeWebsites = true, includePages = includeWebsites } = {}) {
     const query = fold(term.trim());
     if (!query) return [];
     const score = ({ value, parts }) => {
@@ -361,6 +441,7 @@ class Library {
     // Only the first six matches at any rank can reach the dropdown. Preserve source order within each rank.
     const hostMatches = [];
     const ranked = [[], [], [], []];
+    const matchedBookmarks = includeWebsites ? new Set() : null;
     const offer = (rank, kind, id, label, hint, text) => {
       // Keep exact host labels visible even when six bookmark titles match the same search.
       const matches = kind !== 'search' && !query.includes('.') && text.startsWith(query + '.')
@@ -374,6 +455,7 @@ class Library {
       for (const entry of this.#searchEntries(index)) {
         const site = entry[display].value;
         const rank = Math.min(score(entry.titleField), score(entry.urlField), score(entry[display]));
+        if (Number.isFinite(rank)) matchedBookmarks.add(entry.url);
         offer(rank, 'favorite', entry.id, entry.title, site, site);
       }
       const origins = this.visited.map(({ origin }) => origin);
@@ -390,7 +472,20 @@ class Library {
     for (const { id, query: text } of this.history) {
       offer(score(searchField(text)), 'search', id, text, 'Search history', text);
     }
-    return hostMatches.concat(...ranked).slice(0, 6);
+    const pages = includePages ? this.#pageMatches(query, includeWebsites, matchedBookmarks) : [];
+    const matches = hostMatches.concat(...ranked);
+    if (!pages.length) return matches.slice(0, 6);
+    const rows = pages.map(({ entry }) => ({
+      kind: 'page', id: entry.page.id, label: entry.label, hint: entry.address,
+      icon: this.visited.find(site => site.origin === entry.origin)?.icon || this.bookmarkIcon(entry.origin), inline: '',
+    }));
+    // Retain direct host completions and exact matches. Reserve a place for
+    // the best history result even when many searches match the same prefix.
+    const preferred = matches[0]?.inline ? 1 : 0;
+    const first = Math.min(5, Math.max(preferred, hostMatches.length + ranked[0].length));
+    matches.splice(first, 0, rows.shift());
+    matches.splice(Math.max(first + 1, Math.min(3, matches.length)), 0, ...rows);
+    return matches.slice(0, 6);
   }
 }
 
