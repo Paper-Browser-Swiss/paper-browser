@@ -23,6 +23,14 @@ Paper uses the Chromium bundled with Electron. It checks npm's stable Electron t
 4. A separate write job verifies the same signature, stages six assets in a draft and checks GitHub's SHA-256 digests. Only then does it push the tested commit to main and create its version tag atomically. It publishes the draft in the existing release channel. No personal access token or repository signing secret is required.
 5. Installed browsers use their existing startup and hourly preferences. Hourly discovery offers an update. Automatic installation occurs at startup when enabled. Mac and Linux installations older than Beta 141 need a manual upgrade once to gain this capability.
 
+## Alerts and phone notifications
+
+Set the repository Actions variable `PAPER_RUNTIME_ASSIGNEE` to one assignable GitHub username without the @ sign. Scheduled and manual release runs assign that account a public issue when a new Electron major needs review or the release pipeline fails. Assignments are visible on GitHub. They do not grant approval rights.
+
+Paper keeps one open review issue per Electron major and one open failure issue. Repeated checks reuse that issue without commenting or reassigning the same account. If the configured assignee is missing, the workflow adds them without removing other assignees. Close each alert after resolving it so a future incident can trigger a new assignment. Checks and rehearsals never open alerts.
+
+For phone alerts, allow notifications from GitHub in your phone settings. In GitHub Mobile, open **Profile → Settings → Notifications** (Android uses **Configure Notifications**) and turn on issue assignments. Review **Working Hours** if you want alerts outside office hours. [GitHub Mobile notification settings](https://docs.github.com/en/subscriptions-and-notifications/get-started/configuring-notifications#managing-your-notification-settings-with-github-mobile)
+
 ## Recovery
 
 A failed scheduled or release run opens a tracking issue unless one is already open. Inspect the failed job and any draft before retrying. A failed build does not advance main. If the tag and main were promoted but publishing failed, compare the draft, commit and six digests to the run and finish publishing that verified draft manually. A stale temporary branch left by cancellation can be removed after verifying its run and commit. Changes to pinned automation files require reviewed signer redeployment. Do not weaken the checks to get a release through.

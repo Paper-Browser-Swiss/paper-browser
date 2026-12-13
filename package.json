@@ -2,7 +2,7 @@
   "name": "paper-browser",
   "productName": "Paper",
   "desktopName": "paper-browser.desktop",
-  "version": "0.4.116-beta.147",
+  "version": "0.4.117-beta.148",
   "private": true,
   "license": "GPL-3.0-only",
   "description": "A privacy-first Chromium browser for Windows, macOS and Linux.",

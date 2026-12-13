@@ -56,14 +56,38 @@ jobs:
     steps:
       - env:
           GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
+          ASSIGNEE: ${{ vars.PAPER_RUNTIME_ASSIGNEE }}
           NEXT: ${{ needs.plan.outputs.review }}
-        run: |
-          title="Review Electron ${NEXT%%.*} for Paper"
-          open=$(gh issue list -R "$REPO" --state open --search "$title in:title" --json title --jq '.[].title')
-          if ! grep -Fxq "$title" <<< "$open"; then
-            gh issue create -R "$REPO" --title "$title" --body "Review https://releases.electronjs.org/release/v$NEXT and breaking changes. To approve, check the current stable release and run https://github.com/$REPO/actions/workflows/runtime.yml on main in release mode with its exact version in approved_major. Same-major fixes continue automatically. Close this issue after the upgrade."
+        shell: bash
+        run: &runtime-alert |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          if [[ "$GITHUB_JOB" == review ]]; then
+            title="Review Electron ${NEXT%%.*} for Paper"
+            body="Review https://releases.electronjs.org/release/v$NEXT and breaking changes. To approve, check the current stable release and run https://github.com/$repo/actions/workflows/runtime.yml on main in release mode with its exact version in approved_major. Same-major fixes continue automatically. Close this issue after the upgrade."
+          else
+            title='Paper runtime automation needs attention'
+            body="Inspect https://github.com/$repo/actions/runs/$GITHUB_RUN_ID and any unpublished draft. Close after recovery."
           fi
+
+          # Only reuse alerts opened by Actions. A matching user issue must not suppress an alert.
+          api="repos/$repo/issues"
+          issue=$(gh api --paginate --slurp "$api?state=open&creator=github-actions%5Bbot%5D&per_page=100" |
+            jq -c --arg title "$title" 'first(.[][] | select(.pull_request == null and .title == $title and .user.login == "github-actions[bot]")) // empty')
+          if [[ -z "$issue" ]]; then
+            issue=$(gh api "$api" -f title="$title" -f body="$body" -f "assignees[]=$ASSIGNEE")
+          fi
+          number=$(jq -er '.number | numbers' <<< "$issue")
+          assigned() {
+            jq -e --arg login "$ASSIGNEE" 'any(.assignees[]; (.login | ascii_downcase) == ($login | ascii_downcase))' >/dev/null
+          }
+          if ! assigned <<< "$issue"; then
+            gh api "$api/$number/assignees" -f "assignees[]=$ASSIGNEE" | assigned || {
+              echo "::error::Could not assign #$number. Check PAPER_RUNTIME_ASSIGNEE and repository permissions."
+              exit 1
+            }
+          fi
+          echo "Runtime alert https://github.com/$repo/issues/$number"
 
   prepare:
     needs: plan
@@ -173,10 +197,6 @@ jobs:
     steps:
       - env:
           GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-        run: |
-          title='Paper runtime automation needs attention'
-          open=$(gh issue list -R "$REPO" --state open --search "$title in:title" --json title --jq '.[].title')
-          if ! grep -Fxq "$title" <<< "$open"; then
-            gh issue create -R "$REPO" --title "$title" --body "Inspect https://github.com/$REPO/actions/runs/$GITHUB_RUN_ID and any unpublished draft. Close after recovery."
-          fi
+          ASSIGNEE: ${{ vars.PAPER_RUNTIME_ASSIGNEE }}
+        shell: bash
+        run: *runtime-alert
