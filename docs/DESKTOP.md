@@ -4,6 +4,8 @@ Paper builds Windows, macOS and Linux packages from the same Electron applicatio
 
 ## Build and run
 
+For Windows builds, use Node.js 24 and the .NET Framework C# compiler included with Windows. The [helper build](../scripts/build-update-window.cjs) embeds the package version. The [Windows packaging hook](../scripts/windows-package.cjs) checks the app archive hash, aligns Paper.exe's product version with NSIS, and saves the generated uninstaller in `dist/windows-parts` for verification. Neither step grants a Windows signature. After packaging, run `pwsh -File scripts/check-windows.ps1` to check product metadata and license copies. All four executables use the full package version as the product string and the same four-part numeric version.
+
 Run `npm ci` on the target system with Node.js 24. Use `npm start` for development and `npm run dist` for a package in `dist/`. The package command compiles the checked-in protection lists locally. Dependencies include platform-specific binaries, so install them on each host. [Packaging configuration](../electron-builder.yml)
 
 | Platform | Package | Integration |

@@ -25,6 +25,9 @@ electronFuses:
   enableEmbeddedAsarIntegrityValidation: true
   onlyLoadAppFromAsar: true
 win:
+  signtoolOptions:
+    sign: ./scripts/windows-package.cjs
+    signingHashAlgorithms: [sha256]
   files:
     - assets/icon.ico
     - assets/PaperUpdateWindow.exe

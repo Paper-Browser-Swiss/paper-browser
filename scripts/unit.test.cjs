@@ -717,6 +717,15 @@ test('cross-site rules honor exceptions and request type, and spare top-level lo
   assert.equal(check('https://a.paper.test/ad.js'), false);
 });
 
+test('Windows resources use the numeric form of the release alongside its full beta string', () => {
+  const { windowsVersion } = require('./windows-version.cjs');
+  assert.equal(windowsVersion('0.4.97-beta.128'), '0.4.97.0');
+  assert.equal(windowsVersion('1.0.0'), '1.0.0.0');
+  for (const invalid of ['1.2', '65535.0.1', '1.2.3-beta.0', '2.0.0"']) {
+    assert.throws(() => windowsVersion(invalid), /Unsupported/);
+  }
+});
+
 test('release sources include Paper’s license and reviewed production package licenses', () => {
   const pkg = require('../package.json');
   const lock = require('../package-lock.json');
