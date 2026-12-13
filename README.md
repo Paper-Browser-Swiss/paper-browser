@@ -6,7 +6,7 @@ Paper is a browser for Windows, macOS and Linux built on Chromium via Electron. 
 
 [Code signing policy](CODE_SIGNING.md) · [Privacy policy](PRIVACY.md) · [Report a security problem](SECURITY.md)
 
-Paper verifies its Windows update manifest. Current Windows installers have no Authenticode signature. SignPath Foundation sponsorship is still in preparation.
+Paper verifies a signed update manifest for each desktop build. Current Windows installers have no Authenticode signature. SignPath Foundation sponsorship is still in preparation.
 
 ## Screenshots
 
@@ -25,7 +25,7 @@ Paper verifies its Windows update manifest. Current Windows installers have no A
 - Use **Search settings** to find controls across sections, including settings for features that are turned off. Paper keeps those values for the next time you enable the feature.
 - Hover over a tab to read its full title and estimated memory use. Middle-click a tab to close it. Drag a tab along the strip to reorder it or between windows to move it. Dragging the only tab moves its window. Select **+** to open a tab.
 - Open **Settings → Appearance → Theme** to choose Light or Dark mode and a color independently. **Default** uses the neutral palette. Under **Wallpaper**, choose a PNG, JPEG, or WebP for new tabs, or return to the theme background. Websites have their own appearance preference.
-- On Windows x64, Paper checks GitHub Releases at startup and hourly while browsing. The orange **⋯ Update** menu opens a confirmation before downloading and restarting. Both hourly checks and automatic installation at startup have separate switches in **About Paper**. If the feed is unavailable, Paper opens normally. On macOS and Linux, use **View releases** in About to check for published downloads.
+- On supported [desktop installations](docs/DESKTOP.md), Paper checks GitHub Releases at startup and hourly while browsing. The orange **⋯ Update** menu opens a confirmation before downloading and restarting. Both hourly checks and automatic installation at startup have separate switches in **About Paper**. If the feed is unavailable, Paper opens normally. For older Mac and Linux builds or read-only installations, use **View releases** in About.
 - Closing the last tab closes Paper.
 - When a download starts, a toolbar arrow appears next to the menu. Its ring shows combined progress by size and spins for transfers of unknown size. Select the arrow for downloads from this session, click a finished file to open it or choose **All downloads**. Private windows have a separate temporary list that disappears when you close the last window sharing that private session.
 - An amber **!** marks a download that needs review. Choose **Cancel download** or **Keep download** in the dropdown or Downloads page. Closing the dropdown leaves the decision pending. Keep opens the system file picker. Pick a new filename if a file already exists. Paper asks separately before opening executable files.

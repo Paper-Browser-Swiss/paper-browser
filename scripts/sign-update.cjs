@@ -10,8 +10,12 @@ if (!signingKeyPath) throw new Error('Set PAPER_UPDATE_SIGN_KEY to the path of t
 const key = fs.readFileSync(signingKeyPath);
 const expected = fs.readFileSync(path.join(root, 'src', 'update-public.pem'), 'utf8').trim();
 if (createPublicKey(key).export({ type: 'spki', format: 'pem' }).trim() !== expected) throw new Error('The signing key is for a different update feed.');
-const installer = fs.readFileSync(path.join(dist, `Paper-Setup-${version}-x64.exe`));
-const manifest = Buffer.from(JSON.stringify({ version, size: installer.length,
-  sha256: createHash('sha256').update(installer).digest('hex') }) + '\n');
+const { packages, releaseManifest } = require('../src/release-files.cjs');
+const files = Object.values(packages).map(filename => {
+  const name = filename(version);
+  const bytes = fs.readFileSync(path.join(process.argv[2] || dist, name));
+  return { name, size: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') };
+});
+const manifest = Buffer.from(JSON.stringify(releaseManifest(version, files)) + '\n');
 fs.writeFileSync(path.join(dist, 'paper-update.json'), manifest);
 fs.writeFileSync(path.join(dist, 'paper-update.sig'), sign(null, manifest, key));

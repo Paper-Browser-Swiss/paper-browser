@@ -1,6 +1,9 @@
 (() => {
   if (!window.paper.windowsIntegration) {
     document.querySelectorAll('[data-windows]').forEach((control) => control.remove());
+  }
+  if (!window.paper.updatesSupported) {
+    document.querySelectorAll('[data-updates]').forEach(control => control.remove());
     document.querySelector('[data-action="update-check"]').textContent = 'View releases';
   }
   const { t, setLanguage } = window.paperLanguage;

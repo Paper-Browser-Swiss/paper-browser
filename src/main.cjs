@@ -123,7 +123,7 @@ async function start() {
   const taskbar = windowsShell ? new Taskbar(app, safeStorage, path.join(directory, 'recently-closed.bin'), settings) : null;
   const temp = app.getPath('temp');
   const updates = new Updates(temp, { openProgress: (job) => createUpdateWindow(job, settings) });
-  if (updates.supported && !smokeTest) void cleanUpdateWindows(temp);
+  if (windowsShell && updates.supported && !smokeTest) void cleanUpdateWindows(temp);
   const pendingLinks = path.join(directory, 'update-startup-links.json');
   const updateSession = new UpdateSession(path.join(directory, 'update-session.bin'), safeStorage);
   const clearHistory = () => settings.clearOnExit && settings.clearExitHistory;

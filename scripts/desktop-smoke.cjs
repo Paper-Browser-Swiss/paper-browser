@@ -353,6 +353,7 @@ async function desktopChecks({ services, site, until, inspect }) {
       'sidebar links and logo cannot be selected or dragged');
     assert.equal(await settings.inspect(font), 1);
     assert.equal(await settings.inspect('Boolean(document.querySelector("[data-windows]"))'), windows);
+    assert.equal(await settings.inspect('Boolean(document.querySelector("[data-updates]"))'), services.updates.supported);
     const setLanguage = async code => {
       await settings.inspect(`(() => {
         const picker = document.getElementById('language');

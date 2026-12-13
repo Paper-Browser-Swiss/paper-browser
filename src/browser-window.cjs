@@ -459,6 +459,7 @@ async function createBrowserWindow(services, options = {}) {
   function openSettingsView() {
     if (settingsView) return settingsView;
     const view = new WebContentsView({ webPreferences: { ...tabSettings, session: services.settingsSession,
+      additionalArguments: services.updates.supported ? ['--paper-updates'] : [],
       preload: path.join(__dirname, 'settings-preload.cjs') } });
     settingsView = view;
     view.webContents.setZoomMode('isolated');

@@ -16,7 +16,11 @@ Run `npm ci` on the target system with Node.js 24. Use `npm start` for developme
 
 On macOS, drag Paper from the mounted disk image into Applications. The Mac app uses an ad hoc signature. The workflow verifies its integrity with codesign. Public distribution with a verified publisher requires Developer ID signing and notarization. On Linux, mark the AppImage executable and launch it from a graphical session. Use `APPIMAGE_EXTRACT_AND_RUN=1` on systems without FUSE. Password storage requires an unlocked, supported system keyring. Paper rejects the basic text fallback.
 
-Windows x64 installs updates from the public channel. On macOS and Linux, **Settings → About → View releases** opens the download page for manual updates. The Windows setup helper builds only on Windows. The local icon font supplies symbols on systems without the Windows font. To regenerate it, install fonttools with WOFF support, then run `npm pack lucide-static@0.577.0 --ignore-scripts` and `python scripts/make-symbols.py lucide-static-0.577.0.tgz`. [Font and icon credits](THIRD-PARTY.md)
+Windows x64, macOS and Linux share one signed manifest. Beta 141 adds native updates for user-owned Paper.app bundles in /Applications or ~/Applications and executable Linux x64 .AppImage files. Older Mac and Linux releases need a one-time manual upgrade. Unsupported locations such as mounted DMGs offer **Settings → About → View releases**. For automatic updates the parent directory must be writable by the user and must not be world writable.
+
+Paper stages the signed package in a private folder on the same volume and rechecks its hash. On macOS it mounts the image read-only, copies Paper.app and checks codesign, the bundle ID and version. It exchanges the two copies atomically using renamex_np on macOS or renameat2 on Linux. It swaps back if queuing the relaunch fails. An unsupported filesystem aborts the exchange. A crash after a successful relaunch requires manual recovery. [Updater source](../src/desktop-update.cjs)
+
+The Windows setup helper builds only on Windows. The local icon font supplies symbols on systems without the Windows font. To regenerate it, install fonttools with WOFF support, then run `npm pack lucide-static@0.577.0 --ignore-scripts` and `python scripts/make-symbols.py lucide-static-0.577.0.tgz`. [Font and icon credits](THIRD-PARTY.md)
 
 ### Installation choices and removal
 

@@ -5,6 +5,9 @@ const { spawn } = require('node:child_process');
 const { app } = require('electron');
 const { fetchAsset } = require('./network-asset.cjs');
 
+const { packages } = require('./release-files.cjs');
+const { desktopDestination, installDesktop } = require('./desktop-update.cjs');
+
 const repository = require('../package.json').repository.replace(/\.git$/, '');
 const releases = repository + '/releases/';
 const listReleases = 'https://api.github.com/repos' + new URL(repository).pathname + '/releases?per_page=20';
@@ -17,9 +20,14 @@ const startupDownloadTimeout = 120_000;
 const startupDownloadIdleTimeout = 8000;
 const checkInterval = 60 * 60_000;
 
-function verifyManifest(bytes, signature, publicKey, installedVersion) {
+function verifyManifest(bytes, signature, publicKey, installedVersion, target = 'win32-x64') {
   if (signature.length !== 64 || !verify(null, bytes, publicKey, signature)) throw new Error('The update signature is invalid.');
-  const manifest = JSON.parse(bytes.toString('utf8'));
+  const data = JSON.parse(bytes.toString('utf8'));
+  const native = data?.packages?.[target];
+  if (target !== 'win32-x64' && (!Object.hasOwn(packages, target) || native?.name !== packages[target](data?.version))) {
+    throw new Error('No signed update for this platform.');
+  }
+  const manifest = target === 'win32-x64' ? data : { version: data.version, size: native.size, sha256: native.sha256 };
   if (!versionPattern.test(manifest?.version) || !versionPattern.test(installedVersion) || !/^[a-f0-9]{64}$/.test(manifest.sha256) ||
       !Number.isInteger(manifest.size) || manifest.size < 1_000_000 || manifest.size > maxInstaller) throw new Error('Invalid update manifest.');
   return compareVersions(manifest.version, installedVersion) > 0 ? manifest : null;
@@ -45,7 +53,9 @@ function launchInstaller(installer) {
 class Updates {
   constructor(directory, { application = app, fetch = fetchAsset, launch = launchInstaller, openProgress,
     publicKeyPath = path.join(__dirname, 'update-public.pem'), platform = process.platform, arch = process.arch } = {}) {
-    this.supported = platform === 'win32' && arch === 'x64';
+    this.target = platform + '-' + arch;
+    this.destination = desktopDestination(this.target, application);
+    this.supported = this.target === 'win32-x64' || Boolean(this.destination);
     this.directory = directory;
     this.application = application;
     this.fetch = fetch;
@@ -119,7 +129,7 @@ class Updates {
       this.fetch(release + 'paper-update.json', { allowed, limit: 4096, signal }),
       this.fetch(release + 'paper-update.sig', { allowed, limit: 64, signal }),
     ]);
-    const manifest = verifyManifest(bytes, signature, publicKey, installed);
+    const manifest = verifyManifest(bytes, signature, publicKey, installed, this.target);
     if (!manifest) return null;
     if (expectedVersion && manifest.version !== expectedVersion) throw new Error('The signed update does not match its release.');
     return { ...manifest, release };
@@ -135,9 +145,9 @@ class Updates {
     let progress;
     let rollback;
     try {
-      const name = `Paper-Setup-${manifest.version}-x64.exe`;
+      const name = packages[this.target](manifest.version);
       folder = await fs.mkdtemp(path.join(this.directory, 'paper-update-'));
-      if (this.openProgress) {
+      if (this.openProgress && !this.destination) {
         progress = await this.openProgress({ folder, version, sha256: manifest.sha256 });
       }
       partial = path.join(folder, name + '.part');
@@ -167,7 +177,11 @@ class Updates {
       signal?.throwIfAborted();
       rollback = await beforeLaunch?.();
       signal?.throwIfAborted();
-      if (progress) await progress.install();
+      if (this.destination) {
+        await installDesktop(this.destination, installer, manifest, this.application);
+        await fs.unlink(installer).catch(() => {});
+        await fs.rmdir(folder).catch(() => {});
+      } else if (progress) await progress.install();
       else await this.launch(installer);
       this.application.quit();
       return true;
