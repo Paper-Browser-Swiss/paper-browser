@@ -60,12 +60,7 @@ async function imageData(page, url, dangerous) {
   return { bytes, type };
 }
 
-async function saveImage({ window, page, source, format, x, y, decoderPreferences, dangerous }) {
-  if (!format && !source.canvas) {
-    page.downloadURL(source.url);
-    return;
-  }
-  format ||= 'png';
+async function renderImage({ page, source, format = 'png', x, y, decoderPreferences, dangerous }) {
   const mime = formats[format];
   let result;
   if (source.canvas) {
@@ -91,12 +86,22 @@ async function saveImage({ window, page, source, format, x, y, decoderPreference
   }
   const prefix = 'data:' + mime + ';base64,';
   if (!result?.startsWith(prefix)) throw new Error('Invalid export');
+  return Buffer.from(result.slice(prefix.length), 'base64');
+}
+
+async function saveImage(options) {
+  const { window, page, source, format = 'png' } = options;
+  if (!options.format && !source.canvas) {
+    page.downloadURL(source.url);
+    return;
+  }
+  const bytes = await renderImage(options);
   if (window.isDestroyed() || page.isDestroyed()) return;
-  const options = { defaultPath: exportName(source.url, format), filters: [{ name: format.toUpperCase(), extensions: [format] }] };
-  const { filePath, canceled } = await dialog.showSaveDialog(window, options);
+  const saveOptions = { defaultPath: exportName(source.url, format), filters: [{ name: format.toUpperCase(), extensions: [format] }] };
+  const { filePath, canceled } = await dialog.showSaveDialog(window, saveOptions);
   if (canceled || !filePath) return;
-  await fs.writeFile(filePath, Buffer.from(result.slice(prefix.length), 'base64'));
+  await fs.writeFile(filePath, bytes);
   return true;
 }
 
-module.exports = { imageActions, saveImage };
+module.exports = { imageActions, renderImage, saveImage };

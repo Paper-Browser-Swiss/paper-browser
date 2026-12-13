@@ -216,11 +216,32 @@ async function checkImageMenu(services, site, until) {
   try {
     await until(() => browser.activeTab().committed && !browser.activeTab().loading, 'image page loaded');
     const page = browser.activeTab().view.webContents;
-    const show = async srcURL => {
-      page.emit('context-menu', {}, { mediaType: 'image', hasImageContents: true, srcURL, x: 600, y: 380 });
+    const show = async (srcURL, extra = {}) => {
+      page.emit('context-menu', {}, { mediaType: 'image', hasImageContents: true, srcURL, x: 600, y: 380, ...extra });
       await panels.waitForDialog('Paper menu');
       return panels.view().webContents;
     };
+    const openImage = async (srcURL, extra) => {
+      const menu = await show(srcURL, extra);
+      assert.equal(await menu.executeJavaScript('document.querySelector("#sheet-actions button").dataset.label'),
+        'Open image in new tab');
+      await panels.respond('Open image in new tab');
+      const ui = browser.window.webContents;
+      await until(() => ui.executeJavaScript('document.querySelectorAll(".tab").length === 2'), 'image tab added');
+      assert.equal(browser.activeTab().view.webContents, page, 'source page stays selected');
+      browser.perform('select', await ui.executeJavaScript('Number(document.querySelectorAll(".tab")[1].dataset.tabId)'));
+      await until(() => browser.activeTab().committed && !browser.activeTab().loading, 'image loaded');
+      const target = browser.activeTab().view.webContents;
+      if (srcURL.startsWith(site)) assert.equal(target.getURL(), srcURL);
+      else {
+        assert.match(target.getURL(), /^paper-document:\/\/viewer\/.+\.png$/);
+        assert.deepEqual(await target.executeJavaScript('[document.contentType, document.images[0].naturalWidth, document.images[0].naturalHeight]'),
+          ['image/png', 27, 12]);
+      }
+      browser.perform('close');
+      await until(() => browser.activeTab().view.webContents === page, 'return to image source');
+    };
+    await openImage(site + '/site-icon.svg', { linkURL: site + '/different-target' });
     for (const format of ['jpg', 'png']) {
       const menu = await show(site + '/site-icon.svg');
       assert.deepEqual(await menu.executeJavaScript(`(() => {
@@ -241,10 +262,13 @@ async function checkImageMenu(services, site, until) {
     const embedded = await page.executeJavaScript(`(async () => {
       const canvas = document.createElement('canvas');
       canvas.width = 27; canvas.height = 12;
+      canvas.style.cssText = 'position:fixed;inset:0;z-index:9999';
+      document.body.append(canvas);
       const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/webp'));
       return [canvas.toDataURL('image/webp'), URL.createObjectURL(blob)];
     })()`);
     for (const url of embedded) {
+      await openImage(url);
       await show(url);
       await panels.respond('PNG');
       const file = pathFor('image.png');
@@ -252,6 +276,7 @@ async function checkImageMenu(services, site, until) {
       assert.deepEqual(nativeImage.createFromBuffer(fs.readFileSync(file)).getSize(), { width: 27, height: 12 });
       fs.unlinkSync(file);
     }
+    await openImage('', { mediaType: 'canvas', x: 5, y: 5 });
     let original;
     page.downloadURL = url => { original = url; };
     for (const path of ['/photo.JPEG?size=2', '/photo.jpg', '/photo.png']) {

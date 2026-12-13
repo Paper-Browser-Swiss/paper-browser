@@ -88,7 +88,9 @@ The packaged app registers New Window, New Private Window and up to five recentl
 
 ## Images
 
-Right-click an image to save the original through Chromium. Place the image command directly below **Save webpage**. For PNG and JPEG files show **Save image as…**. For other formats add a full-contrast “Convert image as” label with PNG and JPG buttons. Only the format buttons are interactive. Conversion is local, uses the original image dimensions and saves a single frame. PNG preserves transparency and JPG uses a white background. Conversion is limited to 32 MiB of source data and 32 megapixels. A protected canvas may prevent export.
+Put **Open image in new tab** first, even when the image is a link. Keep the current page selected. Web images open at their own URL. For embedded images, blob URLs and canvases, open a local PNG preview using the conversion limits below. This avoids navigating to arbitrary embedded documents.
+
+Keep the original image save command directly below **Save webpage**. For PNG and JPEG files show **Save image as…**. For other formats add a full-contrast “Convert image as” label with PNG and JPG buttons. Only the format buttons are interactive. Conversion is local, uses the original image dimensions and saves a single frame. PNG preserves transparency and JPG uses a white background. Conversion is limited to 32 MiB of source data and 32 megapixels. A protected canvas may prevent export.
 
 ## Windows updater
 

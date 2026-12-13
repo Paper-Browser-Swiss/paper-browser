@@ -6,7 +6,7 @@ const {
   app, BrowserWindow, Menu, WebContentsView, clipboard, dialog, ipcMain, screen, shell,
 } = require('electron');
 const { getPageFilters, siteKey } = require('./privacy.cjs');
-const { imageActions, saveImage } = require('./image-save.cjs');
+const { imageActions, renderImage, saveImage } = require('./image-save.cjs');
 const { homeURL } = require('./custom-home.cjs');
 const { TabHoverCard, tabMemory } = require('./tab-hover-card.cjs');
 const { TabAudio } = require('./tab-audio.cjs');
@@ -574,7 +574,7 @@ async function createBrowserWindow(services, options = {}) {
       if (tab.documentURL && tab.url === tab.documentURL) {
         const bytes = services.documents.snapshot(browsing, tab.documentURL);
         if (!bytes || (budget.remaining -= bytes.length) < 0) {
-          throw new Error('Close large PDF tabs before updating Paper.');
+          throw new Error('Close large document tabs before updating Paper.');
         }
         return { document: bytes.toString('base64'), title: tab.documentTitle };
       }
@@ -684,12 +684,12 @@ async function createBrowserWindow(services, options = {}) {
     }
     const order = id === activeId && replace ? [...tabs.keys()] : null;
     if (order) index = order.indexOf(id);
-    const pdf = tab.documentURL && tab.documentURL === tab.url;
-    if (replace && !clearing && (!tab.url || webURL(tab.url) || pdf)) {
+    const preview = tab.documentURL && tab.documentURL === tab.url;
+    if (replace && !clearing && (!tab.url || webURL(tab.url) || preview)) {
       index ??= [...tabs.keys()].indexOf(id);
-      if (!pdf && !privateMode && tab.url && !tab.source) services.taskbar?.remember({ tabs: [tab.url] });
-      const bytes = pdf && services.documents.take(browsing, tab.documentURL);
-      if (!pdf || bytes) closedTabs.unshift({ url: settingsRoute(tab)?.url || tab.url, index, source: tab.source,
+      if (!preview && !privateMode && tab.url && !tab.source) services.taskbar?.remember({ tabs: [tab.url] });
+      const bytes = preview && services.documents.take(browsing, tab.documentURL);
+      if (!preview || bytes) closedTabs.unshift({ url: settingsRoute(tab)?.url || tab.url, index, source: tab.source,
         history: history || tabNavigation(tab), document: bytes && { bytes, title: tab.documentTitle } });
       closedTabs.length = Math.min(closedTabs.length, 30);
       // Keep at most one PDF_LIMIT of closed documents. Drop the oldest previews first.
@@ -1145,12 +1145,24 @@ async function createBrowserWindow(services, options = {}) {
     const image = imageActions(params);
     if (image) {
       const navigation = tab.navigation;
-      const save = async format => {
-        if (tab !== activeTab() || navigation !== tab.navigation || page.isDestroyed()) return;
+      const valid = () => !closing && tab === activeTab() && navigation === tab.navigation && !page.isDestroyed();
+      const options = { page, source: image, x, y, decoderPreferences: { ...tabSettings, session: iconSession },
+        dangerous: url => services.protection.dangerous(url) };
+      items.push({ label: 'Open image in new tab', click: async () => {
+        if (!valid()) return;
+        const url = webURL(image.url);
+        if (url) return addTab(url.href, false);
+        // Never navigate to page-supplied data or blob documents. Only expose rendered pixels.
         try {
-          const saved = await saveImage({ window, page, source: image, format, x, y,
-            decoderPreferences: { ...tabSettings, session: iconSession },
-            dangerous: url => services.protection.dangerous(url) });
+          const png = await renderImage(options);
+          if (valid()) openDocumentTab(services.documents.add(browsing, png), 'image.png', false);
+        } catch { if (valid()) notice('Paper couldn’t open this image.'); }
+      } });
+      if (!link) items.push({ type: 'separator' });
+      const save = async format => {
+        if (!valid()) return;
+        try {
+          const saved = await saveImage({ ...options, window, format });
           if (saved && !closing) notice('Image saved');
         } catch { if (!closing) notice('Paper couldn’t save this image in that format.'); }
       };
@@ -1589,14 +1601,14 @@ async function createBrowserWindow(services, options = {}) {
   }
 
   function openDocument(bytes, title) {
-    return openDocumentTab(services.documents.add(browsing, bytes), title);
+    return openDocumentTab(services.documents.add(browsing, bytes, { pdfOnly: true }), title);
   }
 
-  function openDocumentTab(documentURL, title) {
-    const tab = addTab();
+  function openDocumentTab(documentURL, title, activate = true) {
+    const tab = addTab(undefined, activate);
     tab.documentURL = documentURL;
     tab.documentTitle = title;
-    load(tab, tab.documentURL);
+    load(tab, tab.documentURL, activate);
   }
 
   function openSource(url) {
