@@ -766,6 +766,51 @@ test('signing permits only the PE checksum, directory and aligned certificate ta
   assert.throws(() => verifyNsis(Buffer.alloc(512), []), /Missing NSIS header/);
 });
 
+test('download controls only act on saved files, keep files when clearing history and handle missing or replaced files', async t => {
+  const { Downloads } = require('../src/downloads.cjs');
+  const { EventEmitter } = require('node:events');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'paper-downloads-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'history.json');
+  const target = path.join(dir, 'report.txt');
+  const risky = path.join(dir, 'test.exe');
+  for (const name of [risky, target]) fs.writeFileSync(name, 'fixture');
+  fs.writeFileSync(file, JSON.stringify([target, risky, dir, path.join(dir, 'missing')].map((path, i) =>
+    ({ path, filename: 'old.txt', id: String(i), state: 'completed', item: true }))));
+  const calls = [];
+  const desktop = { openPath: file => calls.push(file) && '', showItemInFolder: file => calls.push(file),
+    trashItem: file => fs.renameSync(file, file + '.trash') };
+  const session = new EventEmitter();
+  const downloads = new Downloads(new Map([[3, {}]]), () => {}, () => false, file, desktop);
+  downloads.attach(session, false);
+  const yes = async () => true;
+  assert.ok(downloads.list().every(entry => !entry.active && !entry.path));
+  await downloads.act('0', 'open');
+  await downloads.act('0', 'folder');
+  await downloads.act('1', 'open', async () => false);
+  assert.deepEqual(calls, [target, target]);
+  for (const id of ['2', '3']) assert.match(await downloads.act(id, 'trash', yes), /unavailable/);
+  await downloads.act('0', 'trash', async () => false);
+  assert.ok(fs.existsSync(target));
+  assert.match(await downloads.act('0', 'trash', async () => { fs.appendFileSync(target, 'changed'); return true; }), /changed/);
+  await downloads.act('0', 'trash', yes);
+  assert.ok(fs.existsSync(target + '.trash'));
+  await downloads.act('1', 'remove');
+  assert.ok(fs.existsSync(risky));
+  assert.equal(new Downloads(null, null, null, file).list().length, 2);
+  const item = Object.assign(new EventEmitter(), { getFilename: () => 'test.txt', getURLChain: () => [],
+    getTotalBytes: () => 30, getReceivedBytes: () => 5, canResume: () => true, isPaused: () => false });
+  session.emit('will-download', {}, item, { id: 3 });
+  await downloads.act(downloads.list()[0].id, 'remove');
+  await downloads.act(null, 'clear', yes);
+  assert.equal(downloads.list().length, 1);
+  assert.equal(downloads.list()[0].active, true);
+  assert.deepEqual(JSON.parse(fs.readFileSync(file)), []);
+  item.emit('done', {}, 'interrupted');
+  assert.equal(downloads.list()[0].canResume, false);
+  assert.equal(downloads.list()[0].active, false);
+});
+
 test('Windows resources use the numeric form of the release alongside its full beta string', () => {
   const { windowsVersion } = require('./windows-version.cjs');
   assert.equal(windowsVersion('0.4.97-beta.128'), '0.4.97.0');

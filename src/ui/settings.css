@@ -252,6 +252,15 @@ label.setting-line:has(:is(input, select):disabled):not(:has(:is(input, select):
 .extension-actions span { margin-right: auto; color: var(--muted); }
 .extension-actions button[aria-busy="true"] { cursor: progress; }
 .settings-content .tool-input { width: min(100%, 330px); margin-bottom: 9px; background: var(--panel); }
+.download-tools { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 16px; }
+.download-tools .tool-input { min-width: 140px; flex: 1 1 200px; }
+.download-tools button { font-size: 12px; }
+#download-list:not(:empty) { border: 1px solid var(--settings-line); }
+#download-list .transfer + .transfer { border-color: var(--settings-line); }
+@media (max-width: 860px) {
+  #download-list .transfer { grid-template-columns: 36px minmax(0, 1fr); }
+  #download-list .transfer-controls { grid-column: 2; flex-wrap: wrap; }
+}
 .empty-state { padding: 19px 14px; border: 1px dashed var(--settings-line); border-radius: 10px; color: var(--muted); }
 .saved-logins-heading {
   display: flex;

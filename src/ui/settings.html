@@ -7,12 +7,14 @@
   <title>Paper Settings</title>
   <link rel="stylesheet" href="/assets/themes.css">
   <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/downloads.css">
   <link rel="stylesheet" href="/assets/settings.css">
   <script src="/assets/language.js" defer></script>
   <script src="/assets/focus-modality.js" defer></script>
   <script src="/assets/library.js" defer></script>
   <script src="/assets/extension-icon.js" defer></script>
   <script src="/assets/settings-search.js" defer></script>
+  <script src="/assets/download-list.js" defer></script>
   <script src="/assets/settings.js" defer></script>
 </head>
 <body class="settings-document">
@@ -290,8 +292,12 @@
       </section>
       <section id="downloads" class="settings-pane" aria-labelledby="downloads-title" hidden>
         <header class="pane-heading"><h1 id="downloads-title" tabindex="-1">Downloads</h1></header>
-        <p class="empty-state" id="downloads-empty" hidden>No downloads yet.</p>
-        <ul id="download-list" class="history-list"></ul>
+        <div class="download-tools">
+          <input type="search" class="tool-input" id="download-filter" aria-label="Search downloads" placeholder="Search downloads">
+          <button type="button" class="settings-button" id="clear-downloads">Clear download history</button>
+        </div>
+        <p class="empty-state" id="downloads-empty" role="status" hidden>No downloads yet.</p>
+        <ul id="download-list" class="transfer-list"></ul>
       </section>
       <section id="extensions" class="settings-pane" aria-labelledby="extensions-title" hidden>
         <header class="pane-heading"><h1 id="extensions-title" tabindex="-1">Extensions</h1><p>Open a Chrome Web Store listing and select <strong>Add to Paper</strong>.</p></header>

@@ -26,6 +26,21 @@ async function expandedChecks({ services, window, activeTab, inspect, site, unti
 
   perform('downloads');
   await until(() => settings.inspect('document.querySelector("#download-list")?.textContent.includes("Show in folder")'), 'completed download manager entry');
+  const downloadDialog = dialogChecks(window, until);
+  const filterDownloads = value => settings.inspect(`(() => {
+    const search = document.querySelector('#download-filter');
+    search.value = ${JSON.stringify(value)};
+    search.dispatchEvent(new Event('input'));
+    return document.querySelectorAll('#download-list .transfer').length;
+  })()`);
+  assert.equal(await filterDownloads('no-such-fixture'), 0);
+  assert.equal(await filterDownloads('DOWNLOAD-TEST'), 1);
+  await settings.inspect('document.querySelector("#download-list [data-command=trash]").click()');
+  await downloadDialog.waitForDialog('Delete file?');
+  await downloadDialog.escape();
+  assert.equal(await filterDownloads(''), 1);
+  await settings.inspect('document.querySelector("#download-list [data-command=remove]").click()');
+  await until(() => settings.inspect('!document.querySelector("#downloads-empty").hidden'), 'history removed');
   perform('close-panel', 'downloads');
   perform('history');
   await until(() => settings.inspect('document.querySelector("#visited-pages")?.textContent.includes("/next")'), 'full browsing history');

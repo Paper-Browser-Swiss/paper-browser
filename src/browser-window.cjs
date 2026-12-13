@@ -2698,6 +2698,13 @@ async function createBrowserWindow(services, options = {}) {
     }
   }
 
+  function downloadAction(value) {
+    const confirm = async (options) => (await dialogs.show({ ...options, cancelId: 0 })).response === 1;
+    void services.downloads.act(value?.id, value?.command, confirm)
+      .then(message => { if (message) notice(message); })
+      .catch(() => notice('Could not complete the download action.'));
+  }
+
   function perform(action, value) {
     if (!window || window.isDestroyed()) return;
     if (action === 'dismiss-toolbar-popup') {
@@ -2792,7 +2799,7 @@ async function createBrowserWindow(services, options = {}) {
         }
         break;
       case 'downloads': if (!privateMode) showPanel('downloads'); break;
-      case 'download-action': if (!privateMode && panel === 'downloads') services.downloads.act(value?.id, value?.command); break;
+      case 'download-action': if (!privateMode && panel === 'downloads') downloadAction(value); break;
       case 'books': if (!privateMode) showPanel('bookmarks'); break;
       case 'toggle-bookmark': toggleBookmark(tab); break;
       case 'toggle-bookmarks-bar': changeOption({ name: 'toolbarBookmarks', value: !settings.toolbarBookmarks }); break;

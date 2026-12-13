@@ -1,0 +1,40 @@
+.transfer-list { margin: 0; padding: 0; list-style: none; border-radius: 14px; background: var(--panel); }
+.transfer-list:empty { display: none; }
+.transfer-list .transfer {
+  padding: 13px 14px;
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 12px;
+}
+.transfer + .transfer { border-top: 1px solid var(--rim); }
+.transfer svg {
+  display: block;
+  width: 17px;
+  height: 17px;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.7;
+  fill: none;
+}
+.transfer-icon { display: grid; place-items: center; height: 40px; border-radius: 10px; color: var(--accent); background: var(--highlight); }
+.transfer-icon svg { width: 21px; height: 21px; }
+.transfer-list button {
+  appearance: none; background: transparent; border: none; color: inherit; font: inherit;
+  padding: 0; border-radius: 8px; text-align: start; cursor: pointer;
+}
+.transfer-body { min-width: 0; width: 100%; }
+.transfer-name, .transfer-meta { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.transfer-name { font-size: 13px; line-height: 19px; font-weight: 600; }
+.transfer-meta { color: var(--muted); font-size: 12px; line-height: 18px; margin-top: 2px; }
+.transfer-progress { display: block; width: 100%; height: 5px; margin-top: 6px; accent-color: var(--accent); }
+.transfer-controls { display: flex; align-items: center; gap: 3px; }
+.transfer-list .transfer-symbol, .transfer-list .transfer-action {
+  display: grid; place-items: center; min-height: 32px; min-width: 32px; color: var(--muted);
+}
+.transfer-list .transfer-action { padding: 0 8px; color: var(--accent); font-size: 12px; font-weight: 550; }
+.transfer-controls button:hover { background: var(--hover); color: var(--ink); }
+.transfer-controls button[data-command="trash"]:hover { color: light-dark(#b32435, #ff9d9d); }
+button.transfer-body:hover .transfer-name { color: var(--accent); }
+.transfer-list button:active { opacity: .7; }

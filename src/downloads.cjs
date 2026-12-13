@@ -10,14 +10,22 @@ const riskyFile = (name) => /\.(?:ade|appimage|appx|bat|cab|cmd|com|command|cpl|
 class Downloads {
   #entries = new Map();
 
-  constructor(guests, changed, threat, file) {
+  constructor(guests, changed, threat, file, desktop = shell) {
+    this.desktop = desktop;
     this.guests = guests;
     this.changed = changed;
     this.threat = threat;
     this.file = file;
     try {
       const records = JSON.parse(fs.readFileSync(file, 'utf8'));
-      for (const entry of records.slice(-100)) if (entry?.id && typeof entry.filename === 'string') this.#entries.set(entry.id, entry);
+      for (const entry of records.slice(-100)) {
+        if (typeof entry?.id !== 'string' || typeof entry.filename !== 'string' ||
+            !['completed', 'cancelled', 'interrupted'].includes(entry.state)) continue;
+        const saved = entry.state === 'completed' && typeof entry.path === 'string' && path.isAbsolute(entry.path);
+        this.#entries.set(entry.id, { id: entry.id, filename: saved ? path.basename(entry.path) : entry.filename,
+          state: entry.state, path: saved ? entry.path : '', received: entry.received, total: entry.total,
+          time: Number.isSafeInteger(entry.time) && entry.time > 0 && entry.time <= Date.now() ? entry.time : 0 });
+      }
     } catch { /* Downloading remains available if its history cannot be read. */ }
   }
 
@@ -48,25 +56,27 @@ class Downloads {
       item.once('done', () => { tab.downloadCount--; });
       const id = randomUUID();
       if (!privateMode) {
-        const entry = { id, filename, item, state: 'progressing', total: 0, received: 0, paused: false };
+        const entry = { id, filename, item, time: Date.now(), state: 'progressing', total: 0, received: 0, paused: false };
         this.#entries.set(id, entry);
         const update = (state) => {
           entry.state = state;
           entry.total = item.getTotalBytes();
           entry.received = item.getReceivedBytes();
-          entry.paused = item.isPaused();
-          this.changed();
+          entry.paused = Boolean(entry.item && item.isPaused());
         };
-        item.on('updated', (_event, state) => update(state));
-        item.on('done', (_event, state) => {
+        item.on('updated', (_event, state) => { update(state); this.changed(); });
+        item.once('done', (_event, state) => {
           entry.path = state === 'completed' ? item.getSavePath() : '';
+          if (entry.path) entry.filename = path.basename(entry.path);
+          delete entry.item;
           update(state);
-          if (state === 'completed' || state === 'cancelled' || !item.canResume()) delete entry.item;
           const completed = [...this.#entries.values()].filter((download) => !download.item);
           for (const previous of completed.slice(0, -100)) this.#entries.delete(previous.id);
           this.#save();
+          this.changed();
         });
         update('progressing');
+        this.changed();
       }
       if (risky) {
         let done = false;
@@ -85,20 +95,58 @@ class Downloads {
   }
 
   list() {
-    return [...this.#entries.values()].reverse().map(({ id, filename, state, total, received, paused, path: saved, item }) =>
-      ({ id, filename, state, total, received, paused, saved: Boolean(saved), canResume: Boolean(item?.canResume()) }));
+    return [...this.#entries.values()].reverse().map(({ id, filename, state, total, received, paused, path: saved, item, time }) =>
+      ({ id, filename, state, total, received, paused, time, active: Boolean(item),
+        saved: Boolean(saved), canResume: Boolean(item?.canResume()) }));
   }
 
-  act(id, command) {
+  async act(id, command, confirm) {
+    if (command === 'clear') {
+      if (await confirm({ title: 'Clear download history?', message: 'Files on your device and active downloads will be kept.',
+        buttons: ['Cancel', 'Clear history'] })) this.clear();
+      return;
+    }
     const entry = this.#entries.get(id);
     if (!entry) return;
-    if (command === 'folder' && entry.state === 'completed' && typeof entry.path === 'string' && path.isAbsolute(entry.path)) {
-      shell.showItemInFolder(entry.path);
+    if (entry.item) {
+      if (command === 'cancel') entry.item.cancel();
+      if (command === 'pause') entry.item.pause();
+      if (command === 'resume' && entry.item.canResume()) entry.item.resume();
+      this.changed();
+      return;
     }
-    if (command === 'cancel') entry.item?.cancel();
-    if (command === 'pause') entry.item?.pause();
-    if (command === 'resume' && entry.item?.canResume()) entry.item.resume();
-    this.changed();
+    if (command === 'remove') {
+      this.#entries.delete(id);
+      this.#save();
+      this.changed();
+      return;
+    }
+    if (!['folder', 'open', 'trash'].includes(command) || entry.state !== 'completed' ||
+        !entry.path || !path.isAbsolute(entry.path)) return;
+    // The renderer supplies an opaque ID only. Recheck the saved file after a prompt.
+    const file = entry.path;
+    const stat = await fs.promises.lstat(file).catch(() => null);
+    if (!stat?.isFile()) return 'File unavailable. It may have been moved or deleted.';
+    if (command === 'trash' || (command === 'open' && riskyFile(entry.filename))) {
+      const deleting = command === 'trash';
+      if (!await confirm({ title: deleting ? 'Delete file?' : 'Open this file?', message: file, literalMessage: true,
+        detail: deleting ? 'Move this file to the system trash and remove it from download history.' :
+          'This file can run code on your computer. Open it only if you trust its source.',
+        buttons: ['Cancel', deleting ? 'Delete file' : 'Open'] })) return;
+      const current = await fs.promises.lstat(file).catch(() => null);
+      if (!current?.isFile() || current.dev !== stat.dev || current.ino !== stat.ino || current.mtimeMs !== stat.mtimeMs ||
+          current.size !== stat.size) return 'File changed. Try again.';
+    }
+    if (this.#entries.get(id) !== entry) return;
+    if (command === 'folder') this.desktop.showItemInFolder(file);
+    if (command === 'open' && await this.desktop.openPath(file)) return 'Could not open the file.';
+    if (command === 'trash') {
+      await this.desktop.trashItem(file);
+      this.#entries.delete(id);
+      this.#save();
+      this.changed();
+      return 'File moved to trash.';
+    }
   }
 }
 

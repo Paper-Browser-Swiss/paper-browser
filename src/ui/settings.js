@@ -176,20 +176,18 @@
     }
   }
 
+  const downloadFilter = byId('download-filter');
+  const renderDownloads = createDownloadList(byId('download-list'), (id, command) => act('download-action', { id, command }));
+  downloadFilter.addEventListener('input', showDownloads);
+  byId('clear-downloads').addEventListener('click', () => act('download-action', { command: 'clear' }));
   function showDownloads() {
-    byId('downloads-empty').hidden = Boolean(state.downloads.length);
-    byId('download-list').replaceChildren(...state.downloads.map((entry) => {
-      const actions = [];
-      const action = (label, command) => button(label, () => act('download-action', { id: entry.id, command }));
-      if (entry.saved) actions.push(action('Show in folder', 'folder'));
-      if (entry.state === 'progressing' && !entry.paused) actions.push(action('Pause', 'pause'));
-      if ((entry.paused || entry.state === 'interrupted') && entry.canResume) actions.push(action('Resume', 'resume'));
-      if (entry.state === 'progressing') actions.push(action('Cancel', 'cancel'));
-      let detail = t(entry.paused ? 'Paused' : entry.state);
-      if (entry.state === 'progressing') detail = entry.total ? `${Math.floor(entry.received * 100 / entry.total)}% · ${detail}` :
-        `${(entry.received / 1048576).toFixed(1)} MB · ${detail}`;
-      return row(entry.filename, detail, ...actions);
-    }));
+    const term = downloadFilter.value.trim().toLowerCase();
+    const matches = state.downloads.filter(entry => entry.filename.toLowerCase().includes(term));
+    const empty = byId('downloads-empty');
+    empty.hidden = matches.length > 0;
+    empty.textContent = t(term ? 'No matching downloads.' : 'No downloads yet.');
+    byId('clear-downloads').disabled = !state.downloads.some(entry => !entry.active);
+    renderDownloads(matches);
   }
 
   function showSiteSettings(site, previous) {
