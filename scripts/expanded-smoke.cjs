@@ -24,7 +24,13 @@ async function expandedChecks({ services, window, activeTab, inspect, site, unti
   perform('zoom', 0);
   assert.equal(page().getZoomFactor(), 1);
 
-  perform('downloads');
+  await openToolbarButton(window, until, click, '#download-menu');
+  const recent = dialogChecks(window, until);
+  await recent.waitForDialog('Recent downloads');
+  await recent.clickOutside(14, 145);
+  await openToolbarButton(window, until, click, '#download-menu');
+  await recent.waitForDialog('Recent downloads');
+  await recent.view().webContents.executeJavaScript('document.querySelector("#all-downloads").click()');
   await until(() => settings.inspect('document.querySelector("#download-list")?.textContent.includes("Show in folder")'), 'completed download manager entry');
   const downloadDialog = dialogChecks(window, until);
   const filterDownloads = value => settings.inspect(`(() => {
@@ -41,6 +47,7 @@ async function expandedChecks({ services, window, activeTab, inspect, site, unti
   assert.equal(await filterDownloads(''), 1);
   await settings.inspect('document.querySelector("#download-list [data-command=remove]").click()');
   await until(() => settings.inspect('!document.querySelector("#downloads-empty").hidden'), 'history removed');
+  await until(() => inspect('document.querySelector("#download-menu").hidden'), 'no toolbar downloads left');
   perform('close-panel', 'downloads');
   perform('history');
   await until(() => settings.inspect('document.querySelector("#visited-pages")?.textContent.includes("/next")'), 'full browsing history');

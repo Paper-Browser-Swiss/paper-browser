@@ -7,13 +7,19 @@
   <title>Paper information</title>
   <link rel="stylesheet" href="themes.css">
   <link rel="stylesheet" href="dialog.css">
+  <link rel="stylesheet" href="downloads.css">
   <script src="language.js" defer></script>
   <script src="extension-icon.js" defer></script>
+  <script src="download-list.js" defer></script>
   <script src="dialog.js" defer></script>
 </head>
 <body>
   <dialog id="sheet" aria-labelledby="sheet-title" closedby="any">
     <h1 id="sheet-title" tabindex="-1"></h1>
+    <div id="transfer-panel" hidden>
+      <ul id="recent-transfers" class="transfer-list"></ul>
+      <button id="all-downloads" type="button">All downloads</button>
+    </div>
     <div id="zoom-controls" hidden>
       <output id="zoom-percent" aria-label="Current zoom"></output>
       <button id="zoom-out" type="button" aria-label="Zoom out" title="Zoom out">−</button>

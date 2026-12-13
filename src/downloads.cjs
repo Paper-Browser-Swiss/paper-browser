@@ -9,6 +9,7 @@ const riskyFile = (name) => /\.(?:ade|appimage|appx|bat|cab|cmd|com|command|cpl|
 
 class Downloads {
   #entries = new Map();
+  #session = new WeakSet();
 
   constructor(guests, changed, threat, file, desktop = shell) {
     this.desktop = desktop;
@@ -16,6 +17,7 @@ class Downloads {
     this.changed = changed;
     this.threat = threat;
     this.file = file;
+    if (!file) return; // Private windows share only their temporary partition.
     try {
       const records = JSON.parse(fs.readFileSync(file, 'utf8'));
       for (const entry of records.slice(-100)) {
@@ -30,6 +32,7 @@ class Downloads {
   }
 
   #save() {
+    if (!this.file) return;
     try {
       writeJSON(this.file, [...this.#entries.values()].filter((entry) => !entry.item).slice(-100));
     } catch { /* Keep the download itself when history cannot be written. */ }
@@ -41,7 +44,7 @@ class Downloads {
     this.changed();
   }
 
-  attach(session, privateMode) {
+  attach(session) {
     session.on('will-download', (_event, item, contents) => {
       const tab = this.guests.get(contents?.id) || popupOpener(contents);
       if (!tab) return; // Internal saves and fixture downloads have their own handling.
@@ -54,9 +57,10 @@ class Downloads {
       const risky = riskyFile(filename);
       tab.downloadCount = (tab.downloadCount || 0) + 1;
       item.once('done', () => { tab.downloadCount--; });
-      const id = randomUUID();
-      if (!privateMode) {
+      {
+        const id = randomUUID();
         const entry = { id, filename, item, time: Date.now(), state: 'progressing', total: 0, received: 0, paused: false };
+        this.#session.add(entry);
         this.#entries.set(id, entry);
         const update = (state) => {
           entry.state = state;
@@ -94,8 +98,25 @@ class Downloads {
     });
   }
 
-  list() {
-    return [...this.#entries.values()].reverse().map(({ id, filename, state, total, received, paused, path: saved, item, time }) =>
+  summary() {
+    let active = 0, total = 0, received = 0, paused = 0, unknown = false, visible = false;
+    for (const entry of this.#entries.values()) {
+      if (!this.#session.has(entry)) continue;
+      visible = true;
+      if (!entry.item) continue;
+      active++;
+      if (entry.paused || entry.state === 'interrupted') paused++;
+      if (entry.total <= 0) unknown = true;
+      total += entry.total;
+      received += entry.received;
+    }
+    return { visible, active, paused: active > 0 && paused === active,
+      percent: unknown || !total ? null : Math.max(0, Math.min(100, Math.floor(100 * received / total))) };
+  }
+
+  list(sessionOnly = false) {
+    return [...this.#entries.values()].filter(entry => !sessionOnly || this.#session.has(entry)).reverse()
+      .map(({ id, filename, state, total, received, paused, path: saved, item, time }) =>
       ({ id, filename, state, total, received, paused, time, active: Boolean(item),
         saved: Boolean(saved), canResume: Boolean(item?.canResume()) }));
   }

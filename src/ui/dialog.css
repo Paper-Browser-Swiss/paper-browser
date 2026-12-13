@@ -227,6 +227,18 @@ dialog.protection-panel { padding: 15px; border-radius: 10px; }
 h1 { margin: 0 0 12px; font-size: 22px; line-height: 1.2; letter-spacing: -.026em; }
 #sheet-message { margin: 0 0 10px; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
 #sheet-detail { margin: 0 0 14px; color: var(--muted); font-size: 13px; line-height: 1.45; white-space: pre-wrap; }
+dialog.menu.downloads-panel { --menu-width: 364px; padding: 6px; border-radius: 14px; }
+.downloads-panel #sheet-title { display: block; margin: 9px 11px 7px; font-size: 15px; outline: none; }
+.downloads-panel #recent-transfers { max-height: min(354px, calc(100vh - 125px)); overflow-y: auto; scrollbar-width: thin; }
+.downloads-panel #recent-transfers .transfer { border: none; border-radius: 9px; padding: 9px; }
+.downloads-panel #recent-transfers .transfer:has(button.transfer-body) { cursor: pointer; }
+.downloads-panel #recent-transfers .transfer:has(button.transfer-body):hover { background: var(--hover); }
+.downloads-panel #all-downloads {
+  display: block; width: 100%; border-radius: 9px; margin-top: 6px; padding: 10px;
+  color: var(--accent); font-weight: 550; background: var(--highlight);
+}
+.downloads-panel #all-downloads:hover { background: var(--hover); }
+.downloads-panel[data-pointer-focus] button:focus { outline: none; }
 dl { display: grid; grid-template-columns: max-content 1fr; margin: 0; font-size: 13px; }
 dt, dd { margin: 0; padding: 8px 0; border-top: 1px solid var(--rim); }
 dt { color: var(--muted); padding-right: 14px; }

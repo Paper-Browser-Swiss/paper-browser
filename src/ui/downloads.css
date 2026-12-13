@@ -29,6 +29,9 @@
 .transfer-name { font-size: 13px; line-height: 19px; font-weight: 600; }
 .transfer-meta { color: var(--muted); font-size: 12px; line-height: 18px; margin-top: 2px; }
 .transfer-progress { display: block; width: 100%; height: 5px; margin-top: 6px; accent-color: var(--accent); }
+.transfer-progress[value] { appearance: none; border: none; }
+.transfer-progress[value]::-webkit-progress-bar { background: var(--highlight); border-radius: 4px; }
+.transfer-progress[value]::-webkit-progress-value { background: var(--accent); border-radius: 4px; }
 .transfer-controls { display: flex; align-items: center; gap: 3px; }
 .transfer-list .transfer-symbol, .transfer-list .transfer-action {
   display: grid; place-items: center; min-height: 32px; min-width: 32px; color: var(--muted);

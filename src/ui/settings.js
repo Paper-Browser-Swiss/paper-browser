@@ -177,6 +177,11 @@
   }
 
   const downloadFilter = byId('download-filter');
+  window.paper.onDownloads(downloads => {
+    if (state?.panel !== 'downloads') return;
+    state.downloads = downloads;
+    showDownloads();
+  });
   const renderDownloads = createDownloadList(byId('download-list'), (id, command) => act('download-action', { id, command }));
   downloadFilter.addEventListener('input', showDownloads);
   byId('clear-downloads').addEventListener('click', () => act('download-action', { command: 'clear' }));

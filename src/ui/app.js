@@ -194,6 +194,7 @@ function render(state) {
   const previous = currentState;
   if (!previous && !state.tabs) return;
   const languageChanged = setLanguage(state.language);
+  if (languageChanged && transferStatus) updateTransfers(transferStatus);
   if (languageChanged) {
     formatCount = new Intl.NumberFormat(state.language);
     byId('new-tab').title = t('New tab') + ' (' + shortcutKey() + 'T)';
@@ -481,7 +482,22 @@ byId('page-zoom').addEventListener('click', (event) => act('zoom-menu', {
 }));
 byId('bookmark').addEventListener('click', () => act('toggle-bookmark'));
 byId('new-tab').addEventListener('click', () => act('new'));
-for (const id of ['protection', 'extension-menu', 'menu']) {
+let transferStatus;
+function updateTransfers(status) {
+  transferStatus = status;
+  const button = byId('download-menu');
+  const { visible, active, paused, percent } = status;
+  button.hidden = !visible;
+  button.classList.toggle('receiving', active > 0);
+  button.classList.toggle('unknown', active > 0 && percent === null && !paused);
+  button.classList.toggle('paused', paused);
+  byId('transfer-arc').setAttribute('stroke-dashoffset', String(100 - (percent ?? 28)));
+  button.title = t('Downloads') + (active ? ' · ' + t(paused ? 'Paused' : 'Downloading') + ' (' + active + ')' +
+    (percent === null ? '' : ' · ' + percent + '%') : '');
+  button.setAttribute('aria-label', button.title);
+}
+window.paper.onTransferProgress(updateTransfers);
+for (const id of ['protection', 'extension-menu', 'download-menu', 'menu']) {
   byId(id).addEventListener('click', () => {
     act(id, window.innerWidth - byId(id).getBoundingClientRect().right);
   });

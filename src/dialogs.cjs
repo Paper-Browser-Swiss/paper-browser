@@ -96,6 +96,12 @@ class Dialogs {
     this.present();
   }
 
+  updateDownloads(transfers) {
+    if (!this.current?.transfers) return;
+    this.current.transfers = transfers;
+    if (this.ready) this.view.webContents.send('paper:transfers', this.current.token, transfers);
+  }
+
   updateZoom(zoom) {
     const current = this.current?.zoom;
     if (!current) return;
@@ -128,7 +134,7 @@ class Dialogs {
       this.present();
       return;
     }
-    this.finish(response, true, fields ? values : undefined);
+    this.finish(response, true, fields || (this.current.transfers && typeof values === 'string') ? values : undefined);
   }
 
   focus() {
@@ -136,7 +142,7 @@ class Dialogs {
   }
 
   dismissMenu(restoreFocus = false) {
-    if (this.current?.menu || this.current?.protection || this.current?.siteInfo || this.current?.zoom) {
+    if (this.current?.menu || this.current?.transfers || this.current?.protection || this.current?.siteInfo || this.current?.zoom) {
       this.finish(this.current.cancelId, restoreFocus);
     }
   }

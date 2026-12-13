@@ -22,6 +22,7 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
   if (process.env.PAPER_CHECK) return require('./regression-smoke.cjs').checkRegression({ window, activeTab, services });
   const received = [];
   const ui = window.webContents;
+  let finishDownload;
   let port;
   const server = http.createServer((request, response) => {
     received.push({ host: request.headers.host, url: request.url, gpc: request.headers['sec-gpc'], cache: request.headers['cache-control'],
@@ -37,7 +38,9 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
     } else if (request.url === '/download') {
       response.setHeader('Content-Type', 'application/octet-stream');
       response.setHeader('Content-Disposition', 'attachment; filename="paper-smoke.txt"');
-      response.end('Paper download');
+      response.setHeader('Content-Length', '1048576');
+      response.write('Paper download'.padEnd(524288));
+      finishDownload = () => response.end(Buffer.alloc(524288, 32));
     } else if (request.url === '/redirect') {
       response.writeHead(302, { Location: '/next' });
       response.end();
@@ -812,17 +815,53 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
     await click('#forward');
     await until(() => activeTab().url === site + '/next' && !activeTab().loading, 'forward navigation');
 
-    const downloadPath = path.join(artifacts, 'download-test.txt');
-    const done = new Promise((resolve, reject) => {
+    const downloadPath = path.join(await fs.mkdtemp(path.join(artifacts, 'transfer-')), 'download-test.txt');
+    assert.ok(await inspect('document.querySelector("#download-menu").hidden'));
+    const done = new Promise(resolve => {
       page().session.once('will-download', (_event, item) => {
         item.setSavePath(downloadPath);
-        item.once('done', (_event, state) => state === 'completed' ? resolve() : reject(Error(state)));
+        item.once('done', (_event, state) => resolve(state));
       });
     });
     await page().executeJavaScript('document.querySelector("#download").click()', true);
-    const outcome = await Promise.race([done.then(() => 'completed'), wait(5000, 'timeout', { ref: false })]);
+    await until(() => inspect('document.querySelector("#download-menu.receiving")?.title.includes("50%")'), 'toolbar download progress')
+      .catch(async error => {
+        console.error(services.downloadSessions.get(page().session).summary(), await inspect('document.querySelector("#download-menu").title'));
+        throw error;
+      });
+    await openToolbarButton(window, until, click, '#download-menu');
+    await panels.waitForDialog('Recent downloads');
+    const transferPage = panels.view().webContents;
+    await until(() => transferPage.executeJavaScript('document.querySelector("#recent-transfers progress")?.position === .5'), 'popover progress');
+    const wasVisible = window.isVisible();
+    if (process.env.PAPER_DOWNLOAD_PREVIEW) {
+      window.show();
+      const [width] = window.getContentSize();
+      await wait(400);
+      await fs.writeFile(path.join(artifacts, 'transfer.png'), (await window.webContents.capturePage({
+        x: width - 456, y: 32, width: 456, height: 44 })).toPNG());
+      await fs.writeFile(path.join(artifacts, 'recent.png'), (await transferPage.capturePage({
+        x: width - 456, y: 0, width: 456, height: 235 })).toPNG());
+    }
+    finishDownload();
+    const outcome = await Promise.race([done, wait(5000, 'timeout', { ref: false })]);
     assert.equal(outcome, 'completed');
-    assert.equal(await fs.readFile(downloadPath, 'utf8'), 'Paper download');
+    assert.equal((await fs.readFile(downloadPath, 'utf8')).trim(), 'Paper download');
+    await until(() => transferPage.executeJavaScript('document.querySelector("#recent-transfers [data-command=open]")?.title === "download-test.txt"'),
+      'session download becomes clickable').catch(async error => {
+      console.error(services.downloadSessions.get(page().session).list(true),
+        Boolean(panels.view()), await transferPage.executeJavaScript('document.querySelector("#recent-transfers").innerText'));
+      throw error;
+    });
+    const { shell } = require('electron');
+    const openPath = shell.openPath;
+    let openedFile;
+    try {
+      shell.openPath = async file => { openedFile = file; return ''; };
+      await transferPage.executeJavaScript('document.querySelector("#recent-transfers [data-command=open]").click()');
+      await until(() => openedFile === downloadPath && !panels.view(), 'open session download with default application');
+    } finally { shell.openPath = openPath; }
+    if (process.env.PAPER_DOWNLOAD_PREVIEW && !wasVisible) window.hide();
 
     await page().executeJavaScript('document.querySelector("#tab").click()', true);
     await until(() => tabCount(2), 'link opening in a new tab');
@@ -867,6 +906,9 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
     const { runLibraryChecks } = require('./library-smoke.cjs');
     const { expandedChecks } = require('./expanded-smoke.cjs');
     await expandedChecks({ services, window, activeTab, inspect, site, until, click, tabCount });
+    assert.equal((await fs.readFile(downloadPath, 'utf8')).trim(), 'Paper download');
+    await fs.unlink(downloadPath);
+    await fs.rmdir(path.dirname(downloadPath));
     const { checkTabHover } = require('./tab-hover-smoke.cjs');
     await checkTabHover({ services, site, until, artifacts });
     if (process.env.PAPER_SMOKE_TAB_MOTION === '1') {

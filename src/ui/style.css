@@ -325,6 +325,18 @@ html[data-platform="darwin"] .tabbar {
   background-color: color-mix(in srgb, var(--ink) 18%, transparent);
 }
 
+#download-menu .transfer-ring { visibility: hidden; }
+#download-menu.receiving .transfer-ring { visibility: visible; color: var(--accent); }
+#download-menu.receiving.paused .transfer-ring { color: var(--muted); }
+#download-menu .transfer-arrow { transform-origin: center; }
+#download-menu.receiving .transfer-arrow { transform: scale(.7); stroke-width: 2.3px; }
+@media (prefers-reduced-motion: no-preference) {
+  #download-menu .transfer-arrow { transition: transform .18s ease-out; }
+  #transfer-arc { transition: stroke-dashoffset .18s ease-out; }
+  #download-menu.unknown #transfer-arc { animation: transfer-spin .95s linear infinite; transform-origin: center; }
+}
+@keyframes transfer-spin { to { transform: rotate(360deg); } }
+
 #menu.update-available {
   display: inline-flex;
   width: auto;

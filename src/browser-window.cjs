@@ -117,6 +117,7 @@ async function createBrowserWindow(services, options = {}) {
   let lastFocus = update?.focused || 0;
   let maximized = false;
   const browsing = sharedPrivate?.browsing || services.sessionFor(privateMode);
+  const downloads = services.downloadSessions.get(browsing);
   const settings = sharedPrivate?.settings || (privateMode ? { ...services.settings, permissions: {}, zoomLevels: {}, hiddenElements: {},
     siteExceptions: new Set(services.settings.siteExceptions) } : services.settings);
   const t = (key, values) => translate(settings.language, key, values);
@@ -348,7 +349,7 @@ async function createBrowserWindow(services, options = {}) {
         ...(refresh && panel === 'history' && {
           searchHistory: library.history, visitHistory: library.pages, historyIcons: library.historyIcons(),
         }),
-        downloads: panel === 'downloads' && !privateMode ? services.downloads.list() : [],
+        downloads: panel === 'downloads' && !privateMode ? downloads.list() : [],
         extensions: panel === 'extensions' ? installedExtensions.map((extension) => ({
           ...describeExtension(extension), access: extensionAccess(extension.manifest), fromStore: fromStore(extension),
           busy: storeInstalls.has(extension.id), privateSupport: privateSupport(extension),
@@ -376,6 +377,7 @@ async function createBrowserWindow(services, options = {}) {
     })) delete state.tabs;
     else sentTabs = state.tabs;
     window.webContents.send('paper:state', state);
+    if (reset) publishDownloads();
     if (dialogs?.isProtectionOpen) dialogs.updateProtection(protectionMenuState(tab));
     dialogs?.updateZoom(zoom);
     if (!privateMode) services.changed();
@@ -2688,7 +2690,7 @@ async function createBrowserWindow(services, options = {}) {
       services.saveSession();
       library.clearHistory();
       if (!privateMode) services.taskbar?.clear();
-      if (!privateMode) services.downloads.clear();
+      if (!privateMode) downloads.clear();
       await browsing.clearData();
     } catch {
       notice('Paper couldn’t clear all browsing data.');
@@ -2698,9 +2700,36 @@ async function createBrowserWindow(services, options = {}) {
     }
   }
 
+  // Do not re-publish every tab or queue a session save for each progress tick.
+  function publishDownloads() {
+    if (closing || !window || window.isDestroyed()) return;
+    const summary = downloads.summary();
+    window.webContents.send('paper:transfer-progress', summary);
+    if (panel === 'downloads' && !privateMode) sendSettings('paper:download-list', downloads.list());
+    if (dialogs.current?.transfers) {
+      if (!summary.visible) dialogs.dismissMenu();
+      else dialogs.updateDownloads(downloads.list(true));
+    }
+  }
+
+  function downloadMenu(position) {
+    const transfers = downloads.list(true);
+    if (!transfers.length) return;
+    const right = Number.isFinite(position) ? Math.max(8, Math.round(position)) : 8;
+    void dialogs.show({ title: 'Recent downloads', transfers, privateMode, right, toolbarButton: 'download-menu',
+      buttons: ['Cancel', 'Open', 'Show in folder', 'All downloads'], cancelId: 0,
+    }).then(({ response, values }) => {
+      if (closing) return;
+      if (response === 3 && !privateMode) showPanel('downloads');
+      if ((response === 1 || response === 2) && downloads.list(true).some(entry => entry.id === values && entry.saved)) {
+        downloadAction({ id: values, command: response === 1 ? 'open' : 'folder' });
+      }
+    });
+  }
+
   function downloadAction(value) {
     const confirm = async (options) => (await dialogs.show({ ...options, cancelId: 0 })).response === 1;
-    void services.downloads.act(value?.id, value?.command, confirm)
+    void downloads.act(value?.id, value?.command, confirm)
       .then(message => { if (message) notice(message); })
       .catch(() => notice('Could not complete the download action.'));
   }
@@ -2799,6 +2828,7 @@ async function createBrowserWindow(services, options = {}) {
         }
         break;
       case 'downloads': if (!privateMode) showPanel('downloads'); break;
+      case 'download-menu': downloadMenu(value); break;
       case 'download-action': if (!privateMode && panel === 'downloads') downloadAction(value); break;
       case 'books': if (!privateMode) showPanel('bookmarks'); break;
       case 'toggle-bookmark': toggleBookmark(tab); break;
@@ -3148,6 +3178,8 @@ async function createBrowserWindow(services, options = {}) {
     services.closed(api);
     window = undefined;
     if (privateMode && !services.allWindows().some((entry) => entry.browsing === browsing)) {
+      downloads.clear();
+      services.downloadSessions.delete(browsing);
       void browsing.clearData().catch(() => {});
     }
   });
@@ -3193,7 +3225,7 @@ async function createBrowserWindow(services, options = {}) {
     publishStartPageStats() {
       if (!panel && !activeTab()?.url && settings.showBlockedRequests !== false) publish();
     },
-    publishDownloads() { if (panel === 'downloads') publish(); },
+    publishDownloads,
     extensionUnloaded(id) { extensionIcons.delete(id); extensionPanels.unload(id); },
     snapshot: () => ({ tabs: [...tabs.values()].map((tab) =>
       settingsPage(tab.sections?.[tab.sectionIndex])?.url || (!tab.source && webURL(tab.url)?.href) || ''),

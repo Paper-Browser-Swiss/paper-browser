@@ -8,6 +8,15 @@ const protectionPanel = byId('sheet-protection');
 const protectionSwitch = byId('protection-switch');
 const protectionRestore = byId('protection-restore');
 const zoomControls = byId('zoom-controls');
+const transfers = createDownloadList(byId('recent-transfers'), (id, command) => {
+  if (!current?.transfers || !sheet.open) return;
+  sheet.close();
+  window.paperDialog.finish(current.token, command === 'open' ? 1 : 2, id);
+}, true);
+window.paperDialog.onTransfers((token, entries) => {
+  if (current?.transfers && current.token === token && sheet.open) transfers(entries);
+});
+byId('all-downloads').addEventListener('click', () => choose(3));
 const zoomButtons = ['zoom-out', 'zoom-in', 'zoom-reset'].map(byId);
 let numberFormat;
 let menuLevels = [];
@@ -218,7 +227,9 @@ window.paperDialog.onContent((content) => {
   current = content;
   document.documentElement.dataset.theme = content.theme;
   sheet.style.setProperty('--tab-row-height', `${content.top}px`);
-  sheet.classList.toggle('menu', Boolean(content.menu || content.protection));
+  sheet.classList.toggle('menu', Boolean(content.menu || content.protection || content.transfers));
+  sheet.classList.toggle('downloads-panel', Boolean(content.transfers));
+  byId('transfer-panel').hidden = !content.transfers;
   sheet.classList.toggle('page-menu', Boolean(content.point));
   if (!content.menu) {
     actions.removeAttribute('role');
@@ -243,7 +254,18 @@ window.paperDialog.onContent((content) => {
   fields.hidden = !content.fields?.length;
   protectionPanel.hidden = !content.protection;
   zoomControls.hidden = !content.zoom;
-  actions.hidden = Boolean(content.protection || content.zoom);
+  actions.hidden = Boolean(content.protection || content.zoom || content.transfers);
+  if (content.transfers) {
+    const heading = byId('sheet-title');
+    heading.textContent = t(content.title);
+    byId('all-downloads').hidden = content.privateMode;
+    sheet.style.setProperty('--menu-right', content.right + 'px');
+    transfers(content.transfers);
+    if (isNew) byId('recent-transfers').scrollTop = 0;
+    if (!sheet.open) sheet.showModal();
+    if (isNew) heading.focus({ preventScroll: true });
+    return;
+  }
   if (content.zoom) {
     byId('sheet-title').textContent = t(content.title);
     renderZoom(content, isNew);

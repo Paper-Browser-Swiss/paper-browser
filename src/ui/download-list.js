@@ -74,9 +74,11 @@ function createDownloadList(list, dispatch, compact = false) {
       }
     } else if (entry.saved) action('folder', 'Show in folder', true);
     if (controls.childElementCount) row.append(controls);
+    const id = entry.id;
     row.addEventListener('click', event => {
       const command = event.target.closest('[data-command]')?.dataset.command;
-      if (command) dispatch(entry.id, command);
+      if (command) dispatch(id, command);
+      else if (compact && entry.saved) dispatch(id, 'open');
     });
     return row;
   }
@@ -103,7 +105,8 @@ function createDownloadList(list, dispatch, compact = false) {
         list.insertBefore(row, list.children[index] || null);
         if (focused) (row.querySelector('[data-command="' + focused + '"]') || row.querySelector('button'))?.focus({ preventScroll: true });
       } else if (list.children[index] !== row) list.insertBefore(row, list.children[index]);
-      const detail = [t(entry.paused ? 'Paused' : entry.state)];
+      const labels = { progressing: 'Downloading', completed: 'Completed', interrupted: 'Interrupted', cancelled: 'Cancelled' };
+      const detail = [t(entry.paused ? 'Paused' : labels[entry.state])];
       if (entry.active) {
         const progress = row.querySelector('progress');
         if (entry.total > 0) {

@@ -782,7 +782,9 @@ test('download controls only act on saved files, keep files when clearing histor
     trashItem: file => fs.renameSync(file, file + '.trash') };
   const session = new EventEmitter();
   const downloads = new Downloads(new Map([[3, {}]]), () => {}, () => false, file, desktop);
-  downloads.attach(session, false);
+  downloads.attach(session);
+  assert.deepEqual(downloads.list(true), []);
+  assert.equal(downloads.summary().visible, false);
   const yes = async () => true;
   assert.ok(downloads.list().every(entry => !entry.active && !entry.path));
   await downloads.act('0', 'open');
@@ -801,14 +803,47 @@ test('download controls only act on saved files, keep files when clearing histor
   const item = Object.assign(new EventEmitter(), { getFilename: () => 'test.txt', getURLChain: () => [],
     getTotalBytes: () => 30, getReceivedBytes: () => 5, canResume: () => true, isPaused: () => false });
   session.emit('will-download', {}, item, { id: 3 });
+  assert.equal(downloads.summary().percent, 16);
+  assert.equal(downloads.list(true).length, 1);
   await downloads.act(downloads.list()[0].id, 'remove');
   await downloads.act(null, 'clear', yes);
   assert.equal(downloads.list().length, 1);
   assert.equal(downloads.list()[0].active, true);
   assert.deepEqual(JSON.parse(fs.readFileSync(file)), []);
   item.emit('done', {}, 'interrupted');
+  assert.equal(downloads.summary().active, 0);
+  assert.equal(downloads.summary().visible, true);
   assert.equal(downloads.list()[0].canResume, false);
   assert.equal(downloads.list()[0].active, false);
+});
+
+test('session progress weighs bytes, handles unknown lengths and keeps private partitions in memory', () => {
+  const { EventEmitter } = require('node:events');
+  const { Downloads } = require('../src/downloads.cjs');
+  const session = new EventEmitter();
+  const downloads = new Downloads(new Map([[4, {}]]), () => {}, () => false);
+  downloads.attach(session);
+  function begin(total, received) {
+    const item = Object.assign(new EventEmitter(), { getFilename: () => 'file.txt', getURLChain: () => [],
+      getTotalBytes: () => total, getReceivedBytes: () => received, canResume: () => true, isPaused: () => false });
+    session.emit('will-download', {}, item, { id: 4 });
+    return item;
+  }
+  const first = begin(100, 50);
+  const second = begin(300, 10);
+  assert.deepEqual(downloads.summary(), { visible: true, active: 2, percent: 15, paused: false });
+  const stream = begin(0, 15);
+  assert.equal(downloads.summary().percent, null);
+  stream.emit('done', {}, 'cancelled');
+  second.emit('done', {}, 'interrupted');
+  first.isPaused = () => true;
+  first.emit('updated', {}, 'progressing');
+  assert.deepEqual(downloads.summary(), { visible: true, active: 1, percent: 50, paused: true });
+  first.emit('done', {}, 'cancelled');
+  assert.equal(downloads.list(true).length, 3);
+  assert.equal(downloads.file, undefined);
+  downloads.clear();
+  assert.equal(downloads.summary().visible, false);
 });
 
 test('Windows resources use the numeric form of the release alongside its full beta string', () => {

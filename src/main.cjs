@@ -164,9 +164,7 @@ async function start() {
   const autofill = new Autofill(new PasswordVault(path.join(directory, 'autofill.bin'), safeStorage));
   const permissions = new Permissions((value) => saveSettings(settingsPath, value), () => publishAll());
   const protection = new Protection(directory);
-  const downloads = new Downloads(guests, () => {
-    for (const entry of regularWindows()) entry.publishDownloads();
-  }, (url) => protection.dangerous(url), path.join(directory, 'downloads.json'));
+  const downloadSessions = new WeakMap();
   const regular = session.fromPartition('persist:paper-web');
   const iconSession = lockLocalSession('paper-icons', { decodeImages: true });
   const settingsSession = session.fromPartition('paper-settings');
@@ -232,7 +230,11 @@ async function start() {
     browsing.registerPreloadScript({ type: 'frame', filePath: path.join(__dirname, 'video-filter-preload.cjs'),
       matches: ['https://*.youtube.com/*', 'https://*.youtube-nocookie.com/*'] });
     documents.attach(browsing);
-    downloads.attach(browsing, privateMode);
+    const downloads = new Downloads(guests, () => {
+      for (const entry of windows.values()) if (entry.browsing === browsing) entry.publishDownloads();
+    }, url => protection.dangerous(url), privateMode ? undefined : path.join(directory, 'downloads.json'));
+    downloads.attach(browsing);
+    downloadSessions.set(browsing, downloads);
     browsing.registerPreloadScript({ type: 'frame', filePath: path.join(__dirname, 'site-privacy-preload.cjs') });
     if (!privateMode) browsing.registerPreloadScript({ type: 'frame', filePath: path.join(__dirname, 'update-page-preload.cjs'),
       matches: ['http://*/*', 'https://*/*'] });
@@ -285,7 +287,7 @@ async function start() {
   }
 
   services = {
-    settings, settingsPath, settingsSession, guests, extensionViews, library, vault, documents, downloads, protection,
+    settings, settingsPath, settingsSession, guests, extensionViews, library, vault, documents, downloadSessions, protection,
     blockedRequests, updates, autofill, savingEnergy, preloader, taskbar, stageStoreExtension, privateExtensions,
     openTask(command) {
       const saved = command.startsWith('--paper-reopen=') ? services.taskbar?.take(command) : undefined;
