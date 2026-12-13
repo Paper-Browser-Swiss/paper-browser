@@ -1,0 +1,38 @@
+[Unit]
+Description=Paper runtime release manifest signer
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=paper-sign
+Group=paper-sign
+RuntimeDirectory=paper-sign
+RuntimeDirectoryMode=0755
+WorkingDirectory=/opt/paper-sign
+LoadCredentialEncrypted=release-key:/etc/credstore.encrypted/paper-runtime-key
+ExecStart=/usr/bin/node /opt/paper-sign/ops/runtime/signer.cjs
+ExecStartPost=+/usr/bin/bash -ec 'for i in {1..50}; do if test -S /run/paper-sign/sign.sock; then chgrp apache /run/paper-sign/sign.sock; chmod 660 /run/paper-sign/sign.sock; exit 0; fi; sleep 0.1; done; exit 1'
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=true
+RestrictSUIDSGID=true
+LockPersonality=true
+CapabilityBoundingSet=
+LimitCORE=0
+TasksMax=48
+MemoryMax=256M
+
+[Install]
+WantedBy=multi-user.target
