@@ -1,5 +1,7 @@
 # Paper
 
+**Chromium development branch** · [Fork design, build plan and release gates](chromium/README.md). The existing desktop application and public updates still use Electron. The Chromium work is experimental.
+
 Paper is a browser for Windows, macOS and Linux built on Chromium via Electron. It has visible tabs, a compact address row, and a themed local start page. Paper is in beta.
 
 **[Download the latest beta](https://github.com/Paper-Browser-Swiss/paper-browser/releases)** · [paper-browser.com](https://paper-browser.com/) · [Installation details](docs/DESKTOP.md#build-and-run)
