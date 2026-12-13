@@ -1612,6 +1612,42 @@ checks[65] = async ({ b, settings, tab, click, act, settingsPage }) => {
   }
 };
 
+checks[66] = async ({ act, dialogs, site, nav }) => {
+  await nav(site + '/popup-motion');
+  for (const [trigger, heading] of [['connection', 'Site information'], ['extension-menu', 'Paper menu'], ['menu', 'Paper menu']]) {
+    act(trigger, 8);
+    await dialogs.waitForDialog(heading);
+    const page = dialogs.view().webContents;
+    // The regression window sits off screen. Let its compositor run while timing the fades.
+    page.setBackgroundThrottling(false);
+    const run = source => page.executeJavaScript(source);
+    const reduced = await run('matchMedia("(prefers-reduced-motion: reduce)").matches');
+    assert.equal(await run('current.toolbarButton'), trigger);
+    if (!reduced) {
+      assert.deepEqual(await run('fade.effect.getKeyframes().map(frame => Number(frame.opacity))'), [0, 1]);
+      await until(() => run('fade.playState === "finished"'), 'menu fade in');
+    }
+    assert.equal(await run('getComputedStyle(sheet).opacity'), '1');
+    if (trigger === 'connection') await dialogs.escape();
+    else if (trigger === 'extension-menu') await dialogs.clickOutside(4, 4);
+    else {
+      act('dismiss-toolbar-popup');
+      await until(() => !dialogs.view(), 'toolbar dismissal');
+    }
+    assert.equal(await run('sheet.open'), false);
+    if (!reduced) assert.deepEqual(await run('fade.effect.getKeyframes().map(frame => Number(frame.opacity))'), [1, 0]);
+  }
+  act('menu');
+  await dialogs.waitForDialog('Paper menu');
+  act('dismiss-toolbar-popup');
+  act('connection');
+  await dialogs.waitForDialog('Site information');
+  await wait(240);
+  assert.equal(await dialogs.view().webContents.executeJavaScript('sheet.open && !sheet.inert'), true,
+    'an earlier close never dismisses a new popup');
+  await dialogs.escape();
+};
+
 // Run in Node. A separate Electron process for each case keeps profiles and windows isolated.
 if (require.main === module && !process.versions.electron) {
   const { spawnSync } = require('node:child_process');

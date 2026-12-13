@@ -2,6 +2,8 @@ const { t, setLanguage } = window.paperLanguage;
 const byId = (id) => document.getElementById(id);
 const sheet = byId('sheet');
 let current;
+let fade;
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const actions = byId('sheet-actions');
 const fields = byId('sheet-fields');
 const protectionPanel = byId('sheet-protection');
@@ -32,12 +34,13 @@ function menuGlyph(code) {
 }
 
 function choose(response) {
-  if (!current || !sheet.open) return;
+  if (!current || !sheet.open || sheet.inert) return;
   const accepted = !fields.hidden && response !== current.cancelId;
   if (accepted && !fields.reportValidity()) return;
   const values = accepted ? [...fields.querySelectorAll('input')].map(({ value }) => value) : undefined;
   const { token, credentials } = current;
-  sheet.close();
+  if (current.fade) sheet.inert = true;
+  else sheet.close();
   if (credentials) clearCredentials(token);
   window.paperDialog.finish(token, response, values);
 }
@@ -50,6 +53,19 @@ function clearCredentials(token) {
 }
 
 window.paperDialog.onClear(clearCredentials);
+window.paperDialog.onHide(async token => {
+  if (current?.token !== token) return;
+  sheet.inert = true;
+  const opacity = Number(getComputedStyle(sheet).opacity);
+  fade?.cancel();
+  if (opacity && !reducedMotion.matches) {
+    fade = sheet.animate({ opacity: [opacity, 0] }, { duration: 80, easing: 'ease-in', fill: 'forwards' });
+    await fade.finished.catch(() => {});
+  }
+  if (current?.token !== token) return;
+  sheet.close();
+  window.paperDialog.hidden(token);
+});
 fields.addEventListener('submit', (event) => { event.preventDefault(); choose(current.buttons.length - 1); });
 protectionSwitch.addEventListener('click', () => window.paperDialog.finish(current.token, 0));
 protectionRestore.addEventListener('click', () => choose(1));
@@ -225,6 +241,13 @@ function renderZoom(content, isNew) {
 window.paperDialog.onContent((content) => {
   if (setLanguage(content.language)) numberFormat = new Intl.NumberFormat(content.language);
   const isNew = content.token !== current?.token;
+  if (isNew) {
+    fade?.cancel();
+    sheet.inert = false;
+    if (content.fade && !reducedMotion.matches) {
+      fade = sheet.animate({ opacity: [0, 1] }, { duration: 105, easing: 'ease-out' });
+    }
+  }
   const focusAction = !isNew && document.activeElement?.matches(':focus-visible') && document.activeElement.dataset.menuAction;
   current = content;
   document.documentElement.dataset.theme = content.theme;

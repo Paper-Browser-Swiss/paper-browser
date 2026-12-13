@@ -4,6 +4,7 @@ const { WebContentsView, webContents } = require('electron');
 
 const dialogPath = path.join(__dirname, 'ui', 'dialog.html');
 const dialogURL = pathToFileURL(dialogPath).href;
+const fadingMenus = new Set(['connection', 'extension-menu', 'menu']);
 
 class Dialogs {
   constructor(window, webPreferences, top, toolbarHeight, beforeShow, theme, toolbarChanged, language) {
@@ -31,10 +32,12 @@ class Dialogs {
     const cancelId = options.cancelId ?? 0;
     if (this.current || this.window.isDestroyed()) return Promise.resolve({ response: cancelId });
     clearTimeout(this.idleTimer);
+    clearTimeout(this.hideTimer);
     this.beforeShow();
     const previousFocus = webContents.getFocusedWebContents();
     return new Promise((resolve) => {
-      this.current = { ...options, buttons, cancelId, token: ++this.serial, resolve, previousFocus };
+      this.current = { ...options, fade: fadingMenus.has(options.toolbarButton), buttons, cancelId,
+        token: ++this.serial, resolve, previousFocus };
       if (options.toolbarButton) this.toolbarChanged();
       if (this.view) {
         this.present();
@@ -45,6 +48,7 @@ class Dialogs {
       });
       this.view = view;
       view.setBackgroundColor('#00000000');
+      view.webContents.ipc.on('paper:dialog-hidden', (_event, token) => this.detach(token));
       view.webContents.on('will-frame-navigate', (event) => event.preventDefault());
       view.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
       view.webContents.on('render-process-gone', () => { if (view === this.view) this.dispose(); });
@@ -147,14 +151,24 @@ class Dialogs {
     }
   }
 
+  detach(token) {
+    if (this.current || this.serial !== token || !this.view || this.window.isDestroyed()) return;
+    clearTimeout(this.hideTimer);
+    this.window.contentView.removeChildView(this.view);
+  }
+
   finish(response, restoreFocus = true, values) {
     if (!this.current) return;
-    const { resolve, previousFocus, credentials, token, toolbarButton } = this.current;
+    const { resolve, previousFocus, credentials, token, toolbarButton, fade } = this.current;
     this.current = undefined;
     if (toolbarButton) this.toolbarChanged();
     if (credentials && this.ready && !this.view.webContents.isDestroyed()) this.view.webContents.send('paper:dialog-clear', token);
     if (!this.window.isDestroyed()) {
-      this.window.contentView.removeChildView(this.view);
+      // Release focus and dispatch the action immediately. Only the visual layer lingers.
+      if (fade && this.ready && !this.view.webContents.isDestroyed()) {
+        this.view.webContents.send('paper:dialog-hide', token);
+        this.hideTimer = setTimeout(() => this.detach(token), 180);
+      } else this.detach(token);
       if (restoreFocus) {
         if (previousFocus && !previousFocus.isDestroyed()) previousFocus.focus();
         else this.window.webContents.focus();
@@ -167,6 +181,7 @@ class Dialogs {
   dispose() {
     if (this.current) this.finish(this.current.cancelId, false);
     clearTimeout(this.idleTimer);
+    clearTimeout(this.hideTimer);
     const view = this.view;
     this.view = undefined;
     this.ready = false;

@@ -16,6 +16,8 @@ Site settings list open sites and sites with saved preferences. Each site has it
 
 Clicking or tapping outside an in-window popup or pressing Escape dismisses the popup. An outside click only dismisses it. For a form such as the bookmark editor, dismissal discards unsaved edits. Save applies the edits. [HTML dialog dismissal](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/dialog#closedby)
 
+Fade Site information, Extensions and the Paper menu in over 105 ms and out over 80 ms. Keep menu actions immediate. Refreshing a menu in place does not restart the animation. Skip both fades when the system requests reduced motion.
+
 Indicate an open toolbar popup with a subtle change to the button’s background alone. Darken it slightly in light themes and lighten it in dark themes. Keep the icon in its usual color. Reserve the outline for keyboard focus. The background stays visible while the pointer is in the popup, and clicking the button again closes it. Keep the hand cursor over the button and expose its state with `aria-expanded`.
 
 `paper://settings/` opens a dedicated settings tab. The sidebar keeps preferences and browser tools in view. Grouped controls, quiet separators, and a stronger heading help readers scan each section. The workspace uses the current Paper theme and its own layout and typography. [Brave Settings addresses](https://brave.com/whats-new/customize-appearance/) · [Apple Materials](https://developer.apple.com/design/human-interface-guidelines/materials)
