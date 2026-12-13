@@ -34,4 +34,4 @@ Use Settings > Privacy to clear browsing data or clear selected data on exit. Ma
 
 Network services apply their own policies. Review [GitHub](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement), [Google and YouTube](https://policies.google.com/privacy), [Bing](https://privacy.microsoft.com/privacystatement), [DuckDuckGo](https://duckduckgo.com/privacy), [Brave Search](https://search.brave.com/help/privacy-policy), [Cloudflare DNS](https://developers.cloudflare.com/1.1.1.1/privacy/public-dns-resolver/), [Quad9](https://quad9.net/privacy/policy/) and [EasyList](https://easylist.to/). Other websites and extensions have their own policies.
 
-For general questions use the [Paper issue tracker](https://github.com/Paper-Browser-Swiss/paper-browser/issues). Do not post private information there.
+For general questions use the [Paper issue tracker](https://github.com/Paper-Browser-Swiss/paper-browser/issues). Use the [private reporting form](https://github.com/Paper-Browser-Swiss/paper-browser/security/advisories/new) for security problems. Do not include personal data in reports.

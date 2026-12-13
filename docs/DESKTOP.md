@@ -18,6 +18,12 @@ On macOS, drag Paper from the mounted disk image into Applications. The Mac app 
 
 Windows x64 installs updates from the public channel. On macOS and Linux, **Settings → About → View releases** opens the download page for manual updates. The Windows setup helper builds only on Windows. The local icon font supplies symbols on systems without the Windows font. To regenerate it, install fonttools with WOFF support, then run `npm pack lucide-static@0.577.0 --ignore-scripts` and `python scripts/make-symbols.py lucide-static-0.577.0.tgz`. [Font and icon credits](THIRD-PARTY.md)
 
+### Installation choices and removal
+
+On a fresh Windows profile, the interactive installer displays the [privacy policy](../PRIVACY.md) and two checkboxes. Turn off automatic updates or YouTube title lookups before the first launch. For a silent new install, `/S --offline-options` disables both. Automatic filter refresh and hover preloading are off by default. Existing settings and automatic upgrades skip the first-install page. Change these preferences later under Privacy and About Paper.
+
+To uninstall, close Paper, then use Windows Settings → Apps → Installed apps, move the macOS application to the Trash or remove the Linux AppImage. Downloaded files remain. See [stored information and deletion](../PRIVACY.md#stored-information-and-deletion) for optional profile removal.
+
 ## Work avoided on the main thread
 
 - The build prepares phishing and threat data alongside the network filters. A worker compiles refreshed and imported rules. Startup overlaps the Windows update check with local initialization. Paper streams installer bytes to a temporary file, checking the signed length and SHA-256 before handing the verified file to the installer helper.
