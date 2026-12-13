@@ -21,7 +21,7 @@ const { faviconCandidates } = require('../src/favicons.cjs');
 const { shouldBlock, siteKey, loadFilterSources } = require('../src/privacy.cjs');
 const { SessionState } = require('../src/session-state.cjs');
 const { normalizeProfile } = require('../src/autofill.cjs');
-const { compileThreatFilter, phishingDomains } = require('../src/protection.cjs');
+const { compileThreatFilter, phishingDomains, activePhishingDomains } = require('../src/protection.cjs');
 const { Updates, verifyManifest } = require('../src/updates.cjs');
 const { fetchAsset } = require('../src/network-asset.cjs');
 const { readBookmarks, writeBookmarks, readLogins } = require('../src/transfer.cjs');
@@ -767,6 +767,10 @@ test('autofill stores only a valid full calendar birthday and preserves older pr
 });
 
 test('navigation defenses load only valid phishing hosts and document threat rules', () => {
+  const feed = fs.readFileSync(path.join(__dirname, '..', 'vendor', 'filters', 'phishing-domains.txt'), 'utf8');
+  assert.ok(activePhishingDomains(feed).size > 1000);
+  assert.throws(() => activePhishingDomains(feed.slice(0, 8000)), /invalid list/);
+  assert.throws(() => activePhishingDomains(feed + '\ngithub.com\n'), /invalid list/);
   assert.deepEqual([...phishingDomains('# Example\nPHISH.example.org\nhttps://example.org/\ncom\n')], ['phish.example.org']);
   assert.equal(compileThreatFilter('||threat.example^$document\n||ad.example^$image').getFilters().networkFilters.length, 1);
 });

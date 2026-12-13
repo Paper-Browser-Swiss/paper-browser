@@ -24,7 +24,7 @@ function download(url) {
         let contents = '';
         for await (const chunk of response) {
           contents += chunk;
-          if (contents.length > 5_000_000) throw new Error('Filter asset is too large: ' + url);
+          if (contents.length > 8_000_000) throw new Error('Filter asset is too large: ' + url);
         }
         resolve(contents.replace(/\r\n/g, '\n'));
       } catch (error) {
@@ -39,6 +39,7 @@ function download(url) {
 async function refresh() {
   const downloads = await Promise.all(sources.map(async ([file, url]) => {
     const contents = await download(url);
+    if (file === 'phishing-domains.txt') require('../src/protection.cjs').activePhishingDomains(contents);
     const valid = file.endsWith('.json') ? Object.hasOwn(JSON.parse(contents), 'scriptlets') :
       file === 'LICENSE-phishing-filter' ? contents.includes('MIT License') :
       file.startsWith('LICENSE') ? contents.includes('GNU GENERAL PUBLIC LICENSE') :

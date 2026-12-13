@@ -2,7 +2,7 @@
   "name": "paper-browser",
   "productName": "Paper",
   "desktopName": "paper-browser.desktop",
-  "version": "0.4.94-beta.125",
+  "version": "0.4.95-beta.126",
   "private": true,
   "description": "A privacy-first Chromium browser for Windows, macOS and Linux.",
   "homepage": "https://github.com/Paper-Browser-Swiss/paper-browser",

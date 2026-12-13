@@ -27,7 +27,7 @@ class Protection {
   constructor(directory) {
     this.file = path.join(directory, 'protection.bin');
     this.lists = path.join(directory, 'filter-overrides.json');
-    this.domainCache = path.join(directory, 'phishing-domains.txt');
+    this.domainCache = path.join(directory, 'destroylist-active.txt');
     this.customFile = path.join(directory, 'custom-filters.txt');
     try {
       this.engine = FiltersEngine.deserialize(readFileSync(this.file));
@@ -94,11 +94,10 @@ class Protection {
       });
       const [sources, phishing] = await Promise.all([
         Promise.all(downloads),
-        fetchAsset(phishingFeed, { allowed: new Set(['malware-filter.gitlab.io']), limit: 4_000_000 }),
+        fetchAsset(phishingFeed, { allowed: new Set(['raw.githubusercontent.com']), limit: 8_000_000 }),
       ]);
       const lists = Object.fromEntries(sources);
-      const domains = phishingDomains(phishing.toString('utf8'));
-      if (domains.size < 1000) throw new Error('The phishing source returned an invalid list.');
+      const domains = activePhishingDomains(phishing.toString('utf8'));
       const custom = await fs.readFile(this.customFile, 'utf8').catch(() => '');
       await this.#compile(lists, custom);
       await fs.writeFile(this.lists, JSON.stringify(lists));
@@ -108,4 +107,15 @@ class Protection {
   }
 }
 
-module.exports = { Protection, safeSelector, phishingDomains, compileThreatFilter };
+function activePhishingDomains(text) {
+  const count = /^# Destroylist - Primary Active \| plain \| ([\d,]+) domains \|/.exec(text);
+  const domains = phishingDomains(text);
+  const expected = Number(count?.[1].replaceAll(',', ''));
+  if (!expected || domains.size < 1000 || domains.size < expected * 0.98 || domains.size > expected ||
+    ['example.org', 'github.com', 'google.com', 'youtube.com', 'microsoft.com'].some(host => domains.has(host))) {
+    throw new Error('The phishing source returned an invalid list.');
+  }
+  return domains;
+}
+
+module.exports = { Protection, safeSelector, phishingDomains, activePhishingDomains, compileThreatFilter };
