@@ -1,0 +1,157 @@
+--- a/chrome/app/theme/chromium/BRANDING
++++ b/chrome/app/theme/chromium/BRANDING
+@@ -1,10 +1,10 @@
+-COMPANY_FULLNAME=The Chromium Authors
+-COMPANY_SHORTNAME=The Chromium Authors
+-PRODUCT_FULLNAME=Chromium
+-PRODUCT_SHORTNAME=Chromium
+-PRODUCT_INSTALLER_FULLNAME=Chromium Installer
+-PRODUCT_INSTALLER_SHORTNAME=Chromium Installer
++COMPANY_FULLNAME=Paper contributors
++COMPANY_SHORTNAME=Paper
++PRODUCT_FULLNAME=Paper Dev
++PRODUCT_SHORTNAME=Paper Dev
++PRODUCT_INSTALLER_FULLNAME=Paper Dev Installer
++PRODUCT_INSTALLER_SHORTNAME=Paper Dev Installer
+ COPYRIGHT=Copyright @LASTCHANGE_YEAR@ The Chromium Authors. All rights reserved.
+-MAC_BUNDLE_ID=org.chromium.Chromium
++MAC_BUNDLE_ID=com.paper-browser.PaperDev
+ MAC_CREATOR_CODE=Cr24
+ MAC_TEAM_ID=
+--- a/chrome/app/chromium_strings.grd
++++ b/chrome/app/chromium_strings.grd
+@@ -294,10 +294,10 @@
+         </then>
+         <else>
+           <message name="IDS_PRODUCT_NAME" desc="The Chrome application name" translateable="false">
+-            Chromium
++            Paper Dev
+           </message>
+           <message name="IDS_SHORT_PRODUCT_NAME" desc="The Chrome application short name." translateable="false">
+-            Chromium
++            Paper Dev
+           </message>
+         </else>
+       </if>
+@@ -1167,7 +1167,7 @@
+           </then>
+           <else>
+             <message name="IDS_ABOUT" desc="In Title Case: The text label of the About Chrome menu item">
+-              About &amp;Chromium
++              About &amp;Paper Dev
+             </message>
+           </else>
+         </if>
+@@ -1184,7 +1184,7 @@
+           </then>
+           <else>
+             <message name="IDS_ABOUT" desc="The text label of the About Chrome menu item">
+-              About &amp;Chromium
++              About &amp;Paper Dev
+             </message>
+           </else>
+         </if>
+--- a/chrome/install_static/chromium_install_modes.h
++++ b/chrome/install_static/chromium_install_modes.h
+@@ -21,7 +21,7 @@
+
+ // The brand-specific product name to be included as a component of the install
+ // and user data directory paths.
+-inline constexpr wchar_t kProductPathName[] = L"Chromium";
++inline constexpr wchar_t kProductPathName[] = L"Paper Dev";
+
+ // The brand-specific safe browsing client name.
+ inline constexpr char kSafeBrowsingName[] = "chromium";
+@@ -54,15 +54,15 @@
+         .logo_suffix = L"",  // No logo suffix for the primary install mode.
+         .app_guid =
+             L"",  // Empty app_guid since no integration with Google Update.
+-        .base_app_name = L"Chromium",              // A distinct base_app_name.
+-        .base_app_id = L"Chromium",                // A distinct base_app_id.
+-        .browser_prog_id_prefix = L"ChromiumHTM",  // Browser ProgID prefix.
++        .base_app_name = L"Paper Dev",             // A distinct base_app_name.
++        .base_app_id = L"PaperDev",                // A distinct base_app_id.
++        .browser_prog_id_prefix = L"PaperDevHTM",  // Browser ProgID prefix.
+         .browser_prog_id_description =
+-            L"Chromium HTML Document",  // Browser ProgID description.
+-        .direct_launch_url_scheme = "chromium",
+-        .pdf_prog_id_prefix = L"ChromiumPDF",  // PDF ProgID prefix.
++            L"Paper Dev HTML Document",  // Browser ProgID description.
++        .direct_launch_url_scheme = "paper-dev",
++        .pdf_prog_id_prefix = L"PaperDevPDF",  // PDF ProgID prefix.
+         .pdf_prog_id_description =
+-            L"Chromium PDF Document",  // PDF ProgID description.
++            L"Paper Dev PDF Document",  // PDF ProgID description.
+         .active_setup_guid =
+             L"{7D2B3E1D-D096-4594-9D8F-A6667F12E0AC}",  // Active Setup
+                                                         // GUID.
+--- a/chrome/browser/profiles/profile_shortcut_manager_win.cc
++++ b/chrome/browser/profiles/profile_shortcut_manager_win.cc
+@@ -77,7 +77,7 @@
+ // Incrementing this number will cause profile icons to be regenerated on
+ // profile startup (it should be incremented whenever the product/avatar icons
+ // change, etc).
+-const int kCurrentProfileIconVersion = 10;
++const int kCurrentProfileIconVersion = 11;
+
+ bool disabled_for_unit_tests = false;
+ bool disable_unpinning_for_unit_tests = false;
+--- a/chrome/common/chrome_paths_linux.cc
++++ b/chrome/common/chrome_paths_linux.cc
+@@ -66,7 +66,7 @@
+ //     otherwise $XDG_CONFIG_HOME if set
+ //     otherwise ~/.config
+ //   and <product> is:
+-//     "chromium" for Chromium
++//     "paper-dev" for Paper Dev
+ //     "google-chrome" for stable channel official build
+ //     "google-chrome-beta" for beta channel official build
+ //     "google-chrome-unstable" for dev channel official build
+@@ -96,7 +96,7 @@
+ #elif BUILDFLAG(GOOGLE_CHROME_BRANDING)
+   std::string data_dir_basename = "google-chrome";
+ #else
+-  std::string data_dir_basename = "chromium";
++  std::string data_dir_basename = "paper-dev";
+ #endif
+   // LINT.ThenChange(//chrome/installer/linux/snap/build.py:ConfigDirName)
+   *result = config_dir.Append(data_dir_basename + GetChannelSuffixForDataDir());
+--- a/chrome/installer/linux/snap/build.py
++++ b/chrome/installer/linux/snap/build.py
+@@ -35,7 +35,7 @@
+     # The basename of the default user data directory.
+     # LINT.IfChange(ConfigDirName)
+     if config.branding == "chromium":
+-        return "chromium"
++        return "paper-dev"
+     assert config.branding == "google_chrome"
+     suffix = {
+         "stable": "",
+--- a/chrome/common/chrome_paths_mac.mm
++++ b/chrome/common/chrome_paths_mac.mm
+@@ -37,7 +37,7 @@
+ #elif BUILDFLAG(GOOGLE_CHROME_BRANDING)
+       product_dir_name = "Google/Chrome";
+ #else
+-      product_dir_name = "Chromium";
++      product_dir_name = "Paper Dev";
+ #endif
+     }
+
+@@ -51,7 +51,7 @@
+ // ~/Library/Application Support that should hold the product application
+ // data. This can be overridden by setting the CrProductDirName key in the
+ // outer browser .app's Info.plist. The default is "Google/Chrome" for
+-// officially-branded builds, and "Chromium" for unbranded builds. For the
++// officially-branded builds, and "Paper Dev" for unbranded builds. For the
+ // official canary channel, the Info.plist will have CrProductDirName set
+ // to "Google/Chrome Canary".
+ std::string ProductDirName() {
+--- a/chrome/app/resources/chromium_strings_de.xtb
++++ b/chrome/app/resources/chromium_strings_de.xtb
+@@ -879,4 +879,5 @@
+ <translation id="911206726377975832">Auch die Browserdaten löschen?</translation>
+ <translation id="9118146721060781133">Der Button „Kontextbezogene Aufgaben“ in der Symbolleiste hat ein neues Symbol. Klicke darauf, um über „Kontextbezogene Aufgaben“ beim Surfen Fragen zu stellen.</translation>
++<translation id="9118290961660425988">Über &amp;Paper Dev</translation>
+ <translation id="9134482777260927479">Hilfe bei den Hausaufgaben</translation>
+ <translation id="9148058034647219655">Beenden</translation>

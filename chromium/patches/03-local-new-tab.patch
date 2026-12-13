@@ -1,0 +1,108 @@
+--- a/chrome/browser/resources/new_tab_page/BUILD.gn
++++ b/chrome/browser/resources/new_tab_page/BUILD.gn
+@@ -17,6 +17,7 @@
+
+   static_files = [
+     "new_tab_page.html",
++    "paper-mark.png",
+     "shared_vars.css",
+   ]
+
+--- a/chrome/browser/resources/new_tab_page/logo.ts
++++ b/chrome/browser/resources/new_tab_page/logo.ts
+@@ -21,7 +21,7 @@
+ import {$$} from './utils.js';
+ import {WindowProxy} from './window_proxy.js';
+
+-// Shows the Google logo or a doodle if available.
++// Paper uses the bundled wordmark, independent of network availability.
+ export class LogoElement extends CrLitElement {
+   static get is() {
+     return 'ntp-logo';
+@@ -108,10 +108,7 @@
+     super();
+
+     this.pageHandler_ = browserProxyFactory.getInstance().handler;
+-    this.pageHandler_.getDoodle().then(({doodle}) => {
+-      this.doodle_ = doodle;
+-      this.loaded_ = true;
+-    });
++    this.loaded_ = true;
+   }
+
+   override willUpdate(changedProperties: PropertyValues<this>) {
+--- a/chrome/browser/resources/new_tab_page/logo.html
++++ b/chrome/browser/resources/new_tab_page/logo.html
+@@ -1,5 +1,8 @@
+ ${this.showLogo_ ? html`
+-  <div id="logo"></div>
++  <div id="logo" dir="ltr">
++    <img alt="" src="paper-mark.png" draggable="false">
++    <span>Paper</span>
++  </div>
+ ` : ''}
+ ${this.showDoodle_ ? html`
+   <div id="doodle">
+--- a/chrome/browser/resources/new_tab_page/logo.css
++++ b/chrome/browser/resources/new_tab_page/logo.css
+@@ -30,31 +30,21 @@
+ }
+
+ #logo {
+-  --ntp-logo-image:
+-      url(chrome://resources/cr_components/searchbox/icons/google_logo.svg);
+-  forced-color-adjust: none;
+-  height: 92px;
+-  width: 272px;
++  align-items: center;
++  color: var(--most-visited-text-color, CanvasText);
++  display: flex;
++  font: 660 clamp(44px, 5.4vw, 65px)/1.04 system-ui, sans-serif;
++  justify-content: center;
++  letter-spacing: -.023em;
++  padding-block: .12em;
++  user-select: none;
+ }
+
+-:host([use-google-logo26_]) #logo {
+-  --ntp-logo-image:
+-      url(chrome://resources/cr_components/searchbox/icons/google_logo_26/google_logo.svg);
+-  height: 82px;
+-  width: 270px;
+-}
+-
+-:host([single-colored]) #logo {
+-  -webkit-mask-image: var(--ntp-logo-image);
+-  -webkit-mask-repeat: no-repeat;
+-  -webkit-mask-size: 100%;
+-  background-color: var(--ntp-logo-color);
+-}
+-
+-:host(:not([single-colored])) #logo {
+-  background-image: var(--ntp-logo-image);
+-  background-repeat: no-repeat;
+-  background-size: 100%;
++#logo img {
++  height: 1.76em;
++  margin-block: -.29em;
++  margin-inline-end: -.1em;
++  width: 1.76em;
+ }
+
+ :host([doodle-boxed_]:not([show-tight-doodle-boxing_])) #imageDoodle {
+--- a/chrome/browser/ui/webui/new_tab_page/core/ntp_load_time_data.cc
++++ b/chrome/browser/ui/webui/new_tab_page/core/ntp_load_time_data.cc
+@@ -263,11 +263,10 @@
+            ntp_features::kNtpNextShowDismissalUIParam.Get());
+   dict.Set("ntpNextDisablementContextMenuEnabled",
+            ntp_features::kNtpNextDisablementContextMenuParam.Get());
+-  dict.Set("oneGoogleBarEnabled",
+-           base::FeatureList::IsEnabled(ntp_features::kNtpOneGoogleBar));
++  dict.Set("oneGoogleBarEnabled", false);
+   dict.Set("shortcutsEnabled",
+            base::FeatureList::IsEnabled(ntp_features::kNtpShortcuts));
+-  dict.Set("logoEnabled", base::FeatureList::IsEnabled(ntp_features::kNtpLogo));
++  dict.Set("logoEnabled", true);
+   dict.Set("animatedDoodlesEnabled",
+            base::FeatureList::IsEnabled(ntp_features::kNtpAnimatedDoodles));
+   dict.Set("doodleMuralsEnabled",

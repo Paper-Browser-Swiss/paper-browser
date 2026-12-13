@@ -4,6 +4,20 @@
 
 The full upstream checkout belongs outside the Paper repository. Keep Paper code, small upstream patches, test fixtures and build instructions here. This keeps the fork reviewable as Chromium changes. It follows the general approach documented in [Brave’s patching guide](https://github.com/brave/brave-core/blob/master/docs/patching_and_chromium_src.md). Upstream Chromium is available under its [own license](https://chromium.googlesource.com/chromium/src/+/dddaafb376caed960222ec039fe068737c3bb2db/LICENSE). Preserve notices, licenses and source obligations for upstream, every bundled dependency and Paper’s GPL-3.0-only additions. Review redistribution before shipping.
 
+## Current implementation
+
+| Patch | What changes | What still needs work |
+| --- | --- | --- |
+| [Identity](patches/01-identity.patch) | Paper Dev product strings, English and German About labels, separate desktop profile paths, Mac bundle ID and preliminary Windows identifiers. The build helper copies the [Windows icon](../assets/icon.ico). | Additional upstream strings, platform icons and installer identities remain. Never register the development build as a default browser or install it over Chromium or Paper. |
+| [Privacy defaults](patches/02-private-defaults.patch) | Register remote search suggestions and page preloading as disabled for new profiles. Users and managed policy can still change the preferences. | Verify actual network behavior. This does not disable all Chromium services, implement ad blocking or imply that typing is completely private. |
+| [Local New Tab branding](patches/03-local-new-tab.patch) | Bundle the [Paper plane](../src/ui/logo.png) in Chromium’s New Tab resources, display the wordmark locally, skip the logo component’s doodle request and hide the One Google Bar. Keep the native search box and shortcut handling. | Other providers, extension overrides, private tabs and enterprise policies can use other pages. The rest of Home and its privacy review are pending. |
+
+The [build driver](paper.py) verifies the source commit, replays the patches on pristine Git contents in a temporary directory, and preflights all 17 destinations before writing. It accepts matching files, refuses unexpected edits and only replaces affected files. File writes are atomic individually. After an interruption rerun the same command to complete any remaining replacements. Keep edits in this repository, since independent source checkouts are disposable.
+
+**Validation so far.** The Linux x64 component build generated successfully. The four affected Linux C++ objects, branded strings and New Tab assets compiled. The packaged wordmark, both JavaScript bundles and English and German strings were checked. Patch replay and conflict tests passed on Linux and Windows. Full browser launch, runtime network behavior, Windows compilation and both Mac builds are unverified. No user profile or production release is involved.
+
+See the [build guide](BUILD.md) for exact commands, recovery and the scope of the tests.
+
 ## Decisions
 
 | Area | Implementation direction | Acceptance evidence |
