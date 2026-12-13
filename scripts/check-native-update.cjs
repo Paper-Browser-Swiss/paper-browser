@@ -22,8 +22,8 @@ async function check() {
     assert.deepEqual(queued.args, ['--updated']);
     fs.accessSync(queued.execPath, fs.constants.X_OK);
     if (mac) {
-      require('node:child_process').execFileSync('/usr/bin/lipo', ['-verify_arch',
-        process.arch === 'arm64' ? 'arm64' : 'x86_64', queued.execPath]);
+      require('node:child_process').execFileSync('/usr/bin/lipo', [queued.execPath,
+        '-verify_arch', process.arch === 'arm64' ? 'arm64' : 'x86_64']);
     } else assert.equal(hash(destination), manifest.sha256);
     console.log('Verified staged package ' + file);
   } finally { fs.rmSync(folder, { recursive: true, force: true }); }
