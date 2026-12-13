@@ -831,19 +831,90 @@ test('session progress weighs bytes, handles unknown lengths and keeps private p
   }
   const first = begin(100, 50);
   const second = begin(300, 10);
-  assert.deepEqual(downloads.summary(), { visible: true, active: 2, percent: 15, paused: false });
+  assert.deepEqual(downloads.summary(), { visible: true, active: 2, review: 0, percent: 15, paused: false });
   const stream = begin(0, 15);
   assert.equal(downloads.summary().percent, null);
   stream.emit('done', {}, 'cancelled');
   second.emit('done', {}, 'interrupted');
   first.isPaused = () => true;
   first.emit('updated', {}, 'progressing');
-  assert.deepEqual(downloads.summary(), { visible: true, active: 1, percent: 50, paused: true });
+  assert.deepEqual(downloads.summary(), { visible: true, active: 1, review: 0, percent: 50, paused: true });
   first.emit('done', {}, 'cancelled');
   assert.equal(downloads.list(true).length, 3);
   assert.equal(downloads.file, undefined);
   downloads.clear();
   assert.equal(downloads.summary().visible, false);
+});
+
+test('risky downloads need an explicit decision in either list, independent of progress and history', async () => {
+  const { EventEmitter } = require('node:events');
+  const { Downloads } = require('../src/downloads.cjs');
+  const session = new EventEmitter();
+  const tab = { showDialog: () => assert.fail('no page dialog') };
+  const staging = fs.mkdtempSync(path.join(os.tmpdir(), 'paper-review-'));
+  const downloads = new Downloads(new Map([[4, tab]]), () => {}, () => false, undefined, {}, staging);
+  const choose = async name => ({ filePath: path.join(staging, name) });
+  downloads.attach(session);
+  const calls = [];
+  function begin(name) {
+    const item = Object.assign(new EventEmitter(), { getFilename: () => name, getURLChain: () => [],
+      getTotalBytes: () => 15, getReceivedBytes: () => 1, canResume: () => true, isPaused: () => true,
+      pause: () => calls.push('pause'), resume: () => calls.push('resume'),
+      setSavePath: file => { item.target = file; },
+      cancel: () => { calls.push('cancel'); item.emit('done', {}, 'cancelled'); } });
+    session.emit('will-download', {}, item, { id: 4 });
+    return item;
+  }
+  const first = begin('test.EXE');
+  const id = downloads.list()[0].id;
+  const second = begin('test.dmg');
+  const other = downloads.list(true)[0].id;
+  begin('normal.txt');
+  assert.equal(downloads.list()[0].id, other);
+  assert.equal(downloads.summary().review, 2);
+  first.emit('updated', {}, 'interrupted');
+  assert.equal(downloads.list(true)[1].canResume, false);
+  for (const command of ['pause', 'resume', 'remove', 'open', 'trash']) await downloads.act(id, command);
+  downloads.clear();
+  assert.deepEqual(calls, ['pause', 'pause']);
+  assert.ok(downloads.list(true).find(entry => entry.id === id).review);
+  await downloads.act(id, 'keep', null, choose);
+  await downloads.act(id, 'keep', null, choose);
+  await downloads.act(other, 'cancel');
+  await downloads.act(other, 'keep');
+  assert.deepEqual(calls, ['pause', 'pause', 'resume', 'cancel']);
+  assert.equal(downloads.summary().review, 0);
+  assert.equal(second.listenerCount('done'), 0);
+  assert.ok(downloads.list().every(entry => !entry.review));
+  first.emit('done', {}, 'interrupted');
+  const tiny = begin('tiny.exe');
+  assert.match(tiny.target, /\.pending$/);
+  fs.writeFileSync(tiny.target, 'inert');
+  tiny.emit('done', {}, 'completed');
+  const completed = downloads.list()[0];
+  assert.equal(completed.review, true);
+  assert.equal(completed.saved, false);
+  assert.equal(completed.active, true);
+  assert.ok(!JSON.stringify(completed).includes(staging));
+  await downloads.act(completed.id, 'keep', null, async () => ({ canceled: true }));
+  assert.equal(downloads.list()[0].review, true);
+  const destination = path.join(staging, 'tiny.exe');
+  fs.writeFileSync(destination, 'original');
+  await downloads.act(completed.id, 'keep', null, choose);
+  assert.equal(fs.readFileSync(destination, 'utf8'), 'original');
+  assert.equal(downloads.list()[0].failed, true);
+  fs.unlinkSync(destination);
+  await downloads.act(completed.id, 'keep', null, choose);
+  assert.equal(fs.readFileSync(destination, 'utf8'), 'inert');
+  assert.equal(downloads.list()[0].saved, true);
+  assert.equal(fs.existsSync(tiny.target), false);
+  const pending = begin('waiting.exe');
+  fs.writeFileSync(pending.target, 'inert');
+  pending.emit('done', {}, 'completed');
+  downloads.dispose();
+  assert.equal(fs.existsSync(pending.target), false);
+  fs.unlinkSync(destination);
+  fs.rmdirSync(staging);
 });
 
 test('Windows resources use the numeric form of the release alongside its full beta string', () => {

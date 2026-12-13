@@ -10,8 +10,10 @@ const protectionRestore = byId('protection-restore');
 const zoomControls = byId('zoom-controls');
 const transfers = createDownloadList(byId('recent-transfers'), (id, command) => {
   if (!current?.transfers || !sheet.open) return;
+  const response = { open: 1, folder: 2, keep: 4, cancel: 5 }[command];
+  if (!response) return;
   sheet.close();
-  window.paperDialog.finish(current.token, command === 'open' ? 1 : 2, id);
+  window.paperDialog.finish(current.token, response, id);
 }, true);
 window.paperDialog.onTransfers((token, entries) => {
   if (current?.transfers && current.token === token && sheet.open) transfers(entries);

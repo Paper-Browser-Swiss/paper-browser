@@ -246,6 +246,8 @@
     "Issued by": "Ausgestellt von",
     "Issued to": "Ausgestellt für",
     "Keep download": "Download behalten",
+    "Saving file": "Datei wird gespeichert",
+    "Could not save. Choose a new file name or location.": "Speichern fehlgeschlagen. Wähle einen anderen Dateinamen oder Speicherort.",
     "Keyword": "Kürzel",
     "Language": "Sprache",
     "Later": "Später",

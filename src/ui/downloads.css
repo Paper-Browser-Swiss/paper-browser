@@ -41,3 +41,21 @@
 .transfer-controls button[data-command="trash"]:hover { color: light-dark(#b32435, #ff9d9d); }
 button.transfer-body:hover .transfer-name { color: var(--accent); }
 .transfer-list button:active { opacity: .7; }
+.transfer-list .transfer-review {
+  grid-template-columns: 36px minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+}
+.transfer-review .transfer-icon {
+  color: var(--update-ink);
+  background: color-mix(in srgb, var(--update-fill) 16%, transparent);
+  height: 36px;
+}
+.transfer-warning { display: block; color: var(--update-ink); font-size: 13px; line-height: 19px; font-weight: 650; }
+.transfer-review .transfer-name, .transfer-review .transfer-meta { white-space: normal; overflow-wrap: anywhere; }
+.transfer-review .transfer-name { margin-top: 4px; user-select: text; }
+.transfer-review .transfer-controls { grid-column: 2; gap: 6px; flex-wrap: wrap; }
+.transfer-review .transfer-action { color: var(--ink); background: var(--field); }
+.transfer-review .transfer-action[data-command="cancel"] { color: var(--accent); background: var(--highlight); }
+.transfer-review .transfer-action:hover { background: var(--hover); }
+.downloads-panel .transfer-review .transfer-controls { grid-column: 1 / -1; justify-content: end; }

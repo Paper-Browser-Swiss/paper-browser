@@ -165,6 +165,9 @@ async function start() {
   const permissions = new Permissions((value) => saveSettings(settingsPath, value), () => publishAll());
   const protection = new Protection(directory);
   const downloadSessions = new WeakMap();
+  const downloadStaging = path.join(directory, 'download-review');
+  Downloads.cleanStaging(downloadStaging);
+  app.on('will-quit', () => downloadSessions.get(regular)?.dispose());
   const regular = session.fromPartition('persist:paper-web');
   const iconSession = lockLocalSession('paper-icons', { decodeImages: true });
   const settingsSession = session.fromPartition('paper-settings');
@@ -232,7 +235,7 @@ async function start() {
     documents.attach(browsing);
     const downloads = new Downloads(guests, () => {
       for (const entry of windows.values()) if (entry.browsing === browsing) entry.publishDownloads();
-    }, url => protection.dangerous(url), privateMode ? undefined : path.join(directory, 'downloads.json'));
+    }, url => protection.dangerous(url), privateMode ? undefined : path.join(directory, 'downloads.json'), undefined, downloadStaging);
     downloads.attach(browsing);
     downloadSessions.set(browsing, downloads);
     browsing.registerPreloadScript({ type: 'frame', filePath: path.join(__dirname, 'site-privacy-preload.cjs') });

@@ -8,6 +8,7 @@ function createDownloadList(list, dispatch, compact = false) {
     return element;
   };
   const icons = {
+    warning: 'M10.35 4.1a1.9 1.9 0 0 1 3.3 0l8.1 14.1A1.9 1.9 0 0 1 20.1 21H3.9a1.9 1.9 0 0 1-1.65-2.8Z M12 9v5 M12 17.4v.1',
     file: 'M6 2.5h8l5 5v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-17a1 1 0 0 1 1-1Z M14 3v5h5 M9 13h6 M9 16.5h4',
     folder: 'M3 18.5V5.8A1.8 1.8 0 0 1 4.8 4H10l2 2.5h7.2A1.8 1.8 0 0 1 21 8.3v10.2a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5Z M3 10h18',
     trash: 'M4 6h16 M9 6V3.5h6V6 M6 6l1 14h10l1-14 M10 10v6 M14 10v6',
@@ -30,7 +31,7 @@ function createDownloadList(list, dispatch, compact = false) {
   function build(entry) {
     const row = make('li', 'transfer');
     const badge = make('span', 'transfer-icon');
-    badge.append(icon('file'));
+    badge.append(icon(entry.review ? 'warning' : 'file'));
     const body = make(entry.saved ? 'button' : 'div', 'transfer-body');
     const title = make('strong', 'transfer-name');
     const meta = make('small', 'transfer-meta');
@@ -44,7 +45,12 @@ function createDownloadList(list, dispatch, compact = false) {
       body.dataset.command = 'open';
       body.setAttribute('aria-label', t('Open') + ' · ' + entry.filename);
     }
-    if (entry.active) {
+    if (entry.review) {
+      row.classList.add('transfer-review');
+      const warning = make('strong', 'transfer-warning');
+      warning.textContent = t('Potentially dangerous download');
+      body.prepend(warning);
+    } else if (entry.active && entry.state !== 'saving') {
       const progress = make('progress', 'transfer-progress');
       progress.setAttribute('aria-label', entry.filename);
       body.append(progress);
@@ -60,7 +66,10 @@ function createDownloadList(list, dispatch, compact = false) {
       else button.textContent = t(label);
       controls.append(button);
     }
-    if (!compact) {
+    if (entry.review) {
+      action('cancel', 'Cancel download');
+      action('keep', 'Keep download');
+    } else if (!compact && entry.state !== 'saving') {
       if (entry.active) {
         if (!entry.paused && entry.state === 'progressing') action('pause', 'Pause');
         else if (entry.canResume) action('resume', 'Resume');
@@ -94,7 +103,7 @@ function createDownloadList(list, dispatch, compact = false) {
       if (!ids.has(id)) { row.remove(); rows.delete(id); }
     }
     entries.forEach((entry, index) => {
-      const key = JSON.stringify([lang, entry.filename, entry.active, entry.saved, entry.state, entry.paused, entry.canResume]);
+      const key = JSON.stringify([lang, entry.filename, entry.active, entry.saved, entry.state, entry.paused, entry.canResume, entry.review, entry.failed]);
       let row = rows.get(entry.id);
       if (row?.renderKey !== key) {
         const focused = row?.contains(document.activeElement) && document.activeElement.dataset.command;
@@ -105,6 +114,15 @@ function createDownloadList(list, dispatch, compact = false) {
         list.insertBefore(row, list.children[index] || null);
         if (focused) (row.querySelector('[data-command="' + focused + '"]') || row.querySelector('button'))?.focus({ preventScroll: true });
       } else if (list.children[index] !== row) list.insertBefore(row, list.children[index]);
+      if (entry.state === 'saving') {
+        row.querySelector('small').textContent = t('Saving file');
+        return;
+      }
+      if (entry.review) {
+        row.querySelector('small').textContent = (entry.failed ? t('Could not save. Choose a new file name or location.') + ' ' : '') +
+          t('This file can run code on your computer. Keep it only if you trust its source.');
+        return;
+      }
       const labels = { progressing: 'Downloading', completed: 'Completed', interrupted: 'Interrupted', cancelled: 'Cancelled' };
       const detail = [t(entry.paused ? 'Paused' : labels[entry.state])];
       if (entry.active) {

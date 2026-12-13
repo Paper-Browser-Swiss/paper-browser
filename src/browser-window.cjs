@@ -2717,11 +2717,14 @@ async function createBrowserWindow(services, options = {}) {
     if (!transfers.length) return;
     const right = Number.isFinite(position) ? Math.max(8, Math.round(position)) : 8;
     void dialogs.show({ title: 'Recent downloads', transfers, privateMode, right, toolbarButton: 'download-menu',
-      buttons: ['Cancel', 'Open', 'Show in folder', 'All downloads'], cancelId: 0,
+      buttons: ['Cancel', 'Open', 'Show in folder', 'All downloads', 'Keep download', 'Cancel download'], cancelId: 0,
     }).then(({ response, values }) => {
       if (closing) return;
       if (response === 3 && !privateMode) showPanel('downloads');
-      if ((response === 1 || response === 2) && downloads.list(true).some(entry => entry.id === values && entry.saved)) {
+      const entry = downloads.list(true).find(row => row.id === values);
+      if ((response === 4 || response === 5) && entry?.review) {
+        downloadAction({ id: values, command: response === 4 ? 'keep' : 'cancel' });
+      } else if ((response === 1 || response === 2) && entry?.saved) {
         downloadAction({ id: values, command: response === 1 ? 'open' : 'folder' });
       }
     });
@@ -2729,7 +2732,8 @@ async function createBrowserWindow(services, options = {}) {
 
   function downloadAction(value) {
     const confirm = async (options) => (await dialogs.show({ ...options, cancelId: 0 })).response === 1;
-    void downloads.act(value?.id, value?.command, confirm)
+    const choose = filename => dialog.showSaveDialog(window, { defaultPath: path.join(app.getPath('downloads'), filename) });
+    void downloads.act(value?.id, value?.command, confirm, choose)
       .then(message => { if (message) notice(message); })
       .catch(() => notice('Could not complete the download action.'));
   }
@@ -3178,6 +3182,7 @@ async function createBrowserWindow(services, options = {}) {
     services.closed(api);
     window = undefined;
     if (privateMode && !services.allWindows().some((entry) => entry.browsing === browsing)) {
+      downloads.dispose();
       downloads.clear();
       services.downloadSessions.delete(browsing);
       void browsing.clearData().catch(() => {});

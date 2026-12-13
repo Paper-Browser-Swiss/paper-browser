@@ -35,6 +35,16 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
     } else if (request.url.endsWith('.js')) {
       response.setHeader('Content-Type', 'text/javascript');
       response.end('document.body.dataset.thirdParty = "loaded";');
+    } else if (request.url === '/download-review') {
+      response.setHeader('Content-Type', 'application/octet-stream');
+      response.setHeader('Content-Disposition', 'attachment; filename="Paper-review-fixture.exe"');
+      response.end('Inert test data, never executed.');
+    } else if (request.url === '/slow-review') {
+      response.setHeader('Content-Type', 'application/octet-stream');
+      response.setHeader('Content-Disposition', 'attachment; filename="Paper-review-slow.exe"');
+      response.setHeader('Content-Length', '1048576');
+      response.write(Buffer.alloc(524288, 32));
+      finishDownload = () => response.end(Buffer.alloc(524288, 32));
     } else if (request.url === '/download') {
       response.setHeader('Content-Type', 'application/octet-stream');
       response.setHeader('Content-Disposition', 'attachment; filename="paper-smoke.txt"');
@@ -118,6 +128,69 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
   }
   const artifacts = path.resolve(__dirname, '..', '..', 'paper-verification');
   await fs.mkdir(artifacts, { recursive: true });
+
+  async function reviewDownloads() {
+    const downloads = services.downloadSessions.get(page().session);
+    const directory = await fs.mkdtemp(path.join(artifacts, 'review-'));
+    const wasVisible = window.isVisible();
+    if (process.env.PAPER_DOWNLOAD_PREVIEW) window.show();
+    for (const [decision, slow] of [['cancel', false], ['keep', false], ['keep', true]]) {
+      const target = path.join(directory, (slow ? 'slow' : decision) + '.exe');
+      page().downloadURL(site + (slow ? '/slow-review' : '/download-review'));
+      await until(() => inspect('!!document.querySelector("#download-menu.needs-review")'), 'review badge');
+      await wait(250);
+      assert.equal(downloads.summary().review, 1);
+      assert.ok(!panels.view(), 'no warning overlay on the website');
+      await fs.access(target).then(() => assert.fail('saved before approving'), () => {});
+      await openToolbarButton(window, until, click, '#download-menu');
+      await panels.waitForDialog('Recent downloads');
+      const review = '.transfer-review [data-command=' + decision + ']';
+      const popover = () => panels.view().webContents;
+      assert.ok(await popover().executeJavaScript('!!document.querySelector(".transfer-review [data-command=keep]") && !document.querySelector("[data-command=resume]")'));
+      if (process.env.PAPER_DOWNLOAD_PREVIEW) {
+        await wait(450);
+        const [width] = window.getContentSize();
+        await fs.writeFile(path.join(artifacts, 'review-' + decision + '.png'), (await popover().capturePage({
+          x: width - 445, y: 0, width: 445, height: 390 })).toPNG());
+      }
+      if (decision === 'keep') {
+        const save = dialog.showSaveDialog;
+        try {
+          dialog.showSaveDialog = async () => ({ canceled: false, filePath: target });
+          await popover().executeJavaScript('document.querySelector(' + JSON.stringify(review) + ').click()');
+          if (slow) {
+            await until(() => !downloads.summary().review, 'approved before last bytes arrive');
+            finishDownload();
+          }
+          await until(() => downloads.list(true)[0].saved, 'approved download saved');
+        } finally { dialog.showSaveDialog = save; }
+      } else {
+        await panels.escape();
+        assert.equal(downloads.summary().review, 1);
+        await openToolbarButton(window, until, click, '#download-menu');
+        await panels.waitForDialog('Recent downloads');
+        await popover().executeJavaScript('document.querySelector("#all-downloads").click()');
+        await until(() => settings.inspect('!!document.querySelector(".transfer-review [data-command=keep]")'), 'review in Downloads');
+        await settings.click(review);
+      }
+      await until(() => !downloads.list(true)[0].active, 'review decision completed');
+      const outcome = downloads.list(true)[0].state;
+      assert.equal(outcome, decision === 'keep' ? 'completed' : 'cancelled');
+      if (slow) assert.equal((await fs.stat(target)).size, 1048576);
+      else if (decision === 'keep') assert.equal(await fs.readFile(target, 'utf8'), 'Inert test data, never executed.');
+      else {
+        await fs.access(target).then(() => assert.fail('cancelled file saved'), () => {});
+        services.allWindows()[0].perform('close-panel', 'downloads');
+        await until(() => window.contentView.children.includes(activeTab().view), 'site after review');
+      }
+      await until(() => inspect('!document.querySelector("#download-menu.needs-review")'), 'badge clears');
+      await downloads.act(downloads.list(true)[0].id, 'remove');
+      if (decision === 'keep') await fs.unlink(target);
+    }
+    if (process.env.PAPER_DOWNLOAD_PREVIEW && !wasVisible) window.hide();
+    await fs.rmdir(directory);
+    console.log('Download review verified in both lists, including dismissal, cancellation and explicit approval.');
+  }
 
   async function shortcutChecks() {
     const key = (target, keyCode, modifiers) => {
@@ -371,6 +444,11 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
 
   try {
     await until(() => tabCount(1), 'new tab');
+    if (process.env.PAPER_REVIEW_TEST === '1') {
+      await navigate(site + '/next');
+      await until(() => activeTab().committed && activeTab().url.endsWith('/next') && !activeTab().loading, 'review fixture');
+      return await reviewDownloads();
+    }
     if (process.env.PAPER_SMOKE_DESKTOP === '1') {
       const { desktopChecks } = require('./desktop-smoke.cjs');
       await desktopChecks({ services, site, until, inspect });
@@ -862,6 +940,7 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
       await until(() => openedFile === downloadPath && !panels.view(), 'open session download with default application');
     } finally { shell.openPath = openPath; }
     if (process.env.PAPER_DOWNLOAD_PREVIEW && !wasVisible) window.hide();
+    await reviewDownloads();
 
     await page().executeJavaScript('document.querySelector("#tab").click()', true);
     await until(() => tabCount(2), 'link opening in a new tab');

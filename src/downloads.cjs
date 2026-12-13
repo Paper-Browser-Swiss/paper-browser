@@ -11,7 +11,8 @@ class Downloads {
   #entries = new Map();
   #session = new WeakSet();
 
-  constructor(guests, changed, threat, file, desktop = shell) {
+  constructor(guests, changed, threat, file, desktop = shell, staging) {
+    this.staging = staging;
     this.desktop = desktop;
     this.guests = guests;
     this.changed = changed;
@@ -34,13 +35,94 @@ class Downloads {
   #save() {
     if (!this.file) return;
     try {
-      writeJSON(this.file, [...this.#entries.values()].filter((entry) => !entry.item).slice(-100));
+      writeJSON(this.file, [...this.#entries.values()].filter(entry => !entry.item && !entry.pending).slice(-100));
     } catch { /* Keep the download itself when history cannot be written. */ }
   }
 
   clear() {
-    for (const [id, entry] of this.#entries) if (!entry.item) this.#entries.delete(id);
+    for (const [id, entry] of this.#entries) if (!entry.item && !entry.pending) this.#entries.delete(id);
     this.#save();
+    this.changed();
+  }
+
+  static cleanStaging(directory) {
+    // Only on startup under the profile's single-instance lock. Never follow subdirectories.
+    try {
+      for (const name of fs.readdirSync(directory)) {
+        if (/^[0-9a-f-]{36}\.pending(?:\.crdownload)?$/.test(name)) {
+          try { fs.unlinkSync(path.join(directory, name)); } catch { /* Possibly still locked. */ }
+        }
+      }
+    } catch { /* No staged downloads. */ }
+  }
+
+  dispose() {
+    for (const entry of this.#entries.values()) {
+      if (!entry.pending || entry.saving) continue;
+      entry.destination = undefined;
+      if (entry.item) entry.item.cancel();
+      else this.#finish(entry, 'cancelled');
+    }
+  }
+
+  #finish(entry, state, saved = '') {
+    if (entry.pending) {
+      try { fs.unlinkSync(entry.pending); } catch { /* Removed by Chromium or cleaned on startup. */ }
+      delete entry.pending;
+      delete entry.saving;
+      delete entry.choosing;
+      delete entry.destination;
+      delete entry.failed;
+    }
+    entry.state = state;
+    entry.review = entry.paused = false;
+    entry.path = saved;
+    if (saved) entry.filename = path.basename(saved);
+    const completed = [...this.#entries.values()].filter(row => !row.item && !row.pending);
+    for (const previous of completed.slice(0, -100)) this.#entries.delete(previous.id);
+    this.#save();
+    this.changed();
+  }
+
+  async #publish(entry) {
+    // The save dialog may precede the last bytes. Never overwrite a destination
+    // that appeared while the transfer was pending.
+    entry.saving = true;
+    this.changed();
+    try {
+      await fs.promises.link(entry.pending, entry.destination).catch(async error => {
+        if (!['EXDEV', 'EPERM', 'EOPNOTSUPP', 'ENOSYS'].includes(error.code)) throw error;
+        await fs.promises.copyFile(entry.pending, entry.destination, fs.constants.COPYFILE_EXCL);
+      });
+      this.#finish(entry, 'completed', entry.destination);
+    } catch {
+      entry.saving = false;
+      entry.destination = undefined;
+      entry.review = true;
+      entry.failed = true;
+      this.changed();
+    }
+  }
+
+  async #review(entry, command, choose) {
+    if (entry.choosing || entry.saving) return;
+    if (command === 'cancel') {
+      if (entry.item) entry.item.cancel();
+      else this.#finish(entry, 'cancelled');
+      return;
+    }
+    if (command !== 'keep' || !choose) return;
+    entry.choosing = true;
+    let result;
+    try { result = await choose(path.basename(entry.filename)); }
+    finally { if (entry.pending) entry.choosing = false; }
+    if (!entry.review || !entry.pending || result.canceled || !result.filePath || !path.isAbsolute(result.filePath)) return;
+    entry.destination = result.filePath;
+    entry.review = false;
+    delete entry.failed;
+    if (!entry.item) return this.#publish(entry);
+    try { entry.item.resume(); }
+    catch (error) { entry.review = true; entry.destination = undefined; throw error; }
     this.changed();
   }
 
@@ -59,7 +141,19 @@ class Downloads {
       item.once('done', () => { tab.downloadCount--; });
       {
         const id = randomUUID();
-        const entry = { id, filename, item, time: Date.now(), state: 'progressing', total: 0, received: 0, paused: false };
+        const entry = { id, filename, item, time: Date.now(), state: 'progressing', total: 0, received: 0,
+          paused: false, review: risky };
+        if (risky) {
+          // Tiny downloads can finish despite pause(). Never stage under their executable name.
+          try {
+            fs.mkdirSync(this.staging, { recursive: true, mode: 0o700 });
+            entry.pending = path.join(this.staging, id + '.pending');
+            item.setSavePath(entry.pending);
+          } catch {
+            item.cancel();
+            return;
+          }
+        }
         this.#session.add(entry);
         this.#entries.set(id, entry);
         const update = (state) => {
@@ -70,58 +164,50 @@ class Downloads {
         };
         item.on('updated', (_event, state) => { update(state); this.changed(); });
         item.once('done', (_event, state) => {
-          entry.path = state === 'completed' ? item.getSavePath() : '';
-          if (entry.path) entry.filename = path.basename(entry.path);
           delete entry.item;
           update(state);
-          const completed = [...this.#entries.values()].filter((download) => !download.item);
-          for (const previous of completed.slice(0, -100)) this.#entries.delete(previous.id);
-          this.#save();
-          this.changed();
+          if (state === 'completed' && entry.pending) {
+            if (entry.destination) void this.#publish(entry);
+            else this.changed();
+            return;
+          }
+          this.#finish(entry, state, state === 'completed' ? item.getSavePath() : '');
         });
+        // No normal Resume action or dismissible dialog can approve a pending file.
+        if (risky) item.pause();
+        if (!entry.item) return;
         update('progressing');
         this.changed();
-      }
-      if (risky) {
-        let done = false;
-        item.once('done', () => { done = true; });
-        item.pause();
-        void tab.showDialog({ title: 'Potentially dangerous download', message: filename, literalMessage: true,
-          detail: 'This file can run code on your computer. Keep it only if you trust its source.',
-          buttons: ['Cancel download', 'Keep download'], cancelId: 0,
-        }).then(({ response }) => {
-          if (done) return;
-          if (response === 1) item.resume();
-          else item.cancel();
-        }, () => { if (!done) item.cancel(); });
       }
     });
   }
 
   summary() {
-    let active = 0, total = 0, received = 0, paused = 0, unknown = false, visible = false;
+    let active = 0, total = 0, received = 0, paused = 0, unknown = false, visible = false, review = 0;
     for (const entry of this.#entries.values()) {
       if (!this.#session.has(entry)) continue;
       visible = true;
-      if (!entry.item) continue;
+      if (!entry.item && !entry.pending) continue;
       active++;
-      if (entry.paused || entry.state === 'interrupted') paused++;
+      if (entry.review) review++;
+      if (entry.review || entry.paused || entry.state === 'interrupted') paused++;
       if (entry.total <= 0) unknown = true;
       total += entry.total;
       received += entry.received;
     }
-    return { visible, active, paused: active > 0 && paused === active,
+    return { visible, active, review, paused: active > 0 && paused === active,
       percent: unknown || !total ? null : Math.max(0, Math.min(100, Math.floor(100 * received / total))) };
   }
 
   list(sessionOnly = false) {
     return [...this.#entries.values()].filter(entry => !sessionOnly || this.#session.has(entry)).reverse()
-      .map(({ id, filename, state, total, received, paused, path: saved, item, time }) =>
-      ({ id, filename, state, total, received, paused, time, active: Boolean(item),
-        saved: Boolean(saved), canResume: Boolean(item?.canResume()) }));
+      .map(({ id, filename, state, total, received, paused, path: saved, item, time, review = false, failed, pending, saving }) =>
+      ({ id, filename, state: saving ? 'saving' : state, total, received, paused, time, review, failed, active: Boolean(item || pending),
+        saved: Boolean(saved), canResume: !review && Boolean(item?.canResume()) }))
+      .sort((a, b) => Number(b.review) - Number(a.review));
   }
 
-  async act(id, command, confirm) {
+  async act(id, command, confirm, choose) {
     if (command === 'clear') {
       if (await confirm({ title: 'Clear download history?', message: 'Files on your device and active downloads will be kept.',
         buttons: ['Cancel', 'Clear history'] })) this.clear();
@@ -129,6 +215,8 @@ class Downloads {
     }
     const entry = this.#entries.get(id);
     if (!entry) return;
+    if (entry.review) return this.#review(entry, command, choose);
+    if (entry.saving) return;
     if (entry.item) {
       if (command === 'cancel') entry.item.cancel();
       if (command === 'pause') entry.item.pause();

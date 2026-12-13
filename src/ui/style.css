@@ -326,6 +326,22 @@ html[data-platform="darwin"] .tabbar {
 }
 
 #download-menu .transfer-ring { visibility: hidden; }
+#download-menu.needs-review { position: relative; }
+#download-menu.needs-review::after {
+  content: "!";
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  font: 750 11px/1 Inter, sans-serif;
+  color: var(--update-label);
+  background: var(--update-fill);
+  pointer-events: none;
+}
 #download-menu.receiving .transfer-ring { visibility: visible; color: var(--accent); }
 #download-menu.receiving.paused .transfer-ring { color: var(--muted); }
 #download-menu .transfer-arrow { transform-origin: center; }

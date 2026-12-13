@@ -488,12 +488,14 @@ function updateTransfers(status) {
   const button = byId('download-menu');
   const { visible, active, paused, percent } = status;
   button.hidden = !visible;
+  button.classList.toggle('needs-review', status.review > 0);
   button.classList.toggle('receiving', active > 0);
   button.classList.toggle('unknown', active > 0 && percent === null && !paused);
   button.classList.toggle('paused', paused);
   byId('transfer-arc').setAttribute('stroke-dashoffset', String(100 - (percent ?? 28)));
   button.title = t('Downloads') + (active ? ' · ' + t(paused ? 'Paused' : 'Downloading') + ' (' + active + ')' +
     (percent === null ? '' : ' · ' + percent + '%') : '');
+  if (status.review) button.title = t('Potentially dangerous download') + ' (' + status.review + ')';
   button.setAttribute('aria-label', button.title);
 }
 window.paper.onTransferProgress(updateTransfers);
