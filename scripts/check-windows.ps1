@@ -14,7 +14,7 @@ foreach ($relative in $targets) {
     }
     Write-Output "$relative matches Paper $version ($numeric)"
 }
-foreach ($pair in @(@('LICENSE','Paper-LICENSE.txt'), @('docs/THIRD-PARTY.md','Paper-THIRD-PARTY.md'))) {
+foreach ($pair in @(@('LICENSE','Paper-LICENSE.txt'), @('docs/THIRD-PARTY.md','Paper-THIRD-PARTY.md'), @('PRIVACY.md','Paper-PRIVACY.md'))) {
     $original = Get-FileHash -LiteralPath (Join-Path $Root $pair[0])
     $bundled = Get-FileHash -LiteralPath (Join-Path $Root "dist/win-unpacked/resources/$($pair[1])")
     if ($original.Hash -ne $bundled.Hash) { throw "Packaged notice differs from $($pair[0])" }

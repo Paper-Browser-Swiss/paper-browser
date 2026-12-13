@@ -1,4 +1,4 @@
-function useOriginalYouTubeLanguage() {
+function useOriginalYouTubeLanguage(allowTitleLookups) {
   const youtubeHosts = ['youtube.com', 'www.youtube.com', 'm.youtube.com'];
   if (location.hostname === 'music.youtube.com') return;
 
@@ -60,7 +60,7 @@ function useOriginalYouTubeLanguage() {
   }
   checkNewVideo();
 
-  if (!youtubeHosts.includes(location.hostname)) return;
+  if (!allowTitleLookups || !youtubeHosts.includes(location.hostname)) return;
   const titleOrigin = location.hostname === 'm.youtube.com' && !location.port ? 'https://www.youtube.com' : location.origin;
   const titles = new Map();
   let pending = 0;

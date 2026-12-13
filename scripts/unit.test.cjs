@@ -601,6 +601,30 @@ test('page preloading is opt-in, bounded, skips action links and omits credentia
   assert.equal(calls[0][1].redirect, 'manual');
 });
 
+test('fresh install choices apply before networking and never overwrite an existing profile', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'paper-install-test-'));
+  const file = path.join(dir, 'settings.json');
+  const options = path.join(dir, 'install-options.txt');
+  t.after(() => {
+    for (const item of [file, options]) fs.rmSync(item, { force: true });
+    fs.rmdirSync(dir);
+  });
+  assert.equal(readSettings(file, options).autoUpdates, undefined);
+  fs.writeFileSync(options, 'no-titles\r\n');
+  assert.equal(readSettings(file, options).originalVideoTitles, false);
+  assert.equal(readSettings(file, options).hourlyUpdates, undefined);
+  fs.writeFileSync(options, 'no-updates\nno-titles\n');
+  const first = readSettings(file, options);
+  assert.equal(first.autoUpdates, false);
+  assert.equal(first.hourlyUpdates, false);
+  assert.equal(first.originalVideoTitles, false);
+  saveSettings(file, { ...first, autoUpdates: true, originalVideoTitles: true });
+  const existing = readSettings(file, options);
+  assert.equal(existing.autoUpdates, true);
+  assert.equal(existing.originalVideoTitles, true);
+  assert.equal(existing.hourlyUpdates, false);
+});
+
 test('legacy site exceptions survive adding or updating the search preference', (test) => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'paper-settings-test-'));
   test.after(() => {

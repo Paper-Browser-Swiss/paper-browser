@@ -14,6 +14,8 @@ extraResources:
     to: Paper-LICENSE.txt
   - from: docs/THIRD-PARTY.md
     to: Paper-THIRD-PARTY.md
+  - from: PRIVACY.md
+    to: Paper-PRIVACY.md
 directories:
   output: dist
   buildResources: assets

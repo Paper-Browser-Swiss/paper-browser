@@ -283,7 +283,8 @@
   function openProjectLink(event) {
     if (event.type === 'auxclick' && event.button !== 1) return;
     event.preventDefault();
-    const actions = { 'paper-repository': 'open-repository', 'paper-license': 'open-license', 'report-issue': 'report-issue' };
+    const actions = { 'paper-repository': 'open-repository', 'paper-license': 'open-license',
+      'paper-privacy': 'open-privacy', 'report-issue': 'report-issue' };
     act(actions[event.currentTarget.id]);
   }
   for (const link of document.querySelectorAll('.project-links a')) {
@@ -550,6 +551,7 @@
       byId('paper-version').textContent = `Version ${state.version} · Chromium ${chromium} · Electron ${electron}`;
       byId('paper-repository').href = state.about.repository;
       byId('paper-license').href = state.about.license;
+      byId('paper-privacy').href = state.about.privacy;
       byId('report-issue').href = state.about.issues;
       byId('paper-beta-note').hidden = !state.version.includes('-beta.');
     }

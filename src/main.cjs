@@ -55,7 +55,8 @@ if (smokeTest) {
 
 // Chromium must receive the saved graphics preference before app.ready.
 const settingsPath = path.join(app.getPath('userData'), 'settings.json');
-const settings = readSettings(settingsPath);
+const installOptions = windowsShell && path.join(app.getPath('userData'), 'install-options.txt');
+const settings = readSettings(settingsPath, installOptions);
 const accelerationAtLaunch = settings.hardwareAcceleration !== false;
 if (!accelerationAtLaunch) app.disableHardwareAcceleration();
 let graphics = 'Checking graphics';
@@ -109,6 +110,10 @@ function exitDataTypes(options) {
 }
 
 async function start() {
+  if (installOptions && fs.existsSync(installOptions)) {
+    if (!fs.existsSync(settingsPath)) saveSettings(settingsPath, settings);
+    await fs.promises.unlink(installOptions).catch(() => {});
+  }
   if (process.platform === 'darwin') {
     Menu.setApplicationMenu(Menu.buildFromTemplate([
       { role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' },
@@ -417,9 +422,10 @@ async function start() {
     const tab = guests.get(event.sender.id);
     const target = typeof url === 'string' && url.length <= 16_384 && webURL(url);
     const site = target && siteKey(target.href);
-    event.returnValue = Boolean(tab && !tab.source && event.senderFrame && event.senderFrame === event.sender.mainFrame &&
+    const protectedVideo = Boolean(tab && !tab.source && event.senderFrame && event.senderFrame === event.sender.mainFrame &&
       target?.protocol === 'https:' && webURL(tab.url)?.origin === target.origin &&
       videoSites.has(site) && !tab.settings.siteExceptions.has(site));
+    event.returnValue = protectedVideo && { titles: tab.settings.originalVideoTitles !== false };
   });
   ipcMain.on('paper:restrict-fingerprinting', (event) => {
     const tab = guests.get(event.sender.id) || popupOpener(event.sender);

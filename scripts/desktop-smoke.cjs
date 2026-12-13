@@ -390,6 +390,11 @@ async function desktopChecks({ services, site, until, inspect }) {
     services.library.importBookmarks(Array.from({ length: 145 }, (_, i) => ({
       title: 'Bookmark ' + i, url: 'https://site' + i + '.example/',
     })));
+    await settings.select('privacy');
+    await settings.click('[data-setting="originalVideoTitles"]');
+    await until(() => services.settings.originalVideoTitles === false, 'opt out of title lookups');
+    await settings.click('[data-setting="originalVideoTitles"]');
+    await until(() => services.settings.originalVideoTitles === true, 'opt back into title lookups');
     await settings.select('bookmarks');
     assert.equal(await settings.inspect('document.querySelectorAll("#bookmark-manager li").length'), 145);
     for (let i = 0; i < 145; i++) {
@@ -407,6 +412,7 @@ async function desktopChecks({ services, site, until, inspect }) {
     assert.match(await settings.inspect('document.querySelector("#about header").textContent'), /open-source project/);
     assert.equal(await settings.inspect('document.querySelector("#paper-repository").href'), require('../package.json').homepage);
     assert.equal(await settings.inspect('document.querySelector("#paper-license").href'), require('../package.json').homepage + '/blob/main/LICENSE');
+    assert.equal(await settings.inspect('document.querySelector("#paper-privacy").href'), require('../package.json').homepage + '/blob/main/PRIVACY.md');
     assert.equal(await settings.inspect('document.querySelector("#report-issue").href'), require('../package.json').homepage + '/issues');
     assert.equal(await settings.inspect(`document.querySelector('[data-action="update-check"]').textContent`),
       windows ? 'Check for update' : 'View releases');

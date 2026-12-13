@@ -4,6 +4,8 @@ Paper is a browser for Windows, macOS and Linux built on Chromium via Electron. 
 
 **[Download the latest beta](https://github.com/Paper-Browser-Swiss/paper-browser/releases)** · [Installation details](docs/DESKTOP.md#build-and-run)
 
+[Privacy policy](PRIVACY.md) · [Local data and network requests](docs/ARCHITECTURE.md#network-and-release-behavior)
+
 ## Screenshots
 
 ![Paper on Windows with the blue theme, three tabs and five sample favorites on the start page](docs/screenshots/start-page.png)

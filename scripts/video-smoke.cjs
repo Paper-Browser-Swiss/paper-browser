@@ -132,6 +132,15 @@ async function runVideoFilterChecks({ activeTab, until, navigate, click, tabCoun
       'original language after YouTube navigates within its page');
 
     const titleRequestCount = titleRequests.length;
+    activeTab().settings.originalVideoTitles = false;
+    url = watch(firstId);
+    await navigate(url);
+    await until(loaded, 'video with title lookups disabled');
+    await wait(450);
+    assert.equal(titleRequests.length, titleRequestCount);
+    assert.equal(await inspect('document.title'), 'Translated title');
+    assert.deepEqual(await playerData(), [{ videoDetails: 'test clip' }, { videoDetails: 'test clip' }]);
+    activeTab().settings.originalVideoTitles = true;
     toggleSite(activeTab());
     await until(loaded, 'YouTube site exception');
     assert.deepEqual(await playerData(), [
@@ -145,7 +154,7 @@ async function runVideoFilterChecks({ activeTab, until, navigate, click, tabCoun
     toggleSite(activeTab());
     await until(loaded, 'restored YouTube Shields');
     assert.deepEqual(await playerData(), [{ videoDetails: 'test clip' }, { videoDetails: 'test clip' }]);
-    await until(() => inspect(`document.title === 'Original title ${nextId} - YouTube' &&
+    await until(() => inspect(`document.title === 'Original title ${firstId} - YouTube' &&
       document.getElementById('movie_player').getAudioTrack().id === ${JSON.stringify(originalTrack)}`),
       'original language resumes with protection');
     await click('.tab.active .tab-close');

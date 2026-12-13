@@ -6,7 +6,7 @@ const { validPermission } = require('./site-permissions.cjs');
 const switches = new Set(['restoreSession', 'httpsOnly', 'blockThirdPartyCookies', 'fingerprintProtection',
   'clearOnExit', 'clearExitHistory', 'clearExitCookies', 'clearExitCache', 'autoFilterUpdates', 'autoUpdates', 'hourlyUpdates',
   'offerPasswords', 'autoSavePasswords', 'toolbarBookmarks', 'showFavorites', 'showClock', 'showBlockedRequests', 'hardwareAcceleration', 'memorySaver',
-  'energySaver', 'preloadPages', 'autoFavorites']);
+  'energySaver', 'preloadPages', 'autoFavorites', 'originalVideoTitles']);
 const DEFAULT_THEME = 'blue';
 const DEFAULT_THEME_MODE = 'light';
 const ERROR_PAGE_ZOOM = 'paper://new-tab'; // Error pages previously shared this saved level with New Tab.
@@ -28,12 +28,17 @@ function validateSetting(name, value) {
   if (name === 'secureDns') return ['automatic', 'off', 'cloudflare', 'quad9'].includes(value) ? value : undefined;
 }
 
-function readSettings(file) {
+function readSettings(file, installOptions) {
   let saved;
   try {
     saved = JSON.parse(fs.readFileSync(file, 'utf8'));
-  } catch {
+  } catch (error) {
     saved = {};
+    if (installOptions && error.code === 'ENOENT' && fs.existsSync(installOptions)) {
+      const choices = fs.readFileSync(installOptions, 'utf8').split(/\r?\n/);
+      if (choices.includes('no-updates')) saved.autoUpdates = saved.hourlyUpdates = false;
+      if (choices.includes('no-titles')) saved.originalVideoTitles = false;
+    }
   }
   const result = {
     searchEngine: isSearchEngine(saved?.searchEngine) || saved?.searchEngine === 'custom'

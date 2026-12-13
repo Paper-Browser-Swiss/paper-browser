@@ -11,6 +11,13 @@ const framework = path.join(process.env.WINDIR || 'C:\\Windows', 'Microsoft.NET'
 const libraries = ['System.dll', 'System.Core.dll', 'System.Xaml.dll',
   'WPF/WindowsBase.dll', 'WPF/PresentationCore.dll', 'WPF/PresentationFramework.dll'];
 const asset = (file) => path.join(root, 'assets', file);
+// NSIS FileRead expects ANSI and the standard edit control needs CRLF.
+const policy = fs.readFileSync(path.join(root, 'PRIVACY.md'), 'utf8')
+  .replace(/^#+ /gm, '').replace(/\[([^\]]+)\]\((https:\/\/[^)]+)\)/g, '$1 ($2)').replace(/\r?\n/g, '\r\n');
+if (/[^\x00-\x7f]/.test(policy) || policy.split('\n').some(line => line.length > 1000)) {
+  throw new Error('Keep the installer policy ASCII with short lines for NSIS FileRead');
+}
+fs.writeFileSync(asset('Paper-privacy.txt'), policy);
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'paper-version-'));
 const metadata = path.join(temporary, 'AssemblyInfo.cs');
 try {
