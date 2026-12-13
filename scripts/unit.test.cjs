@@ -717,6 +717,20 @@ test('cross-site rules honor exceptions and request type, and spare top-level lo
   assert.equal(check('https://a.paper.test/ad.js'), false);
 });
 
+test('release sources include Paper’s license and reviewed production package licenses', () => {
+  const pkg = require('../package.json');
+  const lock = require('../package-lock.json');
+  assert.equal(pkg.license, 'GPL-3.0-only');
+  assert.equal(lock.packages[''].license, pkg.license);
+  assert.equal(lock.version, pkg.version);
+  assert.equal(lock.packages[''].version, pkg.version);
+  assert.match(fs.readFileSync(path.join(__dirname, '..', 'LICENSE'), 'utf8'), /GNU GENERAL PUBLIC LICENSE\s+Version 3, 29 June 2007/);
+  for (const [name, info] of Object.entries(lock.packages)) {
+    if (name && !info.dev) assert.ok(['MIT', 'MPL-2.0', 'BSD-2-Clause'].includes(info.license),
+      'Review the upstream license and notices for ' + name);
+  }
+});
+
 test('bundled lists match their snapshot manifest and block known third-party requests', () => {
   const directory = path.join(__dirname, '..', 'vendor', 'filters');
   for (const { file, sha256 } of JSON.parse(fs.readFileSync(path.join(directory, 'sources.json'), 'utf8'))) {

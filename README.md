@@ -98,3 +98,9 @@ npm run dist
 The same source builds a per-user Windows x64 installer, a macOS disk image for the build machine’s architecture, or a Linux AppImage in `dist`. The development and build commands compile the checked-in protection lists before launch or packaging. See [desktop builds and performance measurements](docs/DESKTOP.md) for requirements and test coverage.
 
 See the [Paper 0.2 feature and release guide](docs/PAPER-0.2.md), [architecture and privacy](docs/ARCHITECTURE.md), [design and assets](docs/DESIGN.md), [third-party notices](docs/THIRD-PARTY.md), and the [Windows build and verification record](docs/BUILD-RECORD.md).
+
+## License and source
+
+Copyright © 2026 Paper contributors. Starting with 0.4.96-beta.127, Paper's original code, artwork and documentation are available under the [GNU General Public License version 3 only](LICENSE) (`GPL-3.0-only`). You may copy, modify and redistribute Paper under that license. Paper comes without warranty. Bundled third-party materials retain [their own notices and terms](docs/THIRD-PARTY.md).
+
+For the matching source, choose the tag for your version on [Releases](https://github.com/Paper-Browser-Swiss/paper-browser/releases) and download the source archive. It includes the build scripts, dependency lockfile, original filter snapshots and [build instructions](docs/DESKTOP.md#build-and-run). Use the checked-in lists when reproducing a release. The installation also includes the license and third-party notices in the app's resources folder.

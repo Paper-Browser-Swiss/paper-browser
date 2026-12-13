@@ -5,9 +5,15 @@ asar: true
 artifactName: Paper-Setup-${version}-${arch}.${ext}
 files:
   - src/**/*
+  - LICENSE
   - docs/THIRD-PARTY.md
   - vendor/filters/**/*
   - package.json
+extraResources:
+  - from: LICENSE
+    to: Paper-LICENSE.txt
+  - from: docs/THIRD-PARTY.md
+    to: Paper-THIRD-PARTY.md
 directories:
   output: dist
   buildResources: assets

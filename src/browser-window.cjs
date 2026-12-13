@@ -51,12 +51,13 @@ const settingsActions = new Set(['settings-section', 'close-panel', 'setting', '
   'private-extension', 'download-action',
   'import-home', 'reset-home',
   'choose-wallpaper', 'reset-wallpaper', 'site-settings', 'site-permission', 'site-reset', 'site-clear',
-  'default-browser', 'update-check', 'open-repository', 'report-issue', 'restart-graphics',
+  'default-browser', 'update-check', 'open-repository', 'open-license', 'report-issue', 'restart-graphics',
   'filter-import', 'filter-update', 'suggest-close']);
 const storeInstalls = new Set();
 const isMac = process.platform === 'darwin';
 const repository = require('../package.json').homepage;
 const issues = repository + '/issues';
+const license = repository + '/blob/main/LICENSE';
 const tabStripLeft = isMac ? 80 : 0;
 const uiPath = path.join(__dirname, 'ui', 'index.html');
 const uiURL = pathToFileURL(uiPath).href;
@@ -335,7 +336,7 @@ async function createBrowserWindow(services, options = {}) {
     };
     if (panel) {
       if (panel === 'performance') state.graphics = services.graphicsStatus();
-      if (panel === 'about') state.about = { repository, issues, chromium: process.versions.chrome, electron: process.versions.electron };
+      if (panel === 'about') state.about = { repository, issues, license, chromium: process.versions.chrome, electron: process.versions.electron };
       const revision = panel === 'bookmarks' ? library.bookmarksRevision : library.revision;
       const refresh = reset || sentPanel !== panel || sentPanelRevision !== revision;
       sendSettings('paper:state', {
@@ -2821,6 +2822,7 @@ async function createBrowserWindow(services, options = {}) {
       case 'filter-import': case 'filter-update': void protectionAction(action).catch((error) => notice(error.message)); break;
       case 'update-check': if (panel === 'about') void checkUpdate(); break;
       case 'open-repository': if (panel === 'about') addTab(repository); break;
+      case 'open-license': if (panel === 'about') addTab(license); break;
       case 'report-issue': if (panel === 'about') addTab(issues); break;
       case 'hide-element': void hideElement(tab).catch(() => {}); break;
       case 'clear-site': void clearSite(siteOrigin(tab?.url), tab); break;

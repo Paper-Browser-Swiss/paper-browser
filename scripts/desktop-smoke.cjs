@@ -406,6 +406,7 @@ async function desktopChecks({ services, site, until, inspect }) {
     await settings.select('about');
     assert.match(await settings.inspect('document.querySelector("#about header").textContent'), /open-source project/);
     assert.equal(await settings.inspect('document.querySelector("#paper-repository").href'), require('../package.json').homepage);
+    assert.equal(await settings.inspect('document.querySelector("#paper-license").href'), require('../package.json').homepage + '/blob/main/LICENSE');
     assert.equal(await settings.inspect('document.querySelector("#report-issue").href'), require('../package.json').homepage + '/issues');
     assert.equal(await settings.inspect(`document.querySelector('[data-action="update-check"]').textContent`),
       windows ? 'Check for update' : 'View releases');
