@@ -6,7 +6,7 @@ Paper is a browser for Windows, macOS and Linux built on Chromium via Electron. 
 
 [Code signing policy](CODE_SIGNING.md) · [Privacy policy](PRIVACY.md) · [Report a security problem](SECURITY.md)
 
-Paper verifies a signed update manifest for each desktop build. Current Windows installers have no Authenticode signature. SignPath Foundation sponsorship is still in preparation.
+Paper verifies a signed update manifest for each desktop build. [How Electron and Chromium updates work](docs/RUNTIME.md). Current Windows installers have no Authenticode signature. SignPath Foundation sponsorship is still in preparation.
 
 ## Screenshots
 

@@ -1,0 +1,182 @@
+name: Paper runtime updates
+
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Rehearse the current build, check versions only, or ship an available update
+        type: choice
+        options: [rehearse, check, release]
+        default: rehearse
+        required: true
+      approved_major:
+        description: Optional exact new major version to approve in release mode (e.g. 46.0.0)
+        type: string
+        required: false
+
+permissions: {}
+concurrency:
+  group: paper-runtime
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    if: >-
+      github.repository == 'Paper-Browser-Swiss/paper-browser' && github.ref == 'refs/heads/main' &&
+      github.run_attempt == 1 && (github.event_name == 'workflow_dispatch' || vars.PAPER_RUNTIME_ENABLED == 'true')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      target: ${{ steps.plan.outputs.target }}
+      chromium: ${{ steps.plan.outputs.chromium }}
+      review: ${{ steps.plan.outputs.review }}
+      build: ${{ steps.plan.outputs.build }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - id: plan
+        env:
+          MODE: ${{ inputs.mode || 'release' }}
+          APPROVED: ${{ inputs.approved_major }}
+          ENABLED: ${{ vars.PAPER_RUNTIME_ENABLED }}
+          SIGNPATH: ${{ vars.SIGNPATH_ENABLED }}
+        run: node scripts/runtime.cjs plan
+
+  review:
+    needs: plan
+    if: needs.plan.outputs.review != '' && (github.event_name == 'schedule' || inputs.mode == 'release')
+    runs-on: ubuntu-24.04
+    permissions:
+      issues: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          NEXT: ${{ needs.plan.outputs.review }}
+        run: |
+          title="Review Electron ${NEXT%%.*} for Paper"
+          open=$(gh issue list -R "$REPO" --state open --search "$title in:title" --json title --jq '.[].title')
+          if ! grep -Fxq "$title" <<< "$open"; then
+            gh issue create -R "$REPO" --title "$title" --body "Review https://releases.electronjs.org/release/v$NEXT and breaking changes. To approve, check the current stable release and run https://github.com/$REPO/actions/workflows/runtime.yml on main in release mode with its exact version in approved_major. Same-major fixes continue automatically. Close this issue after the upgrade."
+          fi
+
+  prepare:
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    outputs:
+      sha: ${{ steps.stage.outputs.sha }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - id: stage
+        env:
+          MODE: ${{ inputs.mode || 'release' }}
+          TARGET: ${{ needs.plan.outputs.target }}
+        run: node scripts/runtime.cjs prepare
+
+  test:
+    needs: [plan, prepare]
+    uses: ./.github/workflows/desktop.yml
+    permissions:
+      contents: read
+    with:
+      candidate: ${{ needs.prepare.outputs.sha }}
+      chromium: ${{ needs.plan.outputs.chromium }}
+
+  authorize:
+    name: Authorize packages
+    needs: [prepare, test]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      signature: ${{ steps.sign.outputs.signature }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: Paper-*
+          path: packages
+          skip-decompress: true
+          merge-multiple: true
+          digest-mismatch: error
+      - id: sign
+        env:
+          CANDIDATE: ${{ needs.prepare.outputs.sha }}
+          MODE: ${{ inputs.mode || 'release' }}
+        run: node scripts/runtime.cjs authorize
+
+  publish:
+    needs: [prepare, authorize]
+    if: >-
+      (github.event_name == 'schedule' || inputs.mode == 'release') &&
+      vars.PAPER_RUNTIME_ENABLED == 'true' && vars.SIGNPATH_ENABLED != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: Paper-*
+          path: packages
+          skip-decompress: true
+          merge-multiple: true
+          digest-mismatch: error
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE: ${{ needs.prepare.outputs.sha }}
+          SIGNATURE: ${{ needs.authorize.outputs.signature }}
+        run: node scripts/runtime.cjs publish
+
+  cleanup:
+    needs: [prepare, test, authorize, publish]
+    if: always() && needs.prepare.outputs.sha != '' && needs.prepare.outputs.sha != github.sha
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ needs.prepare.outputs.sha }}
+        run: |
+          url="repos/$GITHUB_REPOSITORY/git"
+          ref="heads/automation/runtime-$GITHUB_RUN_ID"
+          test "$(gh api "$url/ref/$ref" --jq .object.sha)" = "$SHA"
+          gh api --method DELETE "$url/refs/$ref"
+
+  report:
+    needs: [plan, review, prepare, test, authorize, publish, cleanup]
+    if: failure() && (github.event_name == 'schedule' || inputs.mode == 'release') && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      issues: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          title='Paper runtime automation needs attention'
+          open=$(gh issue list -R "$REPO" --state open --search "$title in:title" --json title --jq '.[].title')
+          if ! grep -Fxq "$title" <<< "$open"; then
+            gh issue create -R "$REPO" --title "$title" --body "Inspect https://github.com/$REPO/actions/runs/$GITHUB_RUN_ID and any unpublished draft. Close after recovery."
+          fi
