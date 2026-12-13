@@ -1698,6 +1698,41 @@ checks[67] = async ({ b, win, tab, nav, page, js }) => {
   assert.equal(await policy.request(active, write, details), false);
 };
 
+checks[68] = async ({ act, ux, win }) => {
+  const { screen } = require('electron');
+  const hitTest = process.platform === 'win32' && require('koffi').load('user32.dll')
+    .func('intptr_t __stdcall SendMessageW(uintptr_t hwnd, uint32_t message, uintptr_t wparam, intptr_t lparam)');
+  win.webContents.setBackgroundThrottling(false);
+  for (let i = 0; i < 20; i++) act('new');
+  if (hitTest) {
+    const { x, y } = screen.getPrimaryDisplay().workArea;
+    win.setPosition(x + 12, y + 50);
+  }
+  for (const width of [1000, 640, 760]) {
+    win.setContentSize(width, 540);
+    await until(async () => {
+      const gap = await ux(`(() => {
+        const strip = document.getElementById('tabs');
+        const plus = document.getElementById('new-tab').getBoundingClientRect();
+        const bar = document.querySelector('.tabbar');
+        const right = innerWidth - parseFloat(getComputedStyle(bar).paddingRight);
+        if (strip.scrollWidth <= strip.clientWidth || document.elementFromPoint(right - 20, 17) !== bar) return;
+        return { width: innerWidth, start: plus.right, end: right };
+      })()`);
+      if (!gap || gap.width !== width || gap.end - gap.start < 39.5) return false;
+      if (!hitTest) return true;
+      // WM_NCHITTEST must report a caption across the gap and a client area on the button.
+      const handle = win.getNativeWindowHandle().readBigUInt64LE();
+      const bounds = win.getContentBounds();
+      const at = offset => {
+        const point = screen.dipToScreenPoint({ x: Math.round(bounds.x + gap.start + offset), y: bounds.y + 17 });
+        return Number(hitTest(handle, 0x84, 0, ((point.y & 65535) << 16) | (point.x & 65535)));
+      };
+      return at(-14) === 1 && [3, 20, 37].every(offset => at(offset) === 2);
+    }, 'draggable window gap at width ' + width);
+  }
+};
+
 // Run in Node. A separate Electron process for each case keeps profiles and windows isolated.
 if (require.main === module && !process.versions.electron) {
   const { spawnSync } = require('node:child_process');

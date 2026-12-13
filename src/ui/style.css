@@ -142,6 +142,14 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   -webkit-app-region: drag;
 }
 
+/* Explicit drag region keeps native hit testing in sync when the strip shrinks. */
+.tabbar::after {
+  content: "";
+  flex: 1 0 40px;
+  height: 100%;
+  -webkit-app-region: drag;
+}
+
 html[data-platform="darwin"] .tabbar {
   --caption-width: 0px;
   padding-left: 80px;
@@ -161,6 +169,7 @@ html[data-platform="darwin"] .tabbar {
 
 .tabbar.dragging-tabs:not(.overflowing-tabs) .tab-strip { overflow: visible; }
 .tabbar.dragging-tabs.overflowing-tabs .tab-strip { flex: 1; }
+.tabbar.dragging-tabs.overflowing-tabs::after { display: none; }
 .tabbar.dragging-tabs.overflowing-tabs .new-tab { position: absolute; right: var(--caption-width); }
 .tabbar.dragging-tabs .new-tab { visibility: hidden; }
 
@@ -307,7 +316,7 @@ html[data-platform="darwin"] .tabbar {
   -webkit-app-region: no-drag;
 }
 
-.tabbar .new-tab { margin: 0 3px; width: 28px; height: 28px; font-size: 13px; }
+.tabbar .new-tab { margin-left: 3px; width: 28px; height: 28px; font-size: 13px; }
 .icon-button:hover:enabled, .search-go:hover { background: var(--hover); }
 .icon-button:active:enabled, .search-go:active { transform: scale(.93); }
 .icon-button:disabled { opacity: .30; }

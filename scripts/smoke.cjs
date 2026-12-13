@@ -470,8 +470,12 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
     }
     assert.ok(await inspect(`(() => {
       const controls = navigator.windowControlsOverlay;
-      const right = controls?.visible ? controls.getTitlebarAreaRect().right : innerWidth - 140;
-      return document.querySelector('#new-tab').getBoundingClientRect().right < right;
+      const bar = document.querySelector('.tabbar');
+      const right = controls?.visible ? controls.getTitlebarAreaRect().right :
+        innerWidth - parseFloat(getComputedStyle(bar).paddingRight);
+      const plus = document.querySelector('#new-tab').getBoundingClientRect();
+      const gap = document.elementFromPoint(right - 20, plus.y + plus.height / 2);
+      return right - plus.right >= 39.5 && gap === bar && getComputedStyle(bar, '::after').webkitAppRegion === 'drag';
     })()`));
     assert.ok(await inspect('document.querySelector(".tab.active").getBoundingClientRect().right <= ' +
       'document.querySelector("#tabs").getBoundingClientRect().right + 1'));
@@ -645,7 +649,7 @@ async function runSmokeTest({ window, activeTab, siteExceptions, toggleSite, ser
     await menuItem('About Paper');
     await until(() => settings.visible('about'), 'About Paper opens paper://settings/about');
     const about = settings.page();
-    assert.equal(panels.view(), undefined);
+    await until(() => !panels.view(), 'About Paper menu fades out');
     assert.equal(await settings.inspect('document.querySelector("#paper-version").textContent'),
       `Version ${app.getVersion()} · Chromium ${process.versions.chrome} · Electron ${process.versions.electron}`);
     assert.equal(await settings.inspect('!document.querySelector("#paper-beta-note").hidden'), app.getVersion().includes('-beta.'));

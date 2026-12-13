@@ -24,6 +24,8 @@ Indicate an open toolbar popup with a subtle change to the button’s background
 
 A window with one tab uses native Windows movement when dragged by its tab. Dragging a maximized window restores its previous size under the pointer. Inside the strip, the tab follows the pointer and neighboring tabs spring aside at about 55% overlap. The new-tab button stays hidden until the released tabs settle. The drag area includes the empty part of the strip up to the caption buttons. Pulling a tab past the strip opens a window under the held pointer and hands its movement to Windows. Hovering over another eligible tab strip immediately moves the live page into that window, where the held tab can still move along the strip or be pulled out again. [Chromium tab dragging](https://chromium.googlesource.com/chromium/src/+/refs/heads/main/chrome/browser/ui/views/tabs/dragging/) · [Windows native window movement](https://learn.microsoft.com/en-us/windows/win32/winmsg/wm-entersizemove) · [Apple Designing Fluid Interfaces](https://developer.apple.com/videos/play/wwdc2018/803/)
 
+Keep at least 40 px of draggable title bar after the new-tab button, even when tabs overflow. This space belongs to the window and can still accept a dragged tab.
+
 When a tab closes, keep earlier tabs anchored and slide the tabs to its right into the gap. Let the new-tab button follow the last tab. Wait for the slide to finish before scrolling to reveal the active tab. Skip the slide when reduced motion is enabled.
 
 The bookmarks bar slides from under the address row, with the page edge following it. Bookmarks and tabs show saved site icons. Right-click a bookmark to edit, duplicate, or delete it. The system reduced-motion preference skips the tab spring and the bookmarks bar slide.
