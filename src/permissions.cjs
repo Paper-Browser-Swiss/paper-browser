@@ -26,6 +26,12 @@ class Permissions {
 
   check(tab, permission, href, details) {
     const origin = this.#origin(tab, href, details?.isMainFrame);
+    // Chromium separates gesture-backed, sanitized copies from clipboard reads.
+    if (permission === 'clipboard-sanitized-write') {
+      const page = tab?.view?.webContents;
+      return Boolean(origin && details?.isMainFrame === true && tab.isForeground() &&
+        tab.owner()?.isFocused() && page && !page.isDestroyed() && page.isFocused());
+    }
     if (permission === 'display-capture') return Boolean(origin && tab.isForeground() &&
       permissionValue(tab.settings, origin, 'screen') !== 'block');
     const kinds = permissionNames(permission, details);
@@ -35,7 +41,9 @@ class Permissions {
   async request(tab, permission, details) {
     const href = details?.requestingUrl;
     const origin = this.#origin(tab, href, details?.isMainFrame);
-    if (permission === 'display-capture') return this.check(tab, permission, href, details);
+    if (permission === 'display-capture' || permission === 'clipboard-sanitized-write') {
+      return this.check(tab, permission, href, details);
+    }
     const kinds = permissionNames(permission, details);
     if (!origin || !kinds.length || !tab.isForeground()) return false;
     if (permission === 'media') tab.mediaAccess = true;

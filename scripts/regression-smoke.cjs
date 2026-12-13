@@ -1648,6 +1648,56 @@ checks[66] = async ({ act, dialogs, site, nav }) => {
   await dialogs.escape();
 };
 
+checks[67] = async ({ b, win, tab, nav, page, js }) => {
+  const { Permissions } = require('../src/permissions.cjs');
+  const origin = 'https://copy.test';
+  const url = origin + '/buttons';
+  const write = 'clipboard-sanitized-write';
+  const details = { isMainFrame: true, requestingUrl: url };
+  b.browsing.protocol.handle('https', () => new Response(`<!doctype html>
+    <button id="plain">Copy text</button><button id="rich">Copy formatted</button>
+    <script>
+      plain.onclick = () => navigator.clipboard.writeText('Paper test').catch(() => {});
+      rich.onclick = () => navigator.clipboard.write([new ClipboardItem({
+        'text/plain': 'Paper test', 'text/html': '<strong>Paper test</strong>'
+      })]).catch(() => {});
+    </script>`, { headers: { 'Content-Type': 'text/html' } }));
+  await nav(url);
+  win.focus();
+  page().focus();
+  await until(() => page().isFocused() && win.isFocused(), 'focused clipboard fixture');
+  const policy = new Permissions();
+  const active = tab();
+  assert.equal(await policy.request(active, write, details), true);
+  assert.equal(await policy.request(active, write, { ...details, isMainFrame: false }), false);
+  assert.equal(await policy.request(active, write, { ...details, requestingUrl: 'https://other.test/' }), false);
+  assert.equal(await policy.request({ ...active, isForeground: () => false }, write, details), false);
+  assert.equal(await policy.request({ ...active, url: 'http://copy.test/' }, write,
+    { ...details, requestingUrl: 'http://copy.test/' }), false);
+  assert.equal(policy.check(active, 'clipboard-read', origin, details), false);
+  assert.equal(await js('navigator.permissions.query({name:"clipboard-write"}).then(p => p.state)'), 'granted');
+
+  // Observe real Chromium requests, then stop before the OS clipboard is changed.
+  const request = Permissions.prototype.request;
+  const decisions = [];
+  try {
+    Permissions.prototype.request = async function (target, name, info) {
+      if (name === write) decisions.push(await request.call(this, target, name, info));
+      return false;
+    };
+    for (const button of ['plain', 'rich']) {
+      await js('document.getElementById("' + button + '").click()');
+      await until(() => decisions.length, 'Chromium clipboard write');
+      assert.equal(decisions.shift(), true);
+    }
+  } finally {
+    Permissions.prototype.request = request;
+  }
+  assert.equal(active.settings.permissions?.[origin]?.clipboard, undefined);
+  win.webContents.focus();
+  assert.equal(await policy.request(active, write, details), false);
+};
+
 // Run in Node. A separate Electron process for each case keeps profiles and windows isolated.
 if (require.main === module && !process.versions.electron) {
   const { spawnSync } = require('node:child_process');
