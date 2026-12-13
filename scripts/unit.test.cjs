@@ -741,6 +741,31 @@ test('cross-site rules honor exceptions and request type, and spare top-level lo
   assert.equal(check('https://a.paper.test/ad.js'), false);
 });
 
+test('signing permits only the PE checksum, directory and aligned certificate table to change', () => {
+  const { compareSigned, verifyNsis } = require('./check-payload.cjs');
+  for (const magic of [0x10b, 0x20b]) {
+    const original = Buffer.alloc(301);
+    original.writeUInt32LE(64, 60);
+    original.writeUInt32LE(0x4550, 64);
+    original.writeUInt16LE(magic, 88);
+    const signed = Buffer.concat([original, Buffer.alloc(19)]);
+    const directory = 88 + (magic === 0x10b ? 96 : 112) + 32;
+    signed.writeUInt32LE(12345, 88 + 64);
+    signed.writeUInt32LE(304, directory);
+    signed.writeUInt32LE(16, directory + 4);
+    signed.fill(0x33, 304);
+    compareSigned(original, signed);
+    for (const pos of [0, 64, 180, directory, directory + 4, 300, 301]) {
+      const changed = Buffer.from(signed);
+      changed[pos] ^= 1;
+      assert.throws(() => compareSigned(original, changed));
+    }
+    assert.throws(() => compareSigned(original, signed.subarray(0, 319)));
+    assert.throws(() => compareSigned(signed, signed), /already has a certificate/);
+  }
+  assert.throws(() => verifyNsis(Buffer.alloc(512), []), /Missing NSIS header/);
+});
+
 test('Windows resources use the numeric form of the release alongside its full beta string', () => {
   const { windowsVersion } = require('./windows-version.cjs');
   assert.equal(windowsVersion('0.4.97-beta.128'), '0.4.97.0');

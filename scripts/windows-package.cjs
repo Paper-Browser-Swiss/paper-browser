@@ -35,6 +35,9 @@ exports.sign = async ({ path: file }) => {
   if (file.endsWith('.__uninstaller.exe')) {
     const parts = path.join(path.dirname(file), 'windows-parts');
     fs.mkdirSync(parts, { recursive: true });
-    fs.copyFileSync(file, path.join(parts, 'Uninstall Paper.exe'));
+    const uninstaller = path.join(parts, 'Uninstall Paper.exe');
+    // Only the second, prepackaged pass may reuse the verified first-pass binary.
+    if (process.env.PAPER_REUSE_UNINSTALLER === '1') fs.copyFileSync(uninstaller, file);
+    else fs.copyFileSync(file, uninstaller);
   }
 };

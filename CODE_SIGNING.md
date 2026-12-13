@@ -16,6 +16,8 @@ Membership pages may require organization access. No SignPath roles are active y
 
 ## Release checks
 
+The [signing guide](docs/SIGNPATH.md) documents the proposed configuration, rehearsal, manual approvals and final checks.
+
 Only reviewed release commits built on GitHub-hosted Windows runners qualify. The release workflow must verify the package version, source revision and build results. Development and pull request builds receive no signing credentials. Submit only the files explicitly approved by the Foundation. Keep upstream signatures and exclude third-party executables, libraries and native modules from requests.
 
 Windows Authenticode verifies the publisher of a signed file. Paper separately verifies a detached Ed25519 signature on its Windows update manifest, then checks the installer's size and SHA-256. Sign the manifest only after the installer bytes are final. Do not replace binaries in an existing release. Publish the exact source tag, build instructions and signature status alongside the downloads.

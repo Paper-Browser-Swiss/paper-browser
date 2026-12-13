@@ -101,6 +101,8 @@ Paper verifies the detached Ed25519 signature before trusting the version or dow
 
 ### Free Windows code signing through SignPath
 
+Use the [Windows signing guide](SIGNPATH.md) for setup and rehearsal. For an approved production run, create the protected release tag before signing. Skip the ordinary Windows build and use only the verified installer for the local update manifest. Reuse that tag when publishing.
+
 SignPath Foundation offers publicly trusted Windows code signing for eligible open-source projects. This is the proposed route for Paper’s GitHub releases. The Foundation reviews the project and uses its own publisher identity for approved signatures. [SignPath program](https://signpath.org/) · [Eligibility and signing conditions](https://signpath.org/terms)
 
 1. Check the [GPLv3 license](../LICENSE), [upstream notices](THIRD-PARTY.md), [privacy policy](../PRIVACY.md) and [Code signing policy](../CODE_SIGNING.md) against the exact files to distribute. Use the [release template](RELEASE-NOTES.md) to link each download page to its sources, policy and signature status.

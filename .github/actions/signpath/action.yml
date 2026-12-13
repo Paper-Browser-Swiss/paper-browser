@@ -1,0 +1,45 @@
+name: Request Windows signatures
+description: Upload one staged ZIP for approval and retrieve the signed files
+inputs:
+  stage:
+    description: Approved group of Paper files
+    required: true
+  version:
+    description: Product version from the release tag
+    required: true
+  token:
+    description: Submit-only SignPath API token
+    required: true
+  organization:
+    description: SignPath organization ID
+    required: true
+  project:
+    description: SignPath project slug
+    required: true
+  policy:
+    description: Signing policy slug with mandatory manual approval
+    required: true
+runs:
+  using: composite
+  steps:
+    - id: unsigned
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: paper-request-${{ inputs.stage }}-${{ github.run_attempt }}
+        path: dist/signpath/${{ inputs.stage }}/
+        if-no-files-found: error
+        retention-days: 2
+        compression-level: 0
+    - uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3.2
+      with:
+        api-token: ${{ inputs.token }}
+        organization-id: ${{ inputs.organization }}
+        project-slug: ${{ inputs.project }}
+        signing-policy-slug: ${{ inputs.policy }}
+        artifact-configuration-slug: paper-${{ inputs.stage }}
+        github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+        parameters: |
+          version: "${{ inputs.version }}"
+        wait-for-completion: true
+        wait-for-completion-timeout-in-seconds: 1800
+        output-artifact-directory: dist/signpath/signed-${{ inputs.stage }}

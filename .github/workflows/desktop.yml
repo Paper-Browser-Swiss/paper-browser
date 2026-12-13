@@ -37,6 +37,12 @@ jobs:
             npm run test:smoke
           fi
       - run: npm run dist
+      - name: Verify Windows product versions and embedded files
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          ./scripts/check-windows.ps1
+          node scripts/check-payload.cjs
       - name: Verify Mac application signature and executable
         if: runner.os == 'macOS'
         run: |
