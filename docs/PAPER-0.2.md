@@ -1,5 +1,9 @@
 # Paper desktop features and release guide
 
+## About Paper
+
+Open `paper://settings/about` and select [paper-browser.com](https://paper-browser.com/) to visit the website in a new tab. The website uses the package homepage. The repository, license, privacy policy, issue tracker and release links use the separate GitHub repository address.
+
 ## Customize the start page
 
 - **Add favorite** makes a Home shortcut. The address bar star, bookmarks bar, folders and bookmark import/export work on a separate list. On upgrade, each existing bookmark gets its own manual Home copy, including duplicate entries. Editing or deleting either copy leaves the other intact. The legacy `library.json` field `favorites` still holds bookmarks for compatibility. The new `homeFavorites` array holds the tiles. An empty array stays empty on restart.

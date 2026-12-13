@@ -18,7 +18,7 @@ With site protection on, Paper can request the original titles of current and vi
 - Address and home search suggestions use local information. Submitting a search sends the query to your chosen provider, Google by default. A custom provider receives queries under its own terms. Your device or selected DNS provider resolves domain names.
 - Ad, tracker and phishing checks use local lists. Refreshing lists downloads EasyList, EasyPrivacy and PhishDestroy data from EasyList and GitHub. These requests do not send the sites being checked. Automatic refresh is off by default. Use Settings > Privacy to manage it.
 - Installing or updating a store extension contacts Google's extension service with the extension ID and compatibility information. Extensions can read information and contact other services according to their permissions and code. Review them in Settings > Extensions. Private access requires separate approval.
-- Opening a project link contacts GitHub. Information you include in a public issue is public. Keep personal data, login details and private addresses out of reports.
+- In About Paper, the website link opens [paper-browser.com](https://paper-browser.com/). The source, license, privacy and issue links open GitHub. Information you include in a public issue is public. Keep personal data, login details and private addresses out of reports.
 
 ## Stored information and deletion
 

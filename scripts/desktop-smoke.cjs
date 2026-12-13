@@ -410,10 +410,12 @@ async function desktopChecks({ services, site, until, inspect }) {
     await until(() => settings.inspect('document.querySelectorAll("#visited-pages li").length > 0'), 'history after reload');
     await settings.select('about');
     assert.match(await settings.inspect('document.querySelector("#about header").textContent'), /open-source project/);
-    assert.equal(await settings.inspect('document.querySelector("#paper-repository").href'), require('../package.json').homepage);
-    assert.equal(await settings.inspect('document.querySelector("#paper-license").href'), require('../package.json').homepage + '/blob/main/LICENSE');
-    assert.equal(await settings.inspect('document.querySelector("#paper-privacy").href'), require('../package.json').homepage + '/blob/main/PRIVACY.md');
-    assert.equal(await settings.inspect('document.querySelector("#report-issue").href'), require('../package.json').homepage + '/issues');
+    const repository = 'https://github.com/Paper-Browser-Swiss/paper-browser';
+    assert.equal(await settings.inspect('document.querySelector("#paper-website").href'), 'https://paper-browser.com/');
+    assert.equal(await settings.inspect('document.querySelector("#paper-repository").href'), repository);
+    assert.equal(await settings.inspect('document.querySelector("#paper-license").href'), repository + '/blob/main/LICENSE');
+    assert.equal(await settings.inspect('document.querySelector("#paper-privacy").href'), repository + '/blob/main/PRIVACY.md');
+    assert.equal(await settings.inspect('document.querySelector("#report-issue").href'), repository + '/issues');
     assert.equal(await settings.inspect(`document.querySelector('[data-action="update-check"]').textContent`),
       windows ? 'Check for update' : 'View releases');
     const settingsPage = browser.window.contentView.children.find(view =>

@@ -552,7 +552,7 @@ checks[30] = async ({ act, settings, input }) => {
 checks[31] = async ({ settings, input, click }) => {
   const se = await settings('settings');
   for (const [term, selector] of [['Add password','[data-action=add-password]'], ['Report issue','#report-issue'],
-    ['credit card','[name=cc-number]']]) {
+    ['paper-browser.com','#paper-website'], ['credit card','[name=cc-number]']]) {
     await input(se, 'settings-query', term);
     await click(se, '#settings-result-list button');
     await until(() => se('document.activeElement.matches("' + selector + '")'), term);
@@ -1594,6 +1594,22 @@ checks[64] = async ({ win, act, tab, ux, site }) => {
   await busy();
   act('reload');
   await until(async () => !first.loading && !(await state()).visible, 'stopping reload clears ring');
+};
+
+checks[65] = async ({ b, settings, tab, click, act, settingsPage }) => {
+  const site = 'https://paper-browser.com/';
+  b.browsing.protocol.handle('https', () => new Response('<title>Paper website</title>',
+    { headers: { 'Content-Type': 'text/html' } }));
+  const about = await settings('about');
+  const original = tab().id;
+  for (const middle of [false, true]) {
+    assert.equal(await about('document.getElementById("paper-website").href'), site);
+    if (middle) await about('document.getElementById("paper-website").dispatchEvent(new MouseEvent("auxclick", {button: 1, cancelable: true}))');
+    else await click(about, '#paper-website');
+    await until(() => tab().id !== original && tab().url === site && tab().committed, 'website in a new Paper tab');
+    act('close');
+    await until(() => tab().id === original && settingsPage()?.getURL() === 'paper://settings/about', 'About tab preserved');
+  }
 };
 
 // Run in Node. A separate Electron process for each case keeps profiles and windows isolated.
