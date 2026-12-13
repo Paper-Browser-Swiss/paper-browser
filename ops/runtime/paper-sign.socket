@@ -1,0 +1,13 @@
+[Unit]
+Description=Paper signing endpoint for Apache
+
+[Socket]
+ListenStream=/run/paper-sign/sign.sock
+SocketUser=paper-sign
+SocketGroup=apache
+SocketMode=0660
+DirectoryMode=0755
+RemoveOnStop=true
+
+[Install]
+WantedBy=sockets.target

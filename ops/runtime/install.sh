@@ -7,10 +7,13 @@ getent passwd paper-sign >/dev/null || useradd --system --home-dir /nonexistent 
 install -d -m 755 /opt/paper-sign/{src,ops/runtime}
 install -m 644 ops/runtime/{signer.cjs,policy.cjs,pin.json} /opt/paper-sign/ops/runtime/
 install -m 644 src/{release-files.cjs,update-public.pem} /opt/paper-sign/src/
-install -m 644 ops/runtime/paper-sign.service /etc/systemd/system/
+systemctl stop paper-sign.service 2>/dev/null || test ! -e /etc/systemd/system/paper-sign.service
+install -m 644 ops/runtime/paper-sign.{socket,service} /etc/systemd/system/
 systemctl daemon-reload
-systemctl enable paper-sign
-systemctl restart paper-sign
+systemd-analyze verify /etc/systemd/system/paper-sign.{socket,service}
+systemctl enable paper-sign.socket paper-sign.service
+systemctl restart paper-sign.socket
+systemctl start paper-sign.service
 test -S /run/paper-sign/sign.sock
 config=/etc/httpd/conf.d/paper-website.conf
 if ! grep -Fq '/_paper/runtime-sign' "$config"; then

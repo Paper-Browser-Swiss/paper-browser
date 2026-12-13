@@ -99,7 +99,8 @@ function serve() {
   const key = crypto.createPrivateKey(fs.readFileSync(path.join(process.env.CREDENTIALS_DIRECTORY, 'release-key')));
   assert(crypto.createPublicKey(key).equals(crypto.createPublicKey(fs.readFileSync(path.join(__dirname, '../../src/update-public.pem')))));
   const trusted = JSON.parse(fs.readFileSync(path.join(__dirname, 'pin.json')));
-  const socket = process.env.RUNTIME_DIRECTORY + '/sign.sock';
+  assert.equal(process.env.LISTEN_PID, String(process.pid));
+  assert.equal(process.env.LISTEN_FDS, '1');
   let active = 0;
   const server = http.createServer({ maxHeaderSize: 12288, requestTimeout: 10_000 }, async (request, response) => {
     response.setHeader('Cache-Control', 'no-store');
@@ -125,7 +126,7 @@ function serve() {
     } finally { active--; }
   });
   server.maxConnections = 12;
-  server.listen(socket);
+  server.listen({ fd: 3 });
 }
 
 if (require.main === module) serve();
