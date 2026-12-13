@@ -2,7 +2,7 @@
   "name": "paper-browser",
   "productName": "Paper",
   "desktopName": "paper-browser.desktop",
-  "version": "0.4.112-beta.143",
+  "version": "0.4.113-beta.144",
   "private": true,
   "license": "GPL-3.0-only",
   "description": "A privacy-first Chromium browser for Windows, macOS and Linux.",
@@ -12,6 +12,7 @@
   "main": "src/main.cjs",
   "scripts": {
     "start": "electron .",
+    "pretest": "node -e \"require('electron')\"",
     "test": "node --test \"scripts/*.test.cjs\"",
     "pretest:regressions": "npm run filters:compile",
     "test:regressions": "node scripts/regression-smoke.cjs",

@@ -578,7 +578,9 @@ test('Windows taskbar restores recent windows once and expires closed tabs after
   assert.equal(fs.existsSync(file), false);
 });
 
-test('page preloading is opt-in, bounded, skips action links and omits credentials', async () => {
+test('page preloading is opt-in, bounded, skips action links and omits credentials', async t => {
+  // A cold first Response can exceed the cooldown on heavily loaded CI runners.
+  t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
   for (const url of ['http://example.org/', 'https://localhost/', 'https://a.local/', 'https://192.168.0.1/',
     'https://example.org/profile?token=abc', 'https://example.org/log-out', 'https://example.org/delete/1',
     'https://example.org:8443/', 'https://user@example.org/', 'https://example.org/%6Cogout']) {
