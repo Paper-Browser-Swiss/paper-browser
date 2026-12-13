@@ -2,7 +2,9 @@
 
 [Runtime workflow](https://github.com/Paper-Browser-Swiss/paper-browser/actions/workflows/runtime.yml) · [Desktop packages](DESKTOP.md) · [Signing service](../ops/runtime/README.md)
 
-GitHub checks at 00:17, 06:17, 12:17 and 18:17 UTC. Scheduled runs can be delayed. Keep Actions enabled and monitor the last successful run. GitHub can suspend schedules in inactive public repositories. The workflow only operates on main in the original public repository.
+GitHub Actions checks for stable Electron releases **every hour at 17 minutes past the hour** (`17 * * * *`, UTC). Paper automatically builds and tests eligible patch and minor updates, including any bundled Chromium security fixes. Once all four platforms pass and the signed manifest verifies, the workflow publishes a new Paper release. Major Electron upgrades require maintainer approval.
+
+The hourly schedule governs discovery. [GitHub can delay scheduled runs](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule), and builds and installation take additional time. The schedule only runs on main in the original public repository. Keep Actions enabled and monitor the last successful run. GitHub can suspend schedules in inactive public repositories.
 
 Paper uses the Chromium bundled with Electron. It checks npm's stable Electron tags against the [Electron release list](https://releases.electronjs.org/) and verifies the actual Electron and Chromium versions on all four hosts. Chromium fixes arrive when Electron ships them. Beta, nightly, deprecated and non-advancing Electron releases are excluded. Paper's own release channel is independent.
 
