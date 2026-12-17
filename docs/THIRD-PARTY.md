@@ -2,7 +2,7 @@
 
 Paper's own work is [GPL-3.0-only](../LICENSE). The following components keep their own licenses and attribution. The [source repository](https://github.com/Paper-Browser-Swiss/paper-browser) includes the source data and build scripts. Use the release tag matching the version shown in About Paper. Installed copies include Paper-LICENSE.txt and this notice in resources, package notices under node_modules inside app.asar, and Electron and Chromium notices in the runtime distribution.
 
-- [Electron 45.7.0](https://releases.electronjs.org/release/v45.7.0) is MIT-licensed. Its distribution includes notices for Chromium and other components.
+- [Electron 45.8.1](https://releases.electronjs.org/release/v45.8.1) is MIT-licensed. Its distribution includes notices for Chromium and other components.
 - [Ghostery's adblocker](https://github.com/ghostery/adblocker) supplies the MPL-2.0 filter engine. [Package and source for version 2.20.3](https://www.npmjs.com/package/@ghostery/adblocker/v/2.20.3).
 - [tldts](https://github.com/remusao/tldts) is MIT-licensed and uses data from the [Public Suffix List](https://publicsuffix.org/). Paper uses it to identify sites for filtering and exceptions.
 - [EasyList and EasyPrivacy](https://easylist.to/pages/about.html) are by [The EasyList authors](https://easylist.to/). Starting with Beta 127, Paper uses the [GPLv3 option](https://easylist.to/pages/licence.html) offered for the lists. The [license](../LICENSE), uncompiled lists and [snapshot checksums](../vendor/filters/sources.json) are included. The original authors also permit later GPL versions. Prior Paper distributions used the CC BY-SA 3.0 option.
