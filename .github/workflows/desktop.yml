@@ -2,8 +2,7 @@ name: Desktop builds
 
 on:
   push:
-    branches: [main, feature/performance-and-cross-platform]
-    tags: ['v0.4.122-beta.153']
+    branches: [ops/final-electron-delivery]
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -18,102 +17,8 @@ permissions:
   contents: read
 
 jobs:
-  build:
-    if: github.ref_type == 'branch'
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, ubuntu-22.04, macos-26, macos-15-intel]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 35
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          ref: ${{ inputs.candidate || github.sha }}
-          persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npm test
-      - name: Check native desktop and renderer lifetimes
-        shell: bash
-        env:
-          PAPER_SMOKE_DESKTOP: '1'
-        run: |
-          if [[ "$RUNNER_OS" == Linux ]]; then
-            dbus-run-session -- xvfb-run -a npm run test:smoke
-          else
-            npm run test:smoke
-          fi
-      - name: Verify actual Electron and Chromium versions
-        shell: bash
-        env:
-          EXPECTED_CHROME: ${{ inputs.chromium || '156.0.8078.159' }}
-        run: node scripts/runtime.cjs versions
-      - name: Run all browser regressions
-        if: runner.os == 'Windows'
-        run: npm run test:regressions
-      - run: npm run dist
-      - name: Verify Windows product versions and embedded files
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          ./scripts/check-windows.ps1
-          node scripts/check-payload.cjs
-      - name: Verify Mac application signature and executable
-        if: runner.os == 'macOS'
-        run: |
-          for app in dist/mac*/Paper.app; do
-            codesign --verify --deep --strict "$app"
-            file "$app/Contents/MacOS/Paper"
-          done
-      - name: Test installing the native package in a temporary directory
-        if: runner.os != 'Windows'
-        run: node scripts/check-native-update.cjs
-      - name: Upload raw package for independent hash verification
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          archive: false
-          path: |
-            dist/Paper-*.exe
-            dist/Paper-*.dmg
-            dist/Paper-*.AppImage
-          if-no-files-found: error
-          retention-days: 7
-
-  final-release:
-    if: github.repository == 'Paper-Browser-Swiss/paper-browser' && github.event_name == 'push' && github.ref == 'refs/tags/v0.4.122-beta.153'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    permissions:
-      contents: write
-      actions: read
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - id: source
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: node scripts/final-release.cjs source
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.source.outputs.run }}
-          pattern: Paper-*
-          path: packages
-          skip-decompress: true
-          merge-multiple: true
-          digest-mismatch: error
-      - env:
-          GH_TOKEN: ${{ github.token }}
-        run: node scripts/final-release.cjs publish
-
   three-platform-release:
-    if: github.repository == 'Paper-Browser-Swiss/paper-browser' && github.ref == 'refs/heads/main' && github.event_name == 'push' && github.event.before == 'dc5c2f61c0dd90eb46a60ef49fb71465334ac380'
+    if: github.repository == 'Paper-Browser-Swiss/paper-browser' && github.ref == 'refs/heads/ops/final-electron-delivery' && github.event_name == 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     permissions:

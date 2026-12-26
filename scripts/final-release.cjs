@@ -37,6 +37,7 @@ function source() {
 function earlierRelease() {
   const build = api('actions/runs/51987096962');
   assert.equal(build.head_sha, first);
+  assert.equal(api('git/ref/tags/' + tag).object.sha, first);
   assert.equal(build.head_branch, 'main');
   assert.equal(build.event, 'push');
   assert.equal(build.path, '.github/workflows/desktop.yml');
@@ -86,7 +87,7 @@ function publish() {
     '[Tests and packages](https://github.com/' + repo + '/actions/runs/' + run + '). The signed update manifest covers the packages in this release. Windows installers lack Authenticode. Mac builds use ad hoc signatures.';
   const existing = api('releases?per_page=100').find(entry => entry.tag_name === tag);
   if (!existing) {
-    gh('release', 'create', tag, ...(three ? ['--target', first] : ['--verify-tag']), '--draft', '--prerelease', '--title',
+    gh('release', 'create', tag, '--verify-tag', '--draft', '--prerelease', '--title',
       'Paper ' + version + (three ? ' (Windows, Linux and Intel Mac)' : ' (final Electron release)'), '--notes', notes, '--repo', repo);
   } else {
     assert(existing.draft && existing.prerelease && existing.body === notes);
