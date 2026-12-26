@@ -1,6 +1,9 @@
 // Shared by the browser process and Paper's own isolated UI documents.
 (() => {
   const german = {
+    "The Electron version of Paper is no longer maintained": "Die Electron-Version von Paper wird nicht mehr gepflegt",
+    "This version will no longer receive security updates. Stop using it for browsing and switch to a supported browser. You can still open Paper to export your data.": "Diese Version erhält keine Sicherheitsupdates mehr. Verwende sie nicht mehr zum Surfen. Wechsle zu einem unterstützten Browser. Du kannst Paper noch öffnen, um deine Daten zu exportieren.",
+    "Open anyway": "Trotzdem öffnen",
     "Show more visits": "Weitere Besuche anzeigen",
     "This website address is too long.": "Diese Webadresse ist zu lang.",
     "All tabs in this private session will close. Its site data will be cleared.": "Alle Tabs dieser privaten Sitzung werden geschlossen und ihre Websitedaten gelöscht.",

@@ -110,6 +110,13 @@ function exitDataTypes(options) {
 }
 
 async function start() {
+  // Only the primary process calls start. Warn before any session handoff,
+  // extension initialization, update request, or navigation can take place.
+  if (!smokeTest && !await require('./end-of-support.cjs').confirmStartup(dialog, settings.language)) {
+    app.quit();
+    return;
+  }
+
   if (installOptions && fs.existsSync(installOptions)) {
     if (!fs.existsSync(settingsPath)) saveSettings(settingsPath, settings);
     await fs.promises.unlink(installOptions).catch(() => {});

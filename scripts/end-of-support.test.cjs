@@ -1,0 +1,29 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { confirmStartup } = require('../src/end-of-support.cjs');
+
+test('every launch requires explicit consent, even after a previous confirmation', async () => {
+  const calls = [];
+  const showMessageBox = async options => ({ response: calls.push(options) === 1 ? 1 : 0 });
+  assert.equal(await confirmStartup({ showMessageBox }, 'en'), true);
+  assert.equal(await confirmStartup({ showMessageBox }, 'en'), false);
+  assert.equal(calls.length, 2);
+  for (const options of calls) {
+    assert.match(options.message, /no longer maintained/);
+    assert.match(options.detail, /no longer receive security updates/);
+    assert.deepEqual(options.buttons, ['Exit', 'Open anyway']);
+    assert.equal(options.defaultId, 0);
+    assert.equal(options.cancelId, 0);
+    assert.equal(options.checkboxLabel, undefined);
+  }
+});
+
+test('German warning is translated and unexpected responses do not open the browser', async () => {
+  const showMessageBox = async options => {
+    assert.match(options.message, /nicht mehr gepflegt/);
+    assert.match(options.detail, /keine Sicherheitsupdates/);
+    assert.deepEqual(options.buttons, ['Beenden', 'Trotzdem öffnen']);
+    return { response: -1 };
+  };
+  assert.equal(await confirmStartup({ showMessageBox }, 'de'), false);
+});
