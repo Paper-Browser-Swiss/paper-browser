@@ -85,18 +85,28 @@ function publish() {
     'This edition will receive no further security updates. Each launch now displays a warning before any pages open. Choose Exit, or Open anyway to export your bookmarks and passwords. The warning is available in English and German.\n\n' +
     'Includes [Electron 45.8.2](https://releases.electronjs.org/release/v45.8.2) with Chromium 156.0.8078.159. ' +
     '[Tests and packages](https://github.com/' + repo + '/actions/runs/' + run + '). The signed update manifest covers the packages in this release. Windows installers lack Authenticode. Mac builds use ad hoc signatures.';
-  const existing = api('releases?per_page=100').find(entry => entry.tag_name === tag);
-  if (!existing) {
-    gh('release', 'create', tag, '--verify-tag', '--draft', '--prerelease', '--title',
-      'Paper ' + version + (three ? ' (Windows, Linux and Intel Mac)' : ' (final Electron release)'), '--notes', notes, '--repo', repo);
-  } else {
-    assert(existing.draft && existing.prerelease && existing.body === notes);
+  const title = 'Paper ' + version + (three ? ' (Windows, Linux and Intel Mac)' : ' (final Electron release)');
+  const target = three ? first : api('branches/main').commit.sha;
+  const drafts = api('releases?per_page=40').filter(entry => entry.name === title || entry.tag_name === tag);
+  console.log('Matching releases', drafts.map(d => [d.id, d.tag_name, d.draft, d.prerelease]));
+  assert(drafts.length <= 1);
+  let draft = drafts[0];
+  if (!draft) {
+    draft = JSON.parse(gh('api', 'repos/' + repo + '/releases', '-f', 'tag_name=' + tag,
+      '-f', 'target_commitish=' + target, '-f', 'name=' + title, '-f', 'body=' + notes,
+      '-F', 'draft=true', '-F', 'prerelease=true'));
   }
-  const draft = api('releases?per_page=100').find(entry => entry.tag_name === tag);
-  assert(draft?.draft && draft.prerelease);
+  const path = 'releases/' + draft.id;
+  assert(draft.draft && draft.name === title);
+  if (!draft.prerelease || draft.tag_name !== tag || draft.target_commitish !== target) {
+    draft = JSON.parse(gh('api', 'repos/' + repo + '/' + path, '-X', 'PATCH',
+      '-f', 'tag_name=' + tag, '-f', 'target_commitish=' + target, '-F', 'draft=true',
+      '-F', 'prerelease=true', '-f', 'body=' + notes));
+  }
+  assert(draft.draft && draft.prerelease && draft.tag_name === tag);
+  assert.equal(draft.body.replaceAll('\\r','').trim(), notes);
   const missing = files.filter(file => !draft.assets.some(asset => asset.name === file));
   if (missing.length) gh('release', 'upload', tag, ...missing.map(file => 'packages/' + file), '--repo', repo);
-  const path = 'releases/' + draft.id;
   validate(api(path));
   if (!three) source();
   const published = JSON.parse(gh('api', 'repos/' + repo + '/' + path, '-X', 'PATCH', '-F', 'draft=false'));
