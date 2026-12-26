@@ -39,5 +39,5 @@ test('runtime checks are manual and release triggers are limited to the two appr
   assert.match(runtime.jobs.plan.if, /inputs.mode == 'check'/);
   const desktop = workflow('desktop');
   assert.deepEqual(desktop.on.push.branches, ['ops/final-electron-delivery']);
-  assert.deepEqual(Object.keys(desktop.jobs), ['three-platform-release']);
+  assert.deepEqual(Object.keys(desktop.jobs), ['publish-final']);
 });

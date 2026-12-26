@@ -17,7 +17,7 @@ permissions:
   contents: read
 
 jobs:
-  three-platform-release:
+  publish-final:
     if: github.repository == 'Paper-Browser-Swiss/paper-browser' && github.ref == 'refs/heads/ops/final-electron-delivery' && github.event_name == 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 12
@@ -31,21 +31,12 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           github-token: ${{ github.token }}
-          run-id: 51987096962
-          pattern: Paper-*-x64.*
+          run-id: 51988493412
+          pattern: Paper-*
           path: packages
           skip-decompress: true
           merge-multiple: true
-          digest-mismatch: error
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          github-token: ${{ github.token }}
-          run-id: 51987096962
-          pattern: Paper-0.4.121-beta.152-linux-x86_64.AppImage
-          merge-multiple: true
-          path: packages
-          skip-decompress: true
           digest-mismatch: error
       - env:
           GH_TOKEN: ${{ github.token }}
-        run: node scripts/final-release.cjs three
+        run: node scripts/final-release.cjs publish
