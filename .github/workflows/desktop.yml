@@ -3,7 +3,7 @@ name: Desktop builds
 on:
   push:
     branches: [main, feature/performance-and-cross-platform]
-    tags: ['v0.4.121-beta.152']
+    tags: ['v0.4.122-beta.153']
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -23,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-22.04, macos-15, macos-15-intel]
+        os: [windows-latest, ubuntu-22.04, macos-26, macos-15-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 35
     steps:
@@ -84,7 +84,7 @@ jobs:
           retention-days: 7
 
   final-release:
-    if: github.repository == 'Paper-Browser-Swiss/paper-browser' && github.event_name == 'push' && github.ref == 'refs/tags/v0.4.121-beta.152'
+    if: github.repository == 'Paper-Browser-Swiss/paper-browser' && github.event_name == 'push' && github.ref == 'refs/tags/v0.4.122-beta.153'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -111,3 +111,36 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/final-release.cjs publish
+
+  three-platform-release:
+    if: github.repository == 'Paper-Browser-Swiss/paper-browser' && github.ref == 'refs/heads/main' && github.event_name == 'push' && github.event.before == 'dc5c2f61c0dd90eb46a60ef49fb71465334ac380'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51987096962
+          pattern: Paper-*-x64.*
+          path: packages
+          skip-decompress: true
+          merge-multiple: true
+          digest-mismatch: error
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51987096962
+          pattern: Paper-0.4.121-beta.152-linux-x86_64.AppImage
+          merge-multiple: true
+          path: packages
+          skip-decompress: true
+          digest-mismatch: error
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/final-release.cjs three

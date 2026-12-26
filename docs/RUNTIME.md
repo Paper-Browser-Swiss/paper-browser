@@ -1,6 +1,6 @@
 # Electron support has ended
 
-The final Electron release is Paper 0.4.121-beta.152. It includes Electron 45.8.2 and Chromium 156.0.8078.159. Switch to a supported browser. The warning appears on every launch, before restoring tabs. Existing clients can still discover and verify the final update.
+Paper 0.4.121-beta.152 delivers the warning on Windows, Linux and Intel Mac. Its signed manifest omits Apple silicon while that runner is pending. The final Electron release is Paper 0.4.122-beta.153 for all four platforms. It includes Electron 45.8.2 and Chromium 156.0.8078.159. Switch to a supported browser. The warning appears on every launch, before restoring tabs. Existing clients can still discover and verify the final update.
 
 The scheduled release trigger has been removed. The runtime workflow accepts only manual version checks, regardless of repository variables. The previous signing service cannot sign the changed workflows under its existing pins.
 
