@@ -9,9 +9,7 @@ Every launch offers **Exit** by default. Choose **Open anyway** only if you need
 
 [Code signing policy](CODE_SIGNING.md) · [Privacy policy](PRIVACY.md) · [Report a security problem](SECURITY.md)
 
-**Automatic security updates.** Paper’s release workflow checks for stable Electron updates every hour. It automatically tests and ships patch and minor updates across all four desktop builds, including Chromium security fixes bundled with Electron. Major upgrades require review. [How automatic updates work](docs/RUNTIME.md)
-
-Paper verifies a signed update manifest for each desktop build. Current Windows installers have no Authenticode signature. SignPath Foundation sponsorship is still in preparation.
+Scheduled releases have ended. The final [signed update manifest](docs/RUNTIME.md) covers all four desktop packages. Windows installers have no Authenticode signature. Mac builds use ad hoc signatures.
 
 ## Screenshots
 

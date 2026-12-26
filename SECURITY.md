@@ -1,12 +1,8 @@
 # Security policy
 
-Paper is in beta. Fixes target the current development branch and the next beta release. Older beta versions receive no separate patches. Check the [published releases](https://github.com/Paper-Browser-Swiss/paper-browser/releases) for updates and the [code signing policy](CODE_SIGNING.md) for signature status.
+The Electron edition of Paper is no longer maintained. There will be no further security updates for it. Stop using it for browsing and move to a supported browser.
 
-## Automatic security updates
-
-Paper checks for stable Electron releases every hour. The [release workflow](docs/RUNTIME.md) automatically publishes eligible patch and minor updates after testing all four desktop builds and verifying the signed manifest. This includes Chromium fixes once Electron ships them. Major upgrades require maintainer review.
-
-With automatic updates enabled, Paper installs verified releases at startup. To apply an available update sooner, save your work and choose **Update Paper** from the browser menu. You can also check manually in **Settings → About Paper**.
+Existing installations can still receive the final signed [release](https://github.com/Paper-Browser-Swiss/paper-browser/releases). Its startup warning lets you exit before pages load or open the browser to export your data.
 
 ## Report a security problem privately
 

@@ -1,5 +1,8 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { resolve } = require('node:path');
+const { load } = require('js-yaml');
 const { confirmStartup } = require('../src/end-of-support.cjs');
 
 test('every launch requires explicit consent, even after a previous confirmation', async () => {
@@ -26,4 +29,15 @@ test('German warning is translated and unexpected responses do not open the brow
     return { response: -1 };
   };
   assert.equal(await confirmStartup({ showMessageBox }, 'de'), false);
+});
+
+test('runtime checks are manual and only the final approved tag can publish', () => {
+  const workflow = name => load(readFileSync(resolve(__dirname, '../.github/workflows/' + name + '.yml'), 'utf8'));
+  const runtime = workflow('runtime');
+  assert.deepEqual(Object.keys(runtime.on), ['workflow_dispatch']);
+  assert.deepEqual(runtime.on.workflow_dispatch.inputs.mode.options, ['check']);
+  assert.match(runtime.jobs.plan.if, /inputs.mode == 'check'/);
+  const desktop = workflow('desktop');
+  assert.deepEqual(desktop.on.push.tags, ['v0.4.121-beta.152']);
+  assert.match(desktop.jobs['final-release'].if, /refs\/tags\/v0\.4\.121-beta\.152/);
 });

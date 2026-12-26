@@ -1,4 +1,14 @@
-# Electron and Chromium updates
+# Electron support has ended
+
+The final Electron release is Paper 0.4.121-beta.152. It includes Electron 45.8.2 and Chromium 156.0.8078.159. Switch to a supported browser. The warning appears on every launch, before restoring tabs. Existing clients can still discover and verify the final update.
+
+The scheduled release trigger has been removed. The runtime workflow accepts only manual version checks, regardless of repository variables. The previous signing service cannot sign the changed workflows under its existing pins.
+
+For the final build, the desktop workflow tests each native package and uploads four raw artifacts. The maintainer verifies the successful main run and signs the manifest built from its package names, sizes and SHA-256 digests locally. The annotated version tag carries the run ID and public signature. The release job retrieves those exact artifacts, rebuilds and verifies the manifest, and checks the six GitHub asset digests before publication. No private signing key goes to GitHub.
+
+## Historical automation
+
+The rest of this document describes the former release process. These instructions no longer activate releases.
 
 [Runtime workflow](https://github.com/Paper-Browser-Swiss/paper-browser/actions/workflows/runtime.yml) · [Desktop packages](DESKTOP.md) · [Signing service](../ops/runtime/README.md)
 
